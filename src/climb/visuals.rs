@@ -352,5 +352,5 @@ pub fn attract(s: &mut Scene, x: f32, t: f32) {
         (t * 4.).sin(),
         true,
     );
-    nut(s, vec2(x + 51., 413.), 1.09, t * 2.);
+    nut(s, vec2(x + 47., 413.), 1.0, t * 2.);
 }

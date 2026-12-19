@@ -9,7 +9,7 @@ struct Button(Action, f32, f32, f32, String);
 fn buttons(r: &Rally) -> Vec<Button> {
     let mut out = Vec::new();
     let mut add = |action, x, y, w, text: &str| out.push(Button(action, x, y, w, text.into()));
-    let sound = if r.muted { "Sound off" } else { "Sound on" };
+    let sound = if r.muted { "FX off" } else { "FX on" };
     match r.stage {
         Stage::Garage => {
             add(Home, 140., 68., 136., "Arcade");

@@ -79,7 +79,7 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
             Button::Sound,
             1005.,
             110.,
-            if h.muted { "Sound off" } else { "Sound on" },
+            if h.muted { "FX off" } else { "FX on" },
         ),
         (Button::Pause, 1126., 100., "Pause"),
     ] {

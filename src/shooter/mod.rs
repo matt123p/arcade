@@ -52,6 +52,9 @@ pub struct Patrol {
 }
 
 impl Patrol {
+    pub fn paused(&self) -> bool {
+        self.game.phase == Phase::Paused
+    }
     fn new(best: u32) -> Self {
         Self {
             game: Game::new(),

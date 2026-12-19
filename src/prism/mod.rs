@@ -1,0 +1,515 @@
+mod game;
+mod visuals;
+use crate::{
+    audio::Audio,
+    canvas::{Canvas, Fonts, rounded},
+    launcher::hit,
+    leaderboard::Board,
+    render::{Gpu, Scene},
+};
+use game::{COURTS, FLOOR, Game, LEFT, MID, Phase, Power, RIGHT, STEP, TOP};
+use glam::Vec2;
+pub use visuals::attract;
+use visuals::{DIM, ICE, INK, PINK, WHITE, power_color};
+use winit::keyboard::KeyCode;
+
+const TABLE: &str = "prism-scores.txt";
+const PANEL: f32 = 1055.;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Button {
+    Home,
+    Scores,
+    Pause,
+    Sound,
+    Action,
+}
+#[derive(PartialEq)]
+struct Hud {
+    phase: Phase,
+    clear_bonus: u32,
+    stage: u32,
+    score: u32,
+    lives: u8,
+    chain: u32,
+    count: usize,
+    wide: u8,
+    shield: bool,
+    balls: usize,
+    muted: bool,
+    hover: Option<Button>,
+}
+
+pub struct Prism {
+    game: Game,
+    pub board: Board,
+    hud: Option<Hud>,
+    court: Option<usize>,
+    elapsed: f32,
+    muted: bool,
+    mouse: Vec2,
+}
+impl Prism {
+    fn new(board: Board) -> Self {
+        Self {
+            game: Game::new(),
+            board,
+            hud: None,
+            court: None,
+            elapsed: 0.,
+            muted: false,
+            mouse: Vec2::splat(-1.),
+        }
+    }
+    pub fn load() -> Self {
+        Self::new(Board::load(TABLE))
+    }
+    pub fn persist(&mut self) {
+        self.board.persist(TABLE);
+    }
+    pub fn show(&mut self, p: Vec2) {
+        self.mouse = p;
+        self.hud = None;
+        self.court = None;
+    }
+    pub fn paused(&self) -> bool {
+        self.game.phase == Phase::Paused
+    }
+    pub fn focus_lost(&mut self) {
+        self.game.pause();
+    }
+    pub fn pointer(&mut self, p: Vec2) {
+        self.mouse = p;
+        if !self.board.visible()
+            && matches!(self.game.phase, Phase::Ready | Phase::Playing)
+            && p.x <= RIGHT + 20.
+        {
+            self.game.target = Some(p.x);
+        }
+    }
+    fn button(&self) -> Option<Button> {
+        use Button::*;
+        let p = self.mouse;
+        if hit(p, PANEL, 719., 192., 46.) {
+            Some(Home)
+        } else if hit(p, PANEL, 264., 192., 46.) {
+            Some(Scores)
+        } else if hit(p, 1106., 659., 90., 42.) {
+            Some(Sound)
+        } else if hit(p, 1004., 659., 90., 42.)
+            && matches!(self.game.phase, Phase::Playing | Phase::Paused)
+        {
+            Some(Pause)
+        } else if self.game.phase != Phase::Playing
+            && hit(p, MID, (TOP + FLOOR) * 0.5, RIGHT - LEFT, FLOOR - TOP)
+        {
+            Some(Action)
+        } else {
+            None
+        }
+    }
+    pub fn interactive(&self) -> bool {
+        if self.board.visible() {
+            self.board.interactive(self.mouse)
+        } else {
+            self.button().is_some()
+        }
+    }
+    fn scores(&mut self) {
+        self.game.pause();
+        self.board.open();
+    }
+    fn toggle_pause(&mut self) {
+        if self.paused() {
+            self.game.action()
+        } else {
+            self.game.pause()
+        }
+    }
+    pub fn click(&mut self) -> bool {
+        if self.board.visible() {
+            self.board.click(self.mouse);
+            return false;
+        }
+        match self.button() {
+            Some(Button::Home) => {
+                self.game.pause();
+                return true;
+            }
+            Some(Button::Sound) => self.muted = !self.muted,
+            Some(Button::Scores) => self.scores(),
+            Some(Button::Pause) => self.toggle_pause(),
+            Some(Button::Action) => self.game.action(),
+            None => {}
+        }
+        false
+    }
+    pub fn key(&mut self, code: KeyCode, down: bool) -> bool {
+        use KeyCode::*;
+        match code {
+            Escape | F1 if down => {
+                self.game.pause();
+                return true;
+            }
+            KeyM if down => self.muted = !self.muted,
+            KeyP if down => self.toggle_pause(),
+            KeyR if down && self.paused() => self.game = Game::new(),
+            KeyL if down => self.scores(),
+            Space | Enter | NumpadEnter if down => self.game.action(),
+            ArrowLeft | ArrowRight | KeyA | KeyD
+                if matches!(self.game.phase, Phase::Playing | Phase::Ready) =>
+            {
+                if down {
+                    self.game.target = None;
+                }
+                if matches!(code, ArrowLeft | KeyA) {
+                    self.game.left = down;
+                } else {
+                    self.game.right = down;
+                }
+            }
+            _ => {}
+        }
+        false
+    }
+    pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
+        let g = &mut self.game;
+        let playing = g.phase == Phase::Playing;
+        self.elapsed += dt;
+        while self.elapsed >= STEP {
+            self.elapsed -= STEP;
+            g.step();
+        }
+        if playing && g.phase == Phase::Over {
+            self.board.finish(g.score, g.stage);
+        }
+        for (start, end, length) in g.tones.drain(..) {
+            if !self.muted
+                && let Some(a) = audio
+            {
+                a.sweep(start, end, length);
+            }
+        }
+        playing || g.phase == Phase::Ready
+    }
+    pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
+        let g = &self.game;
+        if self.court != Some(g.court()) {
+            gpu.circuit(&visuals::backdrop(g.court()));
+            self.court = Some(g.court());
+        }
+        let hud = Hud {
+            phase: g.phase,
+            clear_bonus: g.clear_bonus,
+            stage: g.stage,
+            score: g.score,
+            lives: g.lives,
+            chain: g.chain,
+            count: g.bricks.len(),
+            wide: g.wide.ceil() as u8,
+            shield: g.shield,
+            balls: g.balls.len(),
+            muted: self.muted,
+            hover: self.button(),
+        };
+        if std::mem::take(&mut self.board.dirty) || self.hud.as_ref() != Some(&hud) {
+            gpu.overlay(&overlay(&gpu.fonts, &hud, &self.board));
+            self.hud = Some(hud);
+        }
+        let mut s = Scene::arcade(w, h, true);
+        visuals::field(&mut s, g);
+        s.mask_sides();
+        s.controls(true);
+        s
+    }
+    pub fn preview(active: bool) -> Self {
+        let mut p = Self::new(Board::default());
+        if active {
+            p.game.action();
+            for _ in 0..1950 {
+                p.game.target = p.game.balls.first().map(|ball| ball.pos.x + 30.);
+                p.tick(STEP, None);
+            }
+        }
+        p
+    }
+}
+
+fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
+    let mut c = Canvas::new(1200, 800, 2);
+    let font = &f.sans;
+    let x = PANEL;
+    let level = (h.stage as usize - 1) % COURTS.len();
+    let t = c.t;
+    c.t = t
+        .pre_translate(x, 101.)
+        .pre_concat(tiny_skia::Transform::from_row(1., 0., -0.21, 1., 0., 0.));
+    for (y, label, col) in [(-17., "PRISM", WHITE), (21., "BREAK", ICE)] {
+        c.text(font, label, 0., y + 3., 43., 0x7444e2, 1.);
+        c.text(font, label, 0., y, 43., col, 1.);
+    }
+    c.t = t;
+    for (i, &col) in visuals::COLORS.iter().enumerate() {
+        let u = x - 92. + i as f32 * 27.;
+        c.poly(
+            &[(u, 155.), (u + 5., 148.), (u + 28., 148.), (u + 23., 155.)],
+            col,
+        );
+    }
+    c.text(font, "SCORE", x, 184., 13., DIM, 3.);
+    c.text(font, &format!("{:06}", h.score), x, 218., 37., WHITE, 1.);
+    let button = |c: &mut Canvas, b: Button, u: f32, v: f32, w: f32, height: f32, label: &str| {
+        let hot = h.hover == Some(b);
+        let rect = rounded(u - w / 2., v - height / 2., w, height, 11.);
+        c.fill(&rect, if hot { 0x305076 } else { 0x1d2b50 }, 255);
+        c.stroke(&rect, 1.4, if hot { ICE } else { 0x435985 }, 255);
+        c.text(
+            font,
+            label,
+            u,
+            v,
+            15.,
+            if b == Button::Scores { ICE } else { WHITE },
+            0.2,
+        );
+    };
+    button(
+        &mut c,
+        Button::Scores,
+        x,
+        264.,
+        192.,
+        46.,
+        &format!("Best  {:06}   ·   L", board.best()),
+    );
+    for (label, y) in [("LIVES", 324.), ("CHAIN", 367.), ("BRICKS", 410.)] {
+        c.label(font, label, x - 92., y, 14., DIM);
+    }
+    for i in 0..3 {
+        let u = x + 36. + i as f32 * 23.;
+        c.dot(u, 324., 8., if i < h.lives { ICE } else { 0x3c4e74 }, 255);
+        if i < h.lives {
+            c.dot(u - 2., 321., 3., WHITE, 255);
+        }
+    }
+    c.text(
+        font,
+        &format!("×{}", h.chain.max(1)),
+        x + 61.,
+        367.,
+        24.,
+        PINK,
+        0.,
+    );
+    c.text(font, &h.count.to_string(), x + 61., 410., 22., WHITE, 0.);
+    c.line(&[(x - 93., 438.), (x + 93., 438.)], 1.4, 0x354974, 255);
+    c.text(font, "POWER-UPS", x, 468., 13., DIM, 2.);
+    for (i, (power, label, active)) in [
+        (Power::Split, "Multiball", h.balls > 1),
+        (Power::Wide, "Wide paddle", h.wide > 0),
+        (Power::Shield, "Shield", h.shield),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let y = 505. + i as f32 * 41.;
+        let col = power_color(power);
+        if active {
+            c.fill(&rounded(x - 98., y - 16., 196., 32., 9.), col, 30);
+        }
+        c.poly(
+            &[
+                (x - 80., y - 8.),
+                (x - 72., y),
+                (x - 80., y + 8.),
+                (x - 88., y),
+            ],
+            col,
+        );
+        c.label(
+            font,
+            label,
+            x - 57.,
+            y,
+            16.,
+            if active { col } else { WHITE },
+        );
+        if active {
+            let text = match power {
+                Power::Split => format!("×{}", h.balls),
+                Power::Wide => format!("{}s", h.wide),
+                Power::Shield => "On".into(),
+            };
+            c.text(font, &text, x + 74., y, 14., col, 0.);
+        }
+    }
+    if matches!(h.phase, Phase::Playing | Phase::Paused) {
+        button(
+            &mut c,
+            Button::Pause,
+            1004.,
+            659.,
+            90.,
+            42.,
+            if h.phase == Phase::Paused {
+                "Resume"
+            } else {
+                "Pause"
+            },
+        );
+    } else {
+        c.text(font, "1 PLAYER", 1004., 659., 12., DIM, 1.);
+    }
+    button(
+        &mut c,
+        Button::Sound,
+        1106.,
+        659.,
+        90.,
+        42.,
+        if h.muted { "FX off" } else { "FX on" },
+    );
+    button(&mut c, Button::Home, x, 719., 192., 46., "‹   Arcade");
+    c.text(
+        font,
+        &format!(
+            "COURT  {:02}    /    {}",
+            h.stage,
+            COURTS[level].to_uppercase()
+        ),
+        MID,
+        76.,
+        15.,
+        WHITE,
+        2.,
+    );
+    c.text(
+        font,
+        "Mouse or ← → to move     ·     Space to serve     ·     P to pause     ·     L for scores",
+        MID,
+        783.,
+        14.,
+        DIM,
+        0.3,
+    );
+    if !board.visible() {
+        match h.phase {
+            Phase::Ready => {
+                let notice = if h.clear_bonus > 0 {
+                    Some(format!("Court clear   +{}", h.clear_bonus))
+                } else if h.lives < 3 {
+                    Some(if h.lives == 1 {
+                        "Last ball".into()
+                    } else {
+                        "Two balls left".into()
+                    })
+                } else {
+                    None
+                };
+                let extra = if notice.is_some() { 38. } else { 0. };
+                let box_rect = rounded(MID - 161., 534. - extra, 322., 46. + extra, 23.);
+                c.fill(&box_rect, INK, 243);
+                c.stroke(&box_rect, 1.5, ICE, 230);
+                if let Some(text) = notice {
+                    c.text(font, &text, MID, 522., 22., ICE, 0.3);
+                }
+                c.text(
+                    font,
+                    "Click or press Space to serve",
+                    MID,
+                    557.,
+                    18.,
+                    WHITE,
+                    0.1,
+                );
+            }
+            Phase::Paused | Phase::Over => {
+                let paused = h.phase == Phase::Paused;
+                c.fill(&rounded(LEFT, TOP, RIGHT - LEFT, FLOOR - TOP, 0.), INK, 152);
+                let panel = rounded(MID - 217., 321., 434., 171., 20.);
+                c.fill(&panel, INK, 251);
+                c.stroke(&panel, 2., ICE, 255);
+                c.text(
+                    font,
+                    if paused { "PAUSED" } else { "GAME OVER" },
+                    MID,
+                    370.,
+                    34.,
+                    WHITE,
+                    2.,
+                );
+                c.text(
+                    font,
+                    if paused {
+                        "Space to resume   ·   R to restart"
+                    } else {
+                        "Click or press Space to play again"
+                    },
+                    MID,
+                    438.,
+                    19.,
+                    ICE,
+                    0.,
+                );
+            }
+            Phase::Playing => {}
+        }
+    }
+    board.draw(&mut c, f, "PRISM BREAK", "COURT");
+    c.img
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::vec2;
+    use winit::keyboard::{Key, KeyCode::*, NamedKey};
+
+    #[test]
+    fn pointer_keyboard_and_focus_switch_cleanly() {
+        let mut p = Prism::new(Board::default());
+        p.pointer(vec2(730., 600.));
+        p.tick(0.25, None);
+        assert_eq!(p.game.x, 730.);
+        p.key(ArrowLeft, true);
+        p.tick(0.1, None);
+        assert!(p.game.x < 660.);
+        p.click();
+        p.tick(0.2, None);
+        p.focus_lost();
+        assert!(p.paused());
+        let pos = p.game.balls[0].pos;
+        p.tick(2., None);
+        assert_eq!(p.game.balls[0].pos, pos);
+        p.key(KeyP, true);
+        p.key(KeyL, true);
+        assert!(p.board.visible() && p.paused());
+        p.board.key(Escape, &Key::Named(NamedKey::Escape));
+        p.key(KeyR, true);
+        assert_eq!(p.game.phase, Phase::Ready);
+    }
+
+    #[test]
+    fn final_miss_offers_initials_once_and_keeps_best_on_restart() {
+        let mut p = Prism::new(Board::default());
+        p.key(Space, true);
+        p.game.score = 950;
+        p.game.lives = 1;
+        p.game.balls[0].pos = vec2(LEFT + 30., FLOOR);
+        p.game.balls[0].dir = Vec2::Y;
+        p.tick(0.2, None);
+        assert!(p.board.visible());
+        assert_eq!(p.game.phase, Phase::Over);
+        for letter in ["A", "C", "E"] {
+            p.board.key(KeyA, &Key::Character(letter.into()));
+        }
+        p.board.key(Enter, &Key::Named(NamedKey::Enter));
+        p.board.key(Enter, &Key::Named(NamedKey::Enter));
+        p.tick(0.5, None);
+        assert!(!p.board.visible());
+        p.key(Space, true);
+        assert_eq!(p.board.best(), 950);
+        assert_eq!(p.game.lives, 3);
+        assert_eq!(p.game.score, 0);
+    }
+}

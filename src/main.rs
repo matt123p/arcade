@@ -6,6 +6,8 @@ mod gt;
 mod launcher;
 mod leaderboard;
 mod model;
+mod music;
+mod prism;
 mod racing;
 mod render;
 mod shooter;
@@ -39,7 +41,24 @@ enum Screen {
     Shooter,
     Climb,
     Crossing,
+    Prism,
     Tour,
+}
+
+impl Screen {
+    fn theme(self) -> music::Theme {
+        use music::Theme;
+        match self {
+            Self::Launcher => Theme::Launcher,
+            Self::Solitaire => Theme::Solitaire,
+            Self::Racing => Theme::Pocket,
+            Self::Shooter => Theme::Nova,
+            Self::Climb => Theme::Acorn,
+            Self::Crossing => Theme::Puddle,
+            Self::Prism => Theme::Prism,
+            Self::Tour => Theme::Sunset,
+        }
+    }
 }
 
 struct Arcade {
@@ -52,6 +71,7 @@ struct Arcade {
     patrol: shooter::Patrol,
     climb: climb::Climb,
     crossing: crossing::Crossing,
+    prism: prism::Prism,
     tour: gt::Tour,
     choice: usize,
     clicked: Option<usize>,
@@ -61,6 +81,11 @@ struct Arcade {
     last: Instant,
     audio: Option<audio::Audio>,
     focus: bool,
+    music: music::Settings,
+    music_dirty: bool,
+    music_click: Option<music::Change>,
+    title: &'static str,
+    title_timer: f32,
 }
 impl Arcade {
     fn start(el: &ActiveEventLoop, screen: Screen) -> Self {
@@ -88,6 +113,7 @@ impl Arcade {
             patrol: shooter::Patrol::load(),
             climb: climb::Climb::load(),
             crossing: crossing::Crossing::load(),
+            prism: prism::Prism::load(),
             tour: gt::Tour::load(),
             choice: 0,
             clicked: None,
@@ -97,11 +123,47 @@ impl Arcade {
             last: Instant::now(),
             audio: audio::Audio::open(),
             focus: true,
+            music: music::Settings::load(),
+            music_dirty: false,
+            music_click: None,
+            title: "Moonridge Arcade",
+            title_timer: 0.,
         };
         app.switch(screen);
         app
     }
 
+    fn sync_music(&self) {
+        if let Some(audio) = &self.audio {
+            let quiet = match self.screen {
+                Screen::Climb => self.climb.paused(),
+                Screen::Crossing => self.crossing.paused(),
+                Screen::Shooter => self.patrol.paused(),
+                Screen::Racing => self.rally.paused(),
+                Screen::Prism => self.prism.paused(),
+                Screen::Tour => self.tour.paused(),
+                _ => false,
+            };
+            let mut level = self.music.volume();
+            if !self.focus {
+                level = 0;
+            } else if quiet {
+                level /= 3;
+            }
+            audio.music.set(self.screen.theme(), level);
+        }
+    }
+    fn adjust_music(&mut self, change: music::Change) {
+        self.music.adjust(change);
+        self.music_dirty = true;
+        self.sync_music();
+        self.dirty = true;
+        if self.screen != Screen::Launcher {
+            self.window
+                .set_title(&format!("{}  ·  Music {}", self.title, self.music.label()));
+            self.title_timer = 1.8;
+        }
+    }
     fn switch(&mut self, screen: Screen) {
         if let Some(audio) = &self.audio {
             audio.engine(0.);
@@ -109,13 +171,19 @@ impl Arcade {
         self.clicked = None;
         self.dirty = true;
         self.screen = screen;
-        self.window.set_title(match screen {
+        self.music_click = None;
+        self.title_timer = 0.;
+        self.title = match screen {
             Screen::Launcher => "Moonridge Arcade",
             Screen::Solitaire => {
                 let cards = self.cards.get_or_insert_with(solitaire::load);
                 cards.dirty = true;
                 cards.pointer(self.mouse);
                 "Moonridge Solitaire"
+            }
+            Screen::Prism => {
+                self.prism.show(self.mouse);
+                "Prism Break"
             }
             Screen::Tour => {
                 self.tour.show(self.mouse);
@@ -138,16 +206,19 @@ impl Arcade {
                 self.rally.pointer(self.mouse);
                 "Pocket Rally"
             }
-        });
+        };
+        self.window.set_title(self.title);
+        self.sync_music();
         self.window.request_redraw();
     }
-    const GAMES: [Screen; 6] = [
+    const GAMES: [Screen; 7] = [
         Screen::Solitaire,
         Screen::Racing,
         Screen::Shooter,
         Screen::Climb,
         Screen::Crossing,
         Screen::Tour,
+        Screen::Prism,
     ];
     fn launch(&mut self) {
         self.switch(Self::GAMES[self.choice]);
@@ -166,12 +237,21 @@ impl Arcade {
             Screen::Shooter => self.patrol.pointer(p),
             Screen::Climb => self.climb.pointer(p),
             Screen::Crossing => self.crossing.pointer(p),
+            Screen::Prism => self.prism.pointer(p),
             Screen::Tour => self.tour.pointer(p),
         }
     }
     fn mouse(&mut self, down: bool, right: bool) {
         match self.screen {
             Screen::Launcher if !right => {
+                let music = launcher::music_button(self.mouse);
+                if down {
+                    self.music_click = music;
+                } else if let Some(change) = self.music_click.take()
+                    && music == Some(change)
+                {
+                    self.adjust_music(change);
+                }
                 let over = launcher::choice(self.mouse);
                 if down {
                     self.clicked = over;
@@ -193,6 +273,7 @@ impl Arcade {
                     self.switch(Screen::Launcher);
                 }
             }
+            Screen::Prism if !right && down && self.prism.click() => self.switch(Screen::Launcher),
             Screen::Tour if !right && down && self.tour.click() => self.switch(Screen::Launcher),
             Screen::Crossing if !right && down && self.crossing.click() => {
                 self.switch(Screen::Launcher)
@@ -215,6 +296,18 @@ impl Arcade {
     }
     fn key(&mut self, code: KeyCode, logical: Key, down: bool) {
         use KeyCode::*;
+        if down {
+            let change = match code {
+                Digit0 | Numpad0 => Some(music::Change::Toggle),
+                Minus | NumpadSubtract => Some(music::Change::Lower),
+                Equal | NumpadAdd => Some(music::Change::Raise),
+                _ => None,
+            };
+            if let Some(change) = change {
+                self.adjust_music(change);
+                return;
+            }
+        }
         match self.screen {
             Screen::Launcher if down => match code {
                 ArrowRight | ArrowLeft | Tab => {
@@ -224,14 +317,15 @@ impl Arcade {
                     self.dirty = true;
                 }
                 Enter | Space => self.launch(),
-                Digit1 | Digit2 | Digit3 | Digit4 | Digit5 | Digit6 => {
+                Digit1 | Digit2 | Digit3 | Digit4 | Digit5 | Digit6 | Digit7 => {
                     self.choice = match code {
                         Digit1 => 0,
                         Digit2 => 1,
                         Digit3 => 2,
                         Digit4 => 3,
                         Digit5 => 4,
-                        _ => 5,
+                        Digit6 => 5,
+                        _ => 6,
                     };
                     self.launch();
                 }
@@ -248,6 +342,12 @@ impl Arcade {
                     solitaire::key(cards, logical)
                 }
             }
+            Screen::Prism if self.prism.board.visible() => {
+                if down {
+                    self.prism.board.key(code, &logical);
+                }
+            }
+            Screen::Prism if self.prism.key(code, down) => self.switch(Screen::Launcher),
             Screen::Tour if self.tour.board().visible() => {
                 if down {
                     self.tour.board().key(code, &logical);
@@ -298,11 +398,12 @@ impl Arcade {
             Screen::Launcher => {
                 if std::mem::take(&mut self.dirty) {
                     self.gpu
-                        .overlay(&launcher::draw(&self.gpu.fonts, self.choice));
+                        .overlay(&launcher::draw(&self.gpu.fonts, self.choice, self.music));
                 }
                 (
                     launcher::scene(w, h, self.time),
-                    launcher::choice(self.mouse).is_some(),
+                    launcher::choice(self.mouse).is_some()
+                        || launcher::music_button(self.mouse).is_some(),
                 )
             }
             Screen::Solitaire => {
@@ -313,6 +414,7 @@ impl Arcade {
                 }
                 (game.scene(w, h), game.interactive())
             }
+            Screen::Prism => (self.prism.render(&self.gpu, w, h), self.prism.interactive()),
             Screen::Tour => (self.tour.render(&self.gpu, w, h), self.tour.interactive()),
             Screen::Crossing => (
                 self.crossing.render(&self.gpu, w, h),
@@ -336,6 +438,13 @@ impl Arcade {
         frame.present();
     }
     fn tick(&mut self, dt: f32) -> u64 {
+        if self.title_timer > 0. {
+            self.title_timer -= dt;
+            if self.title_timer <= 0. {
+                self.window.set_title(self.title);
+            }
+        }
+        self.sync_music();
         let (active, delay) = match self.screen {
             Screen::Launcher => {
                 self.time += dt;
@@ -362,6 +471,7 @@ impl Arcade {
                     },
                 )
             }
+            Screen::Prism => (self.prism.tick(dt, self.audio.as_ref()), 8),
             Screen::Tour => (self.tour.tick(dt, self.audio.as_ref()), 12),
             Screen::Crossing => (self.crossing.tick(dt, self.audio.as_ref()), 12),
             Screen::Climb => (self.climb.tick(dt, self.audio.as_ref()), 12),
@@ -397,7 +507,11 @@ impl ApplicationHandler for App {
             }
             WindowEvent::Focused(focus) => {
                 t.focus = focus;
+                t.sync_music();
                 t.last = Instant::now();
+                if !focus && t.screen == Screen::Prism {
+                    t.prism.focus_lost();
+                }
                 if !focus && t.screen == Screen::Tour {
                     t.tour.focus_lost();
                     if let Some(audio) = &t.audio {
@@ -456,9 +570,13 @@ impl ApplicationHandler for App {
         if self.smoke.is_none()
             && let Some(arcade) = &mut self.arcade
         {
+            if arcade.music_dirty {
+                arcade.music.save();
+            }
             arcade.patrol.persist(true);
             arcade.climb.persist();
             arcade.crossing.persist();
+            arcade.prism.persist();
             arcade.tour.persist();
             if let Some(cards) = &mut arcade.cards {
                 solitaire::persist(cards, true);
@@ -481,9 +599,13 @@ impl ApplicationHandler for App {
             if let Some(cards) = &mut t.cards {
                 solitaire::persist(cards, false);
             }
+            if std::mem::take(&mut t.music_dirty) {
+                t.music.save();
+            }
             t.patrol.persist(false);
             t.climb.persist();
             t.crossing.persist();
+            t.prism.persist();
             t.tour.persist();
         }
         el.set_control_flow(if t.focus || self.smoke.is_some() {
@@ -498,8 +620,11 @@ fn preview(file: &str, args: &[String]) {
     let mut gpu = block_on(Gpu::new(&wgpu::Instance::default(), None, 1200, 800));
     let scene = match args.first().map(String::as_str) {
         Some("launcher") => {
-            gpu.overlay(&launcher::draw(&gpu.fonts, 0));
+            gpu.overlay(&launcher::draw(&gpu.fonts, 0, music::Settings::default()));
             launcher::scene(1200, 800, 1.)
+        }
+        Some(mode @ ("prism" | "breakout")) => {
+            prism::Prism::preview(mode == "breakout").render(&gpu, 1200, 800)
         }
         Some(mode @ ("gt" | "drive")) => {
             let id = args
@@ -558,6 +683,7 @@ fn main() {
         match arg.as_str() {
             "--smoke-test" => app.smoke = Some(Instant::now()),
             "--solitaire" => app.screen = Screen::Solitaire,
+            "--prism" | "--breakout" => app.screen = Screen::Prism,
             "--gt" => app.screen = Screen::Tour,
             "--crossing" => app.screen = Screen::Crossing,
             "--climb" => app.screen = Screen::Climb,

@@ -24,6 +24,9 @@ pub struct Climb {
     elapsed: f32,
 }
 impl Climb {
+    pub fn paused(&self) -> bool {
+        self.game.phase == Phase::Paused
+    }
     fn new(board: Board) -> Self {
         Self {
             game: Game::new(),

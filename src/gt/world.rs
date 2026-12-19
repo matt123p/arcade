@@ -666,7 +666,7 @@ pub fn attract(s: &mut Scene, x: f32, t: f32) {
     let mut w = World {
         scene: s,
         eye,
-        focal: 33.,
+        focal: 28.,
         fog: [0.; 4],
         thumbnail: Some(vec2(x, 418.)),
     };

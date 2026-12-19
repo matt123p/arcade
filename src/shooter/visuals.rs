@@ -206,9 +206,9 @@ pub fn attract(s: &mut Scene, x: f32, t: f32) {
     ] {
         bot(
             s,
-            vec2(x + dx * 0.56, y + (t * 2. + dx).sin() * 5.),
+            vec2(x + dx * 0.48, y + (t * 2. + dx).sin() * 5.),
             kind,
-            k * 0.61,
+            k * 0.54,
             t + dx,
         );
     }
@@ -366,7 +366,7 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
             Button::Mute,
             1010.,
             110.,
-            if h.muted { "Sound off" } else { "Sound on" },
+            if h.muted { "FX off" } else { "FX on" },
         ),
         (Button::Pause, 1129., 92., "Pause"),
     ] {

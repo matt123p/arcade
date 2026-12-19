@@ -1,8 +1,37 @@
 # Moonridge Arcade
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the left and right arrows and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash or **6** for Sunset GT.
+Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the left and right arrows and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash, **6** for Sunset GT or **7** for Prism Break.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
+
+## Music
+
+Click **Music** in the launcher or press **0** anywhere to mute or restore the music. Use **−** and **+** to change the volume in 10% steps. **M** toggles the current game’s effects independently. The arcade remembers the music setting in `music.txt` alongside your saved games.
+
+Tracks crossfade as you switch games and resume where you left them. Music gets quieter when you pause a race or an action game and fades out when you switch to another app.
+
+| Game | Original theme | Sound |
+| --- | --- | --- |
+| Launcher | Afterglow | Electric piano and bells |
+| Solitaire | Felt & Ivory | Gentle piano with a rolling accompaniment |
+| Pocket Rally | Pull-Back Parade | Syncopated brass and bouncing bass |
+| Nova Patrol | Ion Trails | Pulsing synths and fast arpeggios |
+| Acorn Ascent | Orchard Waltz | Flute and plucked strings in three-quarter time |
+| Puddle Dash | Rain Check | Marimba with a swung beat |
+| Sunset GT | Slipstream | Driving synth lead and four-on-the-floor drums |
+| Prism Break | Refraction | Bright bells and a syncopated synth bass |
+
+## Prism Break
+
+![Prism Break on the Aurora court](docs/PrismBreak.png)
+
+Move the paddle with the **mouse**, **← / →** or **A / D**. Follow the dotted guide and **click** or press **Space** to serve. Hit near the middle of the paddle for a steep return or use either end to send the ball across the court.
+
+- Break bricks without touching the paddle to raise the multiplier up to **×8**. Silver bands take an extra hit.
+- Catch the capsules from diamond bricks. **Pink** adds two balls, up to five. **Blue** widens your paddle for 14 seconds. **Gold** saves one missed ball.
+- You start with three lives. You lose a life when the last ball drops. Clearing a court earns 1,000 points for each life left. Eight different layouts cycle with faster serves.
+- **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the arcade. The run pauses when you leave the court.
+- **L** shows the local top ten. Enter three initials after a qualifying run and press **Return** to save them in `prism-scores.txt`.
 
 ## Sunset GT
 
@@ -18,7 +47,7 @@ Race six rivals over two laps from a 3D chase camera. Use **← / →** on the s
 | **Space** while steering | Drift above 80 km/h. Steer into the bend to earn drift points and fill the nitro gauge. |
 | **Shift** | Spend five lit bars for a 2.2-second nitro boost above 36 km/h. |
 | **P** | Pause or resume. Press **G** while paused or after finishing to choose another circuit. |
-| **M** / **L** / **Esc** | Toggle sound, see this circuit’s scores or return to the arcade. |
+| **M** / **L** / **Esc** | Toggle effects, see this circuit’s scores or return to the arcade. |
 
 The mint marker on the map is your car. Watch the yellow chevrons for upcoming bends. Contact with rivals costs speed, and hitting a barrier can cut a boost short.
 
@@ -35,7 +64,7 @@ Guide three frogs home in the rain. Cross the road, wait on the grass while the 
 - Press **Space** to start. Tap an arrow key or **WASD** to hop one space. Hold to keep hopping, or click in the direction you want to go.
 - A vehicle hit, a missed log or drifting off the river costs a life. You have three lives. The pads you already filled stay occupied after a miss.
 - Earn 25 points for each new row on the way to a pad, 500 for arriving and up to 500 more for speed. Fill all three pads for another 1,000 points. The next stage reverses road traffic and currents. Speeds increase through stage 10.
-- **P** pauses or resumes. Press **R** while paused to restart. **M** toggles sound, **L** shows scores and **Esc** returns to the arcade.
+- **P** pauses or resumes. Press **R** while paused to restart. **M** toggles effects, **L** shows scores and **Esc** returns to the arcade.
 
 ## Acorn Ascent
 
@@ -46,7 +75,7 @@ Climb five woodland platforms to rescue the chick by the red flag. Watch the squ
 - Press **Space** to start and jump. Use **← / →** to run and **↑ / ↓** to climb. **WASD** also works.
 - Earn 75 points for jumping over an acorn, 100 for reaching a new platform and 200 for collecting a carrot. A rescue earns 500 points plus a speed bonus that starts at 1,000 and drops by 20 each second.
 - Each rescue starts a new stage. Four ladder layouts repeat as the squirrel rolls acorns faster and more often, up to stage 11.
-- **P** pauses or resumes. **R** restarts a paused run, **M** toggles sound and **Esc** returns to the arcade.
+- **P** pauses or resumes. **R** restarts a paused run, **M** toggles effects and **Esc** returns to the arcade.
 
 ## Arcade high scores
 
@@ -66,7 +95,7 @@ Defend the pink line with three ships. The robots sweep across the sky, drop at 
 
 - Press **Space** to launch. Steer with **← / →** or **A / D** and hold **Space** to fire. With a mouse, click **Launch**, then hold the left button and drag to steer and fire.
 - Catch a gold diamond for six seconds of triple fire and 150 points. The robots are worth 25, 50, 75 and 100 points from bottom to top. Clearing a wave adds 500 times the wave number.
-- **M** toggles sound. **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the launcher and keeps the run paused until you come back. Switching to another app pauses the run too.
+- **M** toggles effects. **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the launcher and keeps the run paused until you come back. Switching to another app pauses the run too.
 
 A run ends when the fleet reaches the line or you lose your last ship. Press **Space** to play again. Moonridge saves your personal best locally in `nova-best.txt` beside the Solitaire saves.
 
@@ -119,7 +148,7 @@ Aim the centre of your toy at a coloured pad while moving forward. The four pads
 - Follow the white arrows clockwise. The matching coloured triangle marks each human driver's toy. After a few seconds without forward progress, the game straightens a stuck vehicle.
 - Hit a rival's side or rear corner to knock it off line. A heavy vehicle has the advantage. Scraping the rails slows you down.
 - The leaderboard shows the running order and lap number. The race ends when all human players finish. Any remaining computer drivers are ranked by distance.
-- **Esc** or **P** pauses and resumes. **M** toggles sound. From pause, choose **Restart race** or **Garage**. Use **Arcade** or **Esc** in the garage to return to the launcher.
+- **Esc** or **P** pauses and resumes. **M** toggles effects. From pause, choose **Restart race** or **Garage**. Use **Arcade** or **Esc** in the garage to return to the launcher.
 - In the garage, **1–4** sets the number of players, **Q / W / E / R** cycles the four toys, **← / →** changes course, **A** toggles Auto gas and **Return** starts the race.
 
 ## Moonridge Solitaire
@@ -176,7 +205,7 @@ Build each foundation from ace to king in the suit shown. In the seven columns, 
 | H | Hint |
 | F | Finish |
 | R / N | Restart / new deal |
-| M | Toggle sound |
+| M | Toggle effects |
 | D | Card Designs |
 | S | Game settings |
 | L | High scores |
@@ -186,7 +215,7 @@ Build each foundation from ace to king in the suit shown. In the seven columns, 
 
 The clock starts on your first move and pauses while a dialog is open or the window loses focus.
 
-On normal exit, the game saves the rules, deal, moves, elapsed seconds, deck, animation and sound settings. On macOS the file is `~/Library/Application Support/Moonridge/last-game.txt`. Reopening a completed game starts a fresh deal with the same rules and appearance. Older saves use Night with animation enabled.
+On normal exit, the game saves the rules, deal, moves, elapsed seconds, deck, animation and effects settings. On macOS the file is `~/Library/Application Support/Moonridge/last-game.txt`. Reopening a completed game starts a fresh deal with the same rules and appearance. Older saves use Night with animation enabled.
 
 ### High scores
 
@@ -200,7 +229,7 @@ Moonridge saves qualifying wins locally in `high-scores.txt` beside the saved ga
 
 ## Development
 
-Use a current stable Rust toolchain and a GPU supported by wgpu. The Mac build uses Metal. Sound is optional at runtime. The Rust source embeds both fonts and synthesizes effects locally. No network connection is needed to play.
+Use a current stable Rust toolchain and a GPU supported by wgpu. The Mac build uses Metal. Sound is optional at runtime. The Rust source embeds both fonts and synthesizes music and effects locally. No network connection is needed to play.
 
 ```sh
 cargo test --locked
@@ -212,6 +241,8 @@ cargo run --release --locked -- --shooter
 cargo run --release --locked -- --climb
 cargo run --release --locked -- --crossing
 cargo run --release --locked -- --gt
+cargo run --release --locked -- --prism
+cargo run --release --locked -- --preview target/prism.png breakout
 cargo run --release --locked -- --preview target/drive.png drive 3 12
 cargo run --release --locked -- --preview target/puddle.png crossing
 cargo run --release --locked -- --preview target/ascent.png ascent
@@ -225,7 +256,9 @@ cargo run --release --locked -- --preview target/boats.png boats
 The macOS script builds for the local CPU, generates the icon, and ad-hoc signs the app for local use. It does not notarize the bundle for distribution.
 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
+- `src/prism/` contains Prism Break physics, court layouts, paddle controls and graphics.
 - `src/gt/` contains Sunset GT circuit geometry, vehicle simulation, perspective meshes and race instruments.
+- `src/music/` contains the original scores, stereo synthesizer and playback controls.
 - `src/crossing/` contains Puddle Dash movement, traffic, river currents and animated models. It shares the stage controls and score display in `src/stage_ui.rs` with Acorn Ascent.
 - `src/climb/` contains Acorn Ascent movement, collisions, stage layouts, character models and interface.
 - `src/leaderboard.rs` handles the shared initials editor and top-ten tables.
@@ -234,4 +267,4 @@ The macOS script builds for the local CPU, generates the icon, and ad-hoc signs 
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
 - `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
-The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` for Acorn Ascent. Use `puddle` for the Puddle Dash start screen or `crossing` for a passing train. Use `gt` for the Sunset GT menu or `drive` for a simulated race. Both take a circuit number from 1 to 3. For `drive`, an optional second number sets the elapsed seconds. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` for Acorn Ascent. Use `puddle` for the Puddle Dash start screen or `crossing` for a passing train. Use `gt` for the Sunset GT menu or `drive` for a simulated race. Both take a circuit number from 1 to 3. For `drive`, an optional second number sets the elapsed seconds. Use `prism` for a ready serve or `breakout` for a rally in progress. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

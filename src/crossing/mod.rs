@@ -24,6 +24,9 @@ pub struct Crossing {
     elapsed: f32,
 }
 impl Crossing {
+    pub fn paused(&self) -> bool {
+        self.game.phase == Phase::Paused
+    }
     fn new(board: Board) -> Self {
         Self {
             game: Game::new(),

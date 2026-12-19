@@ -4,6 +4,8 @@
 /Moonridge Arcade.app/
 
 # Local copies of player data and temporary saves
+/music.txt
+/music.tmp
 /last-game.txt
 /last-game.tmp
 /high-scores.txt
@@ -26,3 +28,7 @@
 /gt-alpine.tmp
 /gt-quay.txt
 /gt-quay.tmp
+
+# Prism Break local records
+/prism-scores.txt
+/prism-scores.tmp

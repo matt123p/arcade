@@ -108,7 +108,7 @@ pub(super) fn overlay(f: &Fonts, r: &Race, h: &Hud, board: &Board) -> Pixmap {
         47.,
         132.,
         Mute,
-        if h.muted { "Sound off" } else { "Sound on" },
+        if h.muted { "FX off" } else { "FX on" },
     );
     if r.phase == Phase::Menu {
         c.fill(&rounded(38., 72., 450., 538., 22.), INK, 238);

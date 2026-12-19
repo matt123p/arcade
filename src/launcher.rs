@@ -1,5 +1,6 @@
 use crate::{
     canvas::*,
+    music::{Change, Settings},
     racing::models,
     render::Scene,
     solitaire::{art, theme::Theme},
@@ -69,10 +70,10 @@ pub fn hit(pos: Vec2, x: f32, y: f32, w: f32, h: f32) -> bool {
     (pos - vec2(x, y)).abs().cmple(vec2(w, h) * 0.5).all()
 }
 
-const CENTRES: [f32; 6] = [115., 309., 503., 697., 891., 1085.];
-const SCALE: f32 = 180. / 484.;
+const CENTRES: [f32; 7] = [96., 264., 432., 600., 768., 936., 1104.];
+const SCALE: f32 = 156. / 484.;
 pub fn choice(pos: Vec2) -> Option<usize> {
-    CENTRES.iter().position(|&x| hit(pos, x, 435., 180., 332.))
+    CENTRES.iter().position(|&x| hit(pos, x, 435., 156., 332.))
 }
 
 fn cards(c: &mut Canvas, f: &Fonts, x: f32) {
@@ -121,7 +122,18 @@ pub fn checker(c: &mut Canvas, x: f32, y: f32, cols: usize, rows: usize, cell: f
     }
 }
 
-pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
+const MUSIC_BUTTONS: [(f32, f32, Change); 3] = [
+    (490., 150., Change::Toggle),
+    (595., 42., Change::Lower),
+    (762., 42., Change::Raise),
+];
+pub fn music_button(p: Vec2) -> Option<Change> {
+    MUSIC_BUTTONS
+        .into_iter()
+        .find(|&(x, w, _)| hit(p, x, 670., w, 44.))
+        .map(|(_, _, action)| action)
+}
+pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
     background(&mut c);
     c.dot(601., 54., 19., GOLD, 255);
@@ -149,10 +161,10 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
         );
     }
     for (i, &x) in CENTRES.iter().enumerate() {
-        let edge = [MINT, GOLD, 0xff96dd, 0xb8ef85, 0x79ccff, 0xff887e][i];
+        let edge = [MINT, GOLD, 0xff96dd, 0xb8ef85, 0x79ccff, 0xff887e, 0x68eaff][i];
         let hot = selected == i;
-        let frame = rounded(x - 90., 269., 180., 332., 18.);
-        c.fill(&rounded(x - 90., 281., 180., 332., 18.), 0x08142a, 156);
+        let frame = rounded(x - 78., 269., 156., 332., 18.);
+        c.fill(&rounded(x - 78., 281., 156., 332., 18.), 0x08142a, 156);
         let colors = if i == 0 {
             [0x132848, 0x24788a, 0x65c9b3]
         } else if i == 1 {
@@ -163,8 +175,10 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
             [0x42c0cb, 0xffebb0, 0x75b865]
         } else if i == 4 {
             [0x142a53, 0x17788f, 0x30bdc2]
-        } else {
+        } else if i == 5 {
             [0x443ba0, 0xfc665b, 0xffc563]
+        } else {
+            [0x101936, 0x543589, 0xef6097]
         };
         c.gradient(
             &frame,
@@ -258,12 +272,20 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
             crate::climb::marquee(&mut c, x);
         } else if i == 4 {
             crate::crossing::marquee(&mut c, x);
-        } else {
+        } else if i == 5 {
             crate::gt::marquee(&mut c, x);
+        } else {
+            for i in -4..=4 {
+                let d = i as f32 * 26.;
+                c.line(&[(x + d, 367.), (x + 2.28 * d, 525.)], 3., 0xe588ff, 140);
+            }
+            for y in [375., 390., 415., 452., 502.] {
+                c.line(&[(x - 235., y), (x + 235., y)], 3., 0xe588ff, 140);
+            }
         }
         c.t = t;
-        c.fill(&rounded(x - 90., 462., 180., 139., 18.), INK, 255);
-        c.fill(&rounded(x - 90., 462., 180., 68., 0.), INK, 255);
+        c.fill(&rounded(x - 78., 462., 156., 139., 18.), INK, 255);
+        c.fill(&rounded(x - 78., 462., 156., 68., 0.), INK, 255);
         c.text(
             &f.serif,
             [
@@ -273,10 +295,11 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
                 "Acorn Ascent",
                 "Puddle Dash",
                 "Sunset GT",
+                "Prism Break",
             ][i],
             x,
             511.,
-            19.5,
+            18.5,
             PAPER,
             -0.65,
         );
@@ -289,12 +312,13 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
                 "PLATFORMER  /  1 PLAYER",
                 "CROSSING  /  1 PLAYER",
                 "DRIFT RACING  /  1 PLAYER",
+                "BRICK BREAKER  /  1 PLAYER",
             ][i],
             x,
             560.,
-            10.,
+            9.,
             edge,
-            0.45,
+            0.18,
         );
         c.stroke(
             &frame,
@@ -302,23 +326,74 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
             if hot { edge } else { 0x7c95b6 },
             255,
         );
-        c.dot(x - 66., 294., 16., if hot { edge } else { INK }, 255);
+        c.dot(x - 55., 294., 16., if hot { edge } else { INK }, 255);
         c.text(
             &f.sans,
             &(i + 1).to_string(),
-            x - 66.,
+            x - 55.,
             294.,
             16.,
             if hot { INK } else { PAPER },
             0.,
         );
     }
+    let accent = if music.volume() == 0 { MUTED } else { MINT };
+    for (x, w, _) in MUSIC_BUTTONS {
+        let rect = rounded(x - w / 2., 648., w, 44., 13.);
+        c.fill(&rect, INK, 250);
+        c.stroke(&rect, 1.3, accent, 175);
+    }
+    // Draw the note here so the control also works with fonts without music glyphs.
+    c.dot(437., 676., 4.6, accent, 255);
+    c.line(
+        &[(441., 676.), (441., 662.), (449., 660.), (449., 674.)],
+        2.4,
+        accent,
+        255,
+    );
+    c.dot(445., 674., 4.6, accent, 255);
+    if music.volume() == 0 {
+        c.line(&[(433., 660.), (452., 679.)], 2.5, PAPER, 255);
+    }
+    c.text(
+        &f.sans,
+        &format!("Music {}", music.label()),
+        503.,
+        670.,
+        16.,
+        PAPER,
+        0.,
+    );
+    for x in [595., 762.] {
+        c.line(&[(x - 6., 670.), (x + 6., 670.)], 2.4, PAPER, 255);
+    }
+    c.line(&[(762., 664.), (762., 676.)], 2.4, PAPER, 255);
+    for i in 0..10 {
+        c.fill(
+            &rounded(629. + i as f32 * 10., 662., 7., 16., 2.),
+            if i < music.volume() / 10 {
+                MINT
+            } else {
+                0x506384
+            },
+            255,
+        );
+    }
     c.text(
         &f.sans,
         "Click a game to play    ·    Arrow keys to choose    ·    Return to launch",
         600.,
-        724.,
+        730.,
         17.,
+        MUTED,
+        0.,
+    );
+    c.text(
+        &f.sans,
+        "In any game    ·    0  Music on / off    ·    − / +  Volume    ·    M  Effects",
+        600.,
+        764.,
+        14.,
         MUTED,
         0.,
     );
@@ -340,5 +415,6 @@ pub fn scene(w: u32, h: u32, t: f32) -> Scene {
     crate::climb::attract(&mut scene, CENTRES[3], t);
     crate::crossing::attract(&mut scene, CENTRES[4], t);
     crate::gt::attract(&mut scene, CENTRES[5], t);
+    crate::prism::attract(&mut scene, CENTRES[6], t);
     scene
 }

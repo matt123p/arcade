@@ -54,6 +54,9 @@ pub struct Rally {
     pub muted: bool,
 }
 impl Rally {
+    pub fn paused(&self) -> bool {
+        self.stage == Stage::Pause
+    }
     pub fn new() -> Self {
         let models = [0, 1, 2, 3];
         Self {

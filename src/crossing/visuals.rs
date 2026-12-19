@@ -473,7 +473,7 @@ pub fn attract(s: &mut Scene, x: f32, t: f32) {
     frog(
         s,
         vec2(x, 390. - (t * 2.6).sin().max(0.) * 22.),
-        2.85,
+        2.59,
         0.,
         0.07 * t.sin(),
         t,

@@ -1,3 +1,4 @@
+use crate::music;
 use crate::solitaire::play::Sound;
 use rodio::{OutputStream, OutputStreamHandle, Sink, Source, buffer::SamplesBuffer};
 
@@ -5,11 +6,14 @@ pub struct Audio {
     _stream: OutputStream,
     out: OutputStreamHandle,
     motor: Sink,
+    pub music: music::Control,
 }
 
 impl Audio {
     pub fn open() -> Option<Self> {
-        let (stream, out) = OutputStream::try_default().ok()?;
+        let (stream, out) = OutputStream::try_default()
+            .inspect_err(|e| eprintln!("Audio output unavailable: {e}"))
+            .ok()?;
         // Six complete motor cycles. Vary the playback rate as the toys accelerate.
         let motor = Sink::try_new(&out).ok()?;
         motor.pause();
@@ -20,7 +24,12 @@ impl Audio {
             })
             .collect::<Vec<_>>();
         motor.append(SamplesBuffer::new(1, 44100, samples).repeat_infinite());
+        let music = music::Control::default();
+        if let Err(e) = out.play_raw(music::Stream::new(music.clone())) {
+            eprintln!("Music output unavailable: {e}");
+        }
         Some(Self {
+            music,
             motor,
             _stream: stream,
             out,

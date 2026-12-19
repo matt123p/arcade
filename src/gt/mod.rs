@@ -47,6 +47,9 @@ pub struct Tour {
     hud: Option<Hud>,
 }
 impl Tour {
+    pub fn paused(&self) -> bool {
+        self.race.phase == Phase::Paused
+    }
     fn new(boards: [Board; 3]) -> Self {
         Self {
             race: Race::new(0, 0),
