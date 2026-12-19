@@ -1,8 +1,20 @@
 # Moonridge Arcade
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the left and right arrows and Return, or press **1** for Solitaire or **2** for Pocket Rally.
+Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the left and right arrows and Return, or press **1** for Solitaire, **2** for Pocket Rally or **3** for Nova Patrol.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
+
+## Nova Patrol
+
+Defend the pink line with three ships. The robots sweep across the sky, drop at each turn and speed up as their numbers dwindle. Keep moving to dodge aimed shots. Both sides can chip away at the four blue barricades. Clear the fleet to rebuild them and start a faster wave.
+
+![Nova Patrol in play with a gold triple-shot pickup](docs/NovaPatrol.png)
+
+- Press **Space** to launch. Steer with **← / →** or **A / D** and hold **Space** to fire. With a mouse, click **Launch**, then hold the left button and drag to steer and fire.
+- Catch a gold diamond for six seconds of triple fire and 150 points. The robots are worth 25, 50, 75 and 100 points from bottom to top. Clearing a wave adds 500 times the wave number.
+- **M** toggles sound. **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the launcher and keeps the run paused until you come back. Switching to another app pauses the run too.
+
+A run ends when the fleet reaches the line or you lose your last ship. Press **Space** to play again. Moonridge saves your personal best locally in `nova-best.txt` beside the Solitaire saves.
 
 ## Pocket Rally
 
@@ -142,6 +154,8 @@ cargo test --locked only_card_backs_shimmer -- --ignored
 cargo clippy --locked --all-targets -- -D warnings
 cargo run --release --locked -- --solitaire
 cargo run --release --locked -- --racing
+cargo run --release --locked -- --shooter
+cargo run --release --locked -- --preview target/battle.png battle
 cargo run --release --locked -- --preview target/launcher.png launcher
 cargo run --release --locked -- --preview target/race.png race 2
 cargo run --release --locked -- --preview target/boats.png boats
@@ -151,8 +165,9 @@ cargo run --release --locked -- --preview target/boats.png boats
 The macOS script builds for the local CPU, generates the icon, and ad-hoc signs the app for local use. It does not notarize the bundle for distribution.
 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
+- `src/shooter/` contains the Nova Patrol simulation, controls, robot and ship models, and interface.
 - `src/racing/` contains the race simulation, toy meshes, tabletop art, garage and race interface.
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
-- `src/render.rs`, `src/canvas.rs` and `src/audio.rs` provide shared rendering, typography and sound. Font licences are in `assets/`.
+- `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
-The preview command renders an isolated scene without updating saved games. After the output path, use `launcher`, `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

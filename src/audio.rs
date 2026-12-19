@@ -104,6 +104,10 @@ impl Audio {
                 return;
             }
         };
+        self.sweep(freq, end, length);
+    }
+
+    pub fn sweep(&self, freq: f32, end: f32, length: f32) {
         let samples = (0..(44100. * length) as usize)
             .map(|i| {
                 let t = i as f32 / 44100.;

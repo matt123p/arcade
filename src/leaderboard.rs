@@ -1,0 +1,312 @@
+//! Local arcade scores. Only completed runs with confirmed initials enter the table.
+use crate::{
+    canvas::{Canvas, Fonts, rounded},
+    launcher::{GOLD, MINT, MUTED, PAPER, hit},
+    storage,
+};
+use glam::Vec2;
+use std::fmt::Write;
+use winit::keyboard::{Key, KeyCode};
+
+const LIMIT: usize = 10;
+#[derive(Clone, Debug, PartialEq)]
+struct Row {
+    initials: [u8; 3],
+    points: u32,
+    stage: u32,
+}
+impl Row {
+    fn name(&self) -> &str {
+        std::str::from_utf8(&self.initials).unwrap()
+    }
+    fn parse(s: &str) -> Option<Self> {
+        let mut fields = s.split_whitespace();
+        let initials: [u8; 3] = fields.next()?.as_bytes().try_into().ok()?;
+        let points = fields.next()?.parse().ok()?;
+        let stage = fields.next()?.parse().ok()?;
+        (initials.iter().all(u8::is_ascii_uppercase)
+            && points > 0
+            && stage > 0
+            && fields.next().is_none())
+        .then_some(Self {
+            initials,
+            points,
+            stage,
+        })
+    }
+}
+
+#[derive(Default)]
+enum View {
+    #[default]
+    Closed,
+    Table(Option<usize>),
+    Initials {
+        row: Row,
+        cursor: usize,
+    },
+}
+
+#[derive(Default)]
+pub struct Board {
+    rows: Vec<Row>,
+    view: View,
+    pending_save: bool,
+    pub dirty: bool,
+}
+
+impl Board {
+    pub fn load(file: &str) -> Self {
+        let data = storage::save_path(file)
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_default();
+        Self::decode(&data)
+    }
+    fn decode(data: &str) -> Self {
+        let mut board = Self::default();
+        for row in data.lines().filter_map(Row::parse) {
+            board.insert(row);
+        }
+        board
+    }
+    fn encode(&self) -> String {
+        let mut data = String::new();
+        for r in &self.rows {
+            writeln!(data, "{} {} {}", r.name(), r.points, r.stage).unwrap();
+        }
+        data
+    }
+    pub fn persist(&mut self, file: &str) {
+        if std::mem::take(&mut self.pending_save)
+            && let Err(e) = storage::save(file, &self.encode())
+        {
+            eprintln!("Could not save {file}: {e}");
+        }
+    }
+    pub fn best(&self) -> u32 {
+        self.rows.first().map_or(0, |r| r.points)
+    }
+    fn rank(&self, points: u32) -> usize {
+        self.rows.partition_point(|r| r.points >= points)
+    }
+    fn insert(&mut self, row: Row) -> usize {
+        let i = self.rank(row.points);
+        if i < LIMIT {
+            self.rows.insert(i, row);
+            self.rows.truncate(LIMIT);
+        }
+        i
+    }
+    pub fn finish(&mut self, points: u32, stage: u32) {
+        if points > 0 && self.rank(points) < LIMIT {
+            self.view = View::Initials {
+                row: Row {
+                    initials: *b"AAA",
+                    points,
+                    stage,
+                },
+                cursor: 0,
+            };
+            self.dirty = true;
+        }
+    }
+    pub fn open(&mut self) {
+        self.view = View::Table(None);
+        self.dirty = true;
+    }
+    pub fn visible(&self) -> bool {
+        !matches!(self.view, View::Closed)
+    }
+    fn confirm(&mut self) {
+        self.view = if let View::Initials { ref row, .. } = self.view {
+            let index = self.insert(row.clone());
+            self.pending_save = true;
+            View::Table(Some(index))
+        } else {
+            View::Closed
+        };
+        self.dirty = true;
+    }
+    fn cycle(&mut self, i: usize, delta: u8) {
+        if let View::Initials { row, cursor } = &mut self.view {
+            *cursor = i;
+            row.initials[i] = b'A' + (row.initials[i] - b'A' + delta) % 26;
+        }
+    }
+    pub fn key(&mut self, code: KeyCode, logical: &Key) {
+        use KeyCode::*;
+        self.dirty = true;
+        match code {
+            Escape => self.view = View::Closed,
+            Enter | NumpadEnter => self.confirm(),
+            _ => match &mut self.view {
+                View::Initials { row, cursor } => {
+                    let i = *cursor;
+                    match code {
+                        ArrowLeft | Backspace => *cursor = (i + 2) % 3,
+                        ArrowRight | Tab => *cursor = (i + 1) % 3,
+                        ArrowUp => self.cycle(i, 1),
+                        ArrowDown => self.cycle(i, 25),
+                        _ => {
+                            if let Key::Character(s) = logical
+                                && s.len() == 1
+                                && s.as_bytes()[0].is_ascii_alphabetic()
+                            {
+                                row.initials[i] = s.as_bytes()[0].to_ascii_uppercase();
+                                *cursor = (i + 1) % 3;
+                            }
+                        }
+                    }
+                }
+                View::Table(_) if matches!(code, KeyL | Space) => self.confirm(),
+                _ => {}
+            },
+        }
+    }
+    pub fn interactive(&self, p: Vec2) -> bool {
+        match self.view {
+            View::Closed => false,
+            View::Table(_) => hit(p, 600., 669., 202., 46.),
+            View::Initials { .. } => {
+                hit(p, 600., 555., 208., 48.)
+                    || hit(p, 600., 615., 128., 32.)
+                    || (0..3).any(|i| hit(p, 494. + 106. * i as f32, 389., 88., 171.))
+            }
+        }
+    }
+    pub fn click(&mut self, p: Vec2) {
+        if !self.interactive(p) {
+            return;
+        }
+        self.dirty = true;
+        if let View::Initials { cursor, .. } = &mut self.view {
+            if p.y > 590. {
+                self.view = View::Closed;
+                return;
+            }
+            if p.y < 500. {
+                let i = ((p.x - 494.) / 106.).round() as usize;
+                if p.y < 349. {
+                    self.cycle(i, 1);
+                } else if p.y > 429. {
+                    self.cycle(i, 25);
+                } else {
+                    *cursor = i;
+                }
+                return;
+            }
+        }
+        self.confirm();
+    }
+    pub fn draw(&self, c: &mut Canvas, f: &Fonts, title: &str, stage: &str) {
+        const DARK: u32 = 0x0c1531;
+        let text = &f.sans;
+        let button = |c: &mut Canvas, y, label: &str| {
+            c.fill(&rounded(498., y - 23., 204., 46., 14.), MINT, 255);
+            c.text(text, label, 600., y, 17., DARK, 0.);
+        };
+        if !self.visible() {
+            return;
+        }
+        c.fill(&rounded(0., 0., 1200., 800., 0.), 0x070920, 187);
+        let entry = matches!(self.view, View::Initials { .. });
+        let top = if entry { 145. } else { 78. };
+        let rect = rounded(296., top, 608., 800. - 2. * top, 29.);
+        c.fill(&rect, DARK, 255);
+        c.stroke(&rect, 2., MINT, 176);
+        c.text(text, title, 600., top + 36., 15., MINT, 3.5);
+        match &self.view {
+            View::Initials { row, cursor } => {
+                c.text(text, "NEW HIGH SCORE", 600., 225., 32., PAPER, 2.);
+                c.text(
+                    text,
+                    &format!(
+                        "RANK {:02}     ·     {:06} POINTS",
+                        self.rank(row.points) + 1,
+                        row.points
+                    ),
+                    600.,
+                    269.,
+                    18.,
+                    GOLD,
+                    2.,
+                );
+                for i in 0..3 {
+                    let x = 494. + i as f32 * 106.;
+                    let hot = i == *cursor;
+                    let col = if hot { MINT } else { MUTED };
+                    let rect = rounded(x - 44., 347., 88., 84., 12.);
+                    c.fill(&rect, if hot { MINT } else { 0x213359 }, 255);
+                    c.text(
+                        text,
+                        &(row.initials[i] as char).to_string(),
+                        x,
+                        389.,
+                        50.,
+                        if hot { DARK } else { PAPER },
+                        0.,
+                    );
+                    for d in [-1., 1.] {
+                        let y = 389. + 65. * d;
+                        c.line(
+                            &[
+                                (x - 10., y - d * 4.),
+                                (x, y + d * 4.),
+                                (x + 10., y - d * 4.),
+                            ],
+                            3.,
+                            col,
+                            255,
+                        );
+                    }
+                }
+                c.text(
+                    text,
+                    "Type your initials or use ← → to select and ↑ ↓ to change",
+                    600.,
+                    500.,
+                    16.,
+                    MUTED,
+                    0.,
+                );
+                button(c, 555., "Save   ·   Return");
+                c.text(text, "Skip   ·   Esc", 600., 615., 16., MUTED, 0.);
+            }
+            View::Table(selected) => {
+                c.text(text, "HIGH SCORES", 600., 157., 33., PAPER, 3.);
+                for (x, s) in [
+                    (383., "RANK"),
+                    (511., "NAME"),
+                    (647., stage),
+                    (790., "SCORE"),
+                ] {
+                    c.text(text, s, x, 211., 13., MINT, 2.);
+                }
+                for i in 0..LIMIT {
+                    let y = 249. + 39. * i as f32;
+                    let hot = Some(i) == *selected;
+                    if hot || i % 2 == 0 {
+                        c.fill(
+                            &rounded(331., y - 18., 538., 36., 9.),
+                            if hot { 0x1a655f } else { 0x172648 },
+                            255,
+                        );
+                    }
+                    let col = if i < 3 { GOLD } else { PAPER };
+                    c.text(text, &format!("{:02}", i + 1), 383., y, 17., col, 1.);
+                    if let Some(r) = self.rows.get(i) {
+                        c.text(text, r.name(), 511., y, 20., col, 3.);
+                        c.text(text, &format!("{:02}", r.stage), 647., y, 18., col, 1.);
+                        c.text(text, &format!("{:06}", r.points), 790., y, 18., col, 1.);
+                    } else {
+                        for x in [511., 647., 790.] {
+                            c.text(text, "—", x, y, 16., 0x536889, 0.);
+                        }
+                    }
+                }
+                button(c, 669., "Back   ·   Esc");
+            }
+            View::Closed => {}
+        }
+    }
+}

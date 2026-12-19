@@ -8,5 +8,11 @@
 /last-game.tmp
 /high-scores.txt
 /high-scores.tmp
+/nova-best.txt
+/nova-best.tmp
+/nova-scores.txt
+/nova-scores.tmp
+/acorn-scores.txt
+/acorn-scores.tmp
 
 .DS_Store

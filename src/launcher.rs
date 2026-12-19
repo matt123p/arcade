@@ -69,8 +69,10 @@ pub fn hit(pos: Vec2, x: f32, y: f32, w: f32, h: f32) -> bool {
     (pos - vec2(x, y)).abs().cmple(vec2(w, h) * 0.5).all()
 }
 
+const CENTRES: [f32; 3] = [224., 600., 976.];
+const SCALE: f32 = 348. / 484.;
 pub fn choice(pos: Vec2) -> Option<usize> {
-    (0..2).find(|&i| hit(pos, 340. + 520. * i as f32, 437., 484., 454.))
+    CENTRES.iter().position(|&x| hit(pos, x, 435., 348., 420.))
 }
 
 fn cards(c: &mut Canvas, f: &Fonts, x: f32) {
@@ -146,17 +148,17 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
             142,
         );
     }
-    for i in 0..2 {
-        let x = 340. + i as f32 * 520.;
-        let left = x - 242.;
-        let edge = if i == 0 { MINT } else { GOLD };
+    for (i, &x) in CENTRES.iter().enumerate() {
+        let edge = [MINT, GOLD, 0xff96dd][i];
         let hot = selected == i;
-        let frame = rounded(left, 210., 484., 454., 26.);
-        c.fill(&rounded(left, 223., 484., 454., 26.), 0x08142a, 156);
+        let frame = rounded(x - 174., 225., 348., 420., 24.);
+        c.fill(&rounded(x - 174., 238., 348., 420., 24.), 0x08142a, 156);
         let colors = if i == 0 {
             [0x132848, 0x24788a, 0x65c9b3]
-        } else {
+        } else if i == 1 {
             [0xd74951, 0xff8846, 0xffcf72]
+        } else {
+            [0x111539, 0x4a257d, 0xdd549d]
         };
         c.gradient(
             &frame,
@@ -164,6 +166,12 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
             505.,
             &[(0., colors[0]), (0.65, colors[1]), (1., colors[2])],
         );
+        let t = c.t;
+        c.t = t
+            .pre_translate(x, 497.)
+            .pre_scale(SCALE, SCALE)
+            .pre_translate(-x, -525.);
+        let left = x - 242.;
         if i == 0 {
             c.dot(x - 136., 302., 44., 0xffe3a0, 255);
             for (u, v) in [
@@ -197,7 +205,7 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
                 }
             }
             cards(&mut c, f, x);
-        } else {
+        } else if i == 1 {
             c.dot(x + 110., 326., 89., 0xffdd89, 255);
             for j in 0..7 {
                 let y = 340. + j as f32 * 10.;
@@ -238,15 +246,18 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
                 );
             }
             checker(&mut c, left + 28., 243., 10, 3, 12., PAPER);
+        } else {
+            crate::shooter::marquee(&mut c, x);
         }
-        c.fill(&rounded(left, 525., 484., 139., 26.), INK, 255);
-        c.fill(&rounded(left, 525., 484., 68., 0.), INK, 255);
+        c.t = t;
+        c.fill(&rounded(x - 174., 495., 348., 150., 24.), INK, 255);
+        c.fill(&rounded(x - 174., 495., 348., 68., 0.), INK, 255);
         c.text(
             &f.serif,
-            ["Solitaire", "Pocket Rally"][i],
+            ["Solitaire", "Pocket Rally", "Nova Patrol"][i],
             x,
-            577.,
-            34.,
+            551.,
+            30.,
             PAPER,
             -0.65,
         );
@@ -255,12 +266,13 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
             [
                 "KLONDIKE     /     1 PLAYER",
                 "TOY RACING     /     1–4 PLAYERS",
+                "SPACE SHOOTER     /     1 PLAYER",
             ][i],
             x,
-            624.,
-            13.,
+            601.,
+            12.,
             edge,
-            1.9,
+            1.35,
         );
         c.stroke(
             &frame,
@@ -269,10 +281,10 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
             255,
         );
         if hot {
-            c.dot(x + 203., 566., 20., edge, 255);
-            c.line(&[(x + 195., 566.), (x + 210., 566.)], 2.6, INK, 255);
+            c.dot(x + 139., 550., 16., edge, 255);
+            c.line(&[(x + 132., 550.), (x + 145., 550.)], 2.6, INK, 255);
             c.line(
-                &[(x + 204., 559.), (x + 211., 566.), (x + 204., 573.)],
+                &[(x + 140., 544.), (x + 146., 550.), (x + 140., 556.)],
                 2.6,
                 INK,
                 255,
@@ -297,10 +309,11 @@ pub fn scene(w: u32, h: u32, t: f32) -> Scene {
         &mut scene,
         0,
         0,
-        vec2(858., 418.),
+        vec2(CENTRES[1], 420.),
         0.54 + 0.09 * (1.4 * t).sin(),
-        6.35,
+        6.35 * SCALE,
         t,
     );
+    crate::shooter::attract(&mut scene, CENTRES[2], t);
     scene
 }
