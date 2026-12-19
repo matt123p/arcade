@@ -145,7 +145,7 @@ fn settings_buttons(p: &Play, r: Rules) -> Vec<Control> {
     let bottom = if p.modes_open { 708. } else { 621. };
     buttons.extend([
         Control(Settings, 510., top, 168., "Game rules"),
-        Control(Modes, 690., top, 168., "Card modes"),
+        Control(Modes, 690., top, 168., "Card Designs"),
         Control(Cancel, 609., bottom, 138., "Cancel"),
         Control(
             Confirm,
@@ -165,11 +165,20 @@ fn settings_buttons(p: &Play, r: Rules) -> Vec<Control> {
 }
 
 fn buttons(p: &Play) -> Vec<Control> {
+    let scores = Scores(p.board.rules.draw_three);
     if let Some(m) = p.modal {
         return match m {
             Modal::Settings(r) => settings_buttons(p, r),
             Modal::Help => vec![Control(Confirm, 600., 594., 166., "Got it")],
-            Modal::Won => vec![Control(Confirm, 600., 485., 164., "Play again")],
+            Modal::Won => vec![
+                Control(scores, 501., 487., 178., "High scores"),
+                Control(Confirm, 699., 487., 178., "Play again"),
+            ],
+            Modal::Scores(_) => vec![
+                Control(Scores(false), 512., 191., 162., "Draw One"),
+                Control(Scores(true), 688., 191., 162., "Draw Three"),
+                Control(Confirm, 600., 692., 166., "Back"),
+            ],
             Modal::New | Modal::Restart => vec![
                 Control(Cancel, 511., 460., 148., "Cancel"),
                 Control(
@@ -187,11 +196,12 @@ fn buttons(p: &Play) -> Vec<Control> {
         };
     }
     let mut b = vec![
+        Control(scores, 783., 48., 42., ""),
         Control(Sound, 837., 48., 42., ""),
         Control(Settings, 891., 48., 42., ""),
         Control(Help, 945., 48., 42., ""),
         Control(New, 1051., 48., 146., "New deal"),
-        Control(Modes, 161., 742., 166., "Card modes"),
+        Control(Modes, 170., 742., 184., "Card Designs"),
         Control(Undo, 377., 742., 130., "Undo"),
         Control(Redo, 522., 742., 130., "Redo"),
         Control(Hint, 667., 742., 130., "Hint"),
@@ -215,6 +225,19 @@ fn icon(c: &mut Canvas, button: Button, x: f32, y: f32, col: u32, muted: bool) {
     c.t = t.pre_translate(x, y);
     let mut pb = PathBuilder::new();
     match button {
+        Scores(_) => {
+            pb.move_to(-6., -9.);
+            pb.line_to(6., -9.);
+            pb.cubic_to(6., 7., -6., 7., -6., -9.);
+            pb.close();
+            for side in [-1., 1.] {
+                pb.move_to(side * 6., -7.);
+                pb.line_to(side * 10., -7.);
+                pb.quad_to(side * 10., 0., side * 4., 0.);
+            }
+            c.line(&[(0., 3.), (0., 9.)], 1.8, col, 255);
+            c.line(&[(-5., 9.), (5., 9.)], 1.8, col, 255);
+        }
         Modes => {
             c.stroke(&rounded(-5., -10., 14., 20., 2.5), 1.5, col, 255);
             c.line(
@@ -317,9 +340,11 @@ fn button(c: &mut Canvas, p: &Play, f: &Fonts, Control(b, x, y, w, label): Contr
         draw_pair(c, f, theme, x, y, p.draft.theme == theme, hot);
         return;
     }
-    let tab = matches!(p.modal, Some(Modal::Settings(_))) && matches!(b, Settings | Modes);
+    let settings_tab = matches!(p.modal, Some(Modal::Settings(_))) && matches!(b, Settings | Modes);
+    let tab = settings_tab || matches!(p.modal, Some(Modal::Scores(_))) && matches!(b, Scores(_));
     let selected = matches!(b, Choose(r) if p.modal == Some(Modal::Settings(r)))
-        || (tab && ((b == Modes) == p.modes_open))
+        || (settings_tab && ((b == Modes) == p.modes_open))
+        || matches!(b, Scores(draw) if p.modal == Some(Modal::Scores(draw)))
         || (b == Motion && p.draft.animate);
     let main = matches!(b, New | Confirm | Finish);
     let enabled = p.enabled(b);
@@ -381,7 +406,7 @@ fn button(c: &mut Canvas, p: &Play, f: &Fonts, Control(b, x, y, w, label): Contr
             b,
             if label.is_empty() {
                 x
-            } else if b == Modes {
+            } else if matches!(b, Modes | Scores(_)) {
                 x - w * 0.323
             } else if b == New || b == Restart {
                 x - w * 0.29
@@ -433,18 +458,14 @@ fn header(c: &mut Canvas, p: &Play, f: &Fonts) {
     c.text(&f.serif, "Moonridge", 223., 40., 27., WHITE, -0.6);
     c.text(&f.sans, "SOLITAIRE", 222., 66., 11., GOLD, 4.6);
     for (x, name, val) in [
-        (475., "TIME", timer(p.elapsed as u32)),
-        (600., "MOVES", p.moves().to_string()),
-        (
-            725.,
-            "SCORE",
-            (p.board.progress() * 10 + (21 - p.board.hidden.iter().sum::<usize>()) * 5).to_string(),
-        ),
+        (435., "TIME", timer(p.elapsed as u32)),
+        (560., "MOVES", p.moves().to_string()),
+        (685., "SCORE", p.score().to_string()),
     ] {
         c.text(&f.sans, name, x, 33., 11., MUTED, 2.2);
         c.text(&f.sans, &val, x, 59., 23., WHITE, 0.);
     }
-    for x in [538., 662.] {
+    for x in [498., 622.] {
         c.line(&[(x, 33.), (x, 62.)], 1., MUTED, 75);
     }
     for (x, end) in [(78., 584.), (616., 1122.)] {
@@ -489,13 +510,103 @@ fn slots(c: &mut Canvas, p: &Play, f: &Fonts) {
     }
 }
 
+fn high_scores(c: &mut Canvas, p: &Play, f: &Fonts, draw_three: bool) {
+    let entries = p.scores.entries(draw_three);
+    let mint = 0x89f3d1;
+    if entries.is_empty() {
+        let t = c.t;
+        c.t = t.pre_translate(600., 368.).pre_scale(2.6, 2.6);
+        icon(c, Scores(draw_three), 0., 0., GOLD, false);
+        c.t = t;
+        c.star(546., 352., 5., GOLD);
+        c.star(654., 352., 5., GOLD);
+        c.text(&f.serif, "No wins yet", 600., 438., 24., WHITE, 0.);
+        let draw = if draw_three { "Draw Three" } else { "Draw One" };
+        c.text(
+            &f.sans,
+            &format!("Win a {draw} deal to earn a place here."),
+            600.,
+            479.,
+            17.,
+            MUTED,
+            0.,
+        );
+    } else {
+        let columns = [346., 458., 588., 714., 840.];
+        for (x, label) in columns
+            .into_iter()
+            .zip(["RANK", "SCORE", "TIME", "MOVES", "DESIGN"])
+        {
+            c.text(&f.sans, label, x, 245., 12., MUTED, 1.7);
+        }
+        c.line(&[(296., 264.), (904., 264.)], 1., GOLD, 105);
+        for (i, entry) in entries.iter().enumerate() {
+            let rank = i + 1;
+            let y = 286. + 36. * i as f32;
+            let current = p.board.rules.draw_three == draw_three && p.win_rank == Some(rank);
+            let row = rounded(296., y - 17., 608., 34., 9.);
+            if current {
+                c.fill(&row, 0x15504d, 255);
+                c.stroke(&row, 1.2, mint, 185);
+            } else if i % 2 == 0 {
+                c.fill(&row, 0x031727, 85);
+            }
+            if let Some(&medal) = [GOLD, 0xdce5f1, 0xe5a27d].get(i) {
+                c.dot(columns[0], y, 13., medal, 255);
+                c.text(&f.sans, &rank.to_string(), columns[0], y, 16., INK, 0.);
+            } else {
+                c.text(&f.sans, &rank.to_string(), columns[0], y, 17., MUTED, 0.);
+            }
+            let color = if current { mint } else { WHITE };
+            c.text(
+                &f.sans,
+                &entry.points().to_string(),
+                columns[1],
+                y,
+                18.,
+                GOLD,
+                0.,
+            );
+            c.text(
+                &f.sans,
+                &timer(entry.seconds),
+                columns[2],
+                y,
+                17.,
+                color,
+                0.,
+            );
+            c.text(
+                &f.sans,
+                &entry.moves.to_string(),
+                columns[3],
+                y,
+                17.,
+                color,
+                0.,
+            );
+            c.text(&f.sans, entry.theme.name(), columns[4], y, 17., color, 0.);
+        }
+    }
+    c.text(
+        &f.sans,
+        "Top 10 wins   ·   1 bonus point per second under 10 minutes",
+        600.,
+        646.,
+        15.,
+        MUTED,
+        0.,
+    );
+}
+
 fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
     c.fill(&rounded(0., 0., 1200., 800., 0.), 0x010e1b, 165);
     let (w, h) = match m {
         Modal::Settings(_) if p.modes_open => (780., 720.),
         Modal::Settings(_) => (710., 600.),
         Modal::Help => (610., 494.),
-        Modal::Won => (484., 260.),
+        Modal::Won => (510., 298.),
+        Modal::Scores(_) => (690., 680.),
         _ => (484., 224.),
     };
     let top = 400. - h * 0.5;
@@ -509,6 +620,7 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
         Modal::Settings(_) => "Game settings",
         Modal::Help => "How to play",
         Modal::Won => "You won!",
+        Modal::Scores(_) => "High scores",
         Modal::Restart => "Restart this deal?",
         Modal::New => "Start a new deal?",
     };
@@ -519,6 +631,7 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
     };
     c.text(&f.serif, title, 600., title_y, 29., WHITE, -0.3);
     match m {
+        Modal::Scores(draw_three) => high_scores(c, p, f, draw_three),
         Modal::Settings(draft) if p.modes_open => {
             let note = if draft != p.board.rules {
                 "Your rule changes will start a new deal."
@@ -603,7 +716,7 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
                 (
                     "Shortcuts",
                     "Space draws. Z undoes, Y redoes and H gives a hint.",
-                    "Press S for settings or F to finish when available.",
+                    "S opens settings, L shows high scores and F finishes.",
                 ),
             ]
             .iter()
@@ -619,16 +732,23 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
             c.text(
                 &f.sans,
                 &format!(
-                    "{} moves   ·   {}   ·   625 points",
+                    "{} moves   ·   {}   ·   {} points",
                     p.moves(),
-                    timer(p.elapsed as u32)
+                    timer(p.elapsed as u32),
+                    p.score()
                 ),
                 600.,
-                400.,
+                374.,
                 19.,
                 GOLD,
                 0.,
             );
+            let note = match p.win_rank {
+                Some(1) => "New high score!".to_owned(),
+                Some(rank) => format!("You placed #{rank} in the top 10!"),
+                None => "All four suits complete!".to_owned(),
+            };
+            c.text(&f.sans, &note, 600., 417., 18., 0x89f3d1, 0.);
         }
         Modal::New | Modal::Restart => {
             c.text(

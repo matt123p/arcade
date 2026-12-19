@@ -1,6 +1,7 @@
 use crate::{
     game::{Pile::*, *},
     render::*,
+    scores::{Entry, HighScores},
     theme::{Appearance, Theme},
 };
 use glam::{Vec2, vec2};
@@ -81,6 +82,7 @@ fn layout(b: &Board) -> [Pose; 52] {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modal {
     Settings(Rules),
+    Scores(bool),
     Help,
     New,
     Restart,
@@ -89,6 +91,7 @@ pub enum Modal {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
     Settings,
+    Scores(bool),
     Modes,
     PickTheme(Theme),
     Motion,
@@ -143,6 +146,8 @@ struct Drag {
 }
 
 pub struct Play {
+    pub scores: HighScores,
+    pub win_rank: Option<usize>,
     pub look: Appearance,
     pub draft: Appearance,
     pub modes_open: bool,
@@ -208,6 +213,8 @@ impl Play {
             }
         }
         Self {
+            scores: HighScores::default(),
+            win_rank: None,
             look: Appearance::default(),
             draft: Appearance::default(),
             modes_open: false,
@@ -241,6 +248,24 @@ impl Play {
     pub fn moves(&self) -> usize {
         self.history.len()
     }
+
+    fn result(&self) -> Entry {
+        Entry {
+            seconds: self.elapsed as u32,
+            moves: self.moves(),
+            theme: self.look.theme,
+        }
+    }
+
+    pub fn score(&self) -> u32 {
+        let progress = self.board.progress();
+        if progress == 52 {
+            self.result().points()
+        } else {
+            (progress * 10 + (21 - self.board.hidden.iter().sum::<usize>()) * 5) as u32
+        }
+    }
+
     pub fn enabled(&self, b: Button) -> bool {
         match b {
             Button::Defaults => {
@@ -342,6 +367,9 @@ impl Play {
 
     fn check_win(&mut self) {
         if self.board.progress() == 52 {
+            self.win_rank = self
+                .scores
+                .record(self.board.rules.draw_three, self.result());
             self.auto = false;
             self.modal = Some(Modal::Won);
             self.won_time = 0.;
@@ -433,20 +461,22 @@ impl Play {
         if !self.enabled(b) {
             return;
         }
-        if self.modal.is_some()
-            && !matches!(b, Confirm | Cancel)
-            && !(matches!(self.modal, Some(Modal::Settings(_)))
-                && matches!(
-                    b,
-                    Settings | Modes | PickTheme(_) | Motion | Choose(_) | Defaults
-                ))
-        {
-            return;
+        match (self.modal, b) {
+            (None, _) | (_, Confirm | Cancel) => {}
+            (Some(Modal::Won | Modal::Scores(_)), Scores(_)) => {}
+            (
+                Some(Modal::Settings(_)),
+                Settings | Modes | PickTheme(_) | Motion | Choose(_) | Defaults,
+            ) => {}
+            _ => return,
         }
-        self.auto = false;
+        if !matches!(b, Scores(_)) && !matches!(self.modal, Some(Modal::Scores(_))) {
+            self.auto = false;
+        }
         self.clear();
         self.dirty = true;
         match b {
+            Scores(draw_three) => self.modal = Some(Modal::Scores(draw_three)),
             Settings | Modes => {
                 if self.modal.is_none() {
                     self.draft = self.look;
@@ -518,6 +548,9 @@ impl Play {
             Help => self.modal = Some(Modal::Help),
             Sound => self.muted = !self.muted,
             Finish => self.auto = self.board.finishable(),
+            Cancel | Confirm if matches!(self.modal, Some(Modal::Scores(_))) => {
+                self.modal = (self.board.progress() == 52).then_some(Modal::Won);
+            }
             Cancel => {
                 if self.modal != Some(Modal::Won) {
                     self.modal = None;
@@ -541,6 +574,7 @@ impl Play {
 
     fn deal(&mut self, seed: u64, rules: Rules) {
         let mut next = Self::with_rules(seed, rules);
+        next.scores = std::mem::take(&mut self.scores);
         next.look = self.look;
         next.muted = self.muted;
         next.mouse = self.mouse;
@@ -880,6 +914,25 @@ mod tests {
     }
 
     #[test]
+    fn scores_pause_a_deal_without_changing_rules_or_moves() {
+        let mut g = Play::new(FIRST);
+        g.draw();
+        g.tick(1.);
+        let before = g.transcript();
+        click(&mut g, vec2(783., 48.));
+        assert_eq!(g.modal, Some(Modal::Scores(false)));
+        click(&mut g, vec2(688., 191.));
+        assert_eq!(g.modal, Some(Modal::Scores(true)));
+        g.tick(3.);
+        g.draw();
+        g.command(Button::Undo);
+        g.command(Button::Cancel);
+        assert!(g.modal.is_none());
+        assert_eq!(g.transcript(), before);
+        assert!(!g.scores.pending_save);
+    }
+
+    #[test]
     fn settings_clicks_are_staged_until_applied() {
         let mut g = Play::new(FIRST);
         g.draw();
@@ -985,6 +1038,27 @@ mod tests {
         }
         assert_eq!(g.modal, Some(Modal::Won));
         assert_eq!(g.board.progress(), 52);
+        assert_eq!(g.win_rank, Some(1));
+        let result = g.result();
+        assert_eq!(result.points(), g.score());
+        click(&mut g, vec2(501., 487.));
+        assert_eq!(g.modal, Some(Modal::Scores(false)));
+        g.tick(5.);
+        click(&mut g, vec2(600., 692.));
+        assert_eq!(g.modal, Some(Modal::Won));
+        assert_eq!(g.result(), result);
+        assert!(
+            Play::restore(&g.transcript())
+                .unwrap()
+                .scores
+                .entries(false)
+                .is_empty()
+        );
+        g.command(Button::Confirm);
+        assert!(g.modal.is_none());
+        assert_eq!(g.win_rank, None);
+        assert_eq!(g.scores.entries(false), &[result]);
+        assert_eq!(g.score(), 0);
     }
 
     #[test]
@@ -1037,7 +1111,13 @@ mod tests {
 
     #[test]
     fn auto_finish_wins() {
-        let mut g = Play::new(FIRST);
+        let mut g = Play::with_rules(
+            FIRST,
+            Rules {
+                draw_three: true,
+                ..Rules::default()
+            },
+        );
         for _ in 0..250 {
             if g.board.finishable() {
                 break;
@@ -1051,6 +1131,8 @@ mod tests {
             g.tick(0.25);
         }
         assert_eq!(g.modal, Some(Modal::Won));
+        assert_eq!(g.scores.entries(true), &[g.result()]);
+        assert!(g.scores.entries(false).is_empty());
     }
 }
 

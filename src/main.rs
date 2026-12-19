@@ -3,6 +3,7 @@ mod audio;
 mod game;
 mod play;
 mod render;
+mod scores;
 mod theme;
 mod ui;
 
@@ -22,6 +23,9 @@ use winit::{
     keyboard::{Key, NamedKey},
     window::{CursorIcon, Window, WindowId},
 };
+
+const GAME_FILE: &str = "last-game.txt";
+const SCORES_FILE: &str = "high-scores.txt";
 
 struct Table {
     window: Arc<Window>,
@@ -50,10 +54,15 @@ impl Table {
         let mut gpu = block_on(Gpu::new(&instance, Some(&surface), size.width, size.height));
         gpu.configure(&surface, size.width, size.height);
         let audio = audio::Audio::open();
-        let game = save_path()
+        let mut game = save_path(GAME_FILE)
             .and_then(|file| std::fs::read_to_string(file).ok())
             .and_then(|text| Play::restore(&text))
             .unwrap_or_else(|| Play::new(play::FIRST));
+        if let Some(file) = save_path(SCORES_FILE)
+            && let Ok(text) = std::fs::read_to_string(file)
+        {
+            game.scores = scores::HighScores::decode(&text);
+        }
         window.request_redraw();
         Self {
             window,
@@ -80,6 +89,7 @@ impl Table {
                 "n" => g.command(Button::New),
                 "m" => g.command(Button::Sound),
                 "s" => g.command(Button::Settings),
+                "l" => g.command(Button::Scores(g.board.rules.draw_three)),
                 "d" => g.command(Button::Modes),
                 "f" => g.command(Button::Finish),
                 "?" => g.command(Button::Help),
@@ -192,9 +202,13 @@ impl ApplicationHandler for App {
     fn exiting(&mut self, _: &ActiveEventLoop) {
         if self.1.is_none()
             && let Some(table) = &self.0
-            && let Err(e) = save(&table.game)
         {
-            eprintln!("Could not save game: {e}");
+            if let Err(e) = save(GAME_FILE, &table.game.transcript()) {
+                eprintln!("Could not save game: {e}");
+            }
+            if table.game.scores.pending_save {
+                save_scores(&table.game.scores);
+            }
         }
     }
 
@@ -212,6 +226,9 @@ impl ApplicationHandler for App {
         let dt = now.duration_since(t.last).as_secs_f32();
         t.last = now;
         let active = (t.focus || self.1.is_some()) && t.game.tick(dt.min(0.25));
+        if self.1.is_none() && std::mem::take(&mut t.game.scores.pending_save) {
+            save_scores(&t.game.scores);
+        }
         for sound in t.game.sounds.drain(..) {
             if !t.game.muted
                 && let Some(audio) = &t.audio
@@ -251,7 +268,7 @@ fn main() {
                 "help" => p.command(Button::Help),
                 "settings" => p.command(Button::Settings),
                 "modes" => p.command(Button::Modes),
-
+                "scores" => p.command(Button::Scores(p.board.rules.draw_three)),
                 "hint" => p.command(Button::Hint),
                 "draw" => {
                     p.draw();
@@ -277,7 +294,7 @@ fn main() {
     EventLoop::new().unwrap().run_app(&mut app).unwrap();
 }
 
-fn save_path() -> Option<std::path::PathBuf> {
+fn save_path(name: &str) -> Option<std::path::PathBuf> {
     let home = std::path::PathBuf::from(
         std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?,
     );
@@ -288,14 +305,20 @@ fn save_path() -> Option<std::path::PathBuf> {
     } else {
         home.join(".local/share")
     };
-    Some(base.join("Moonridge/last-game.txt"))
+    Some(base.join("Moonridge").join(name))
 }
 
-fn save(game: &Play) -> std::io::Result<()> {
-    if let Some(file) = save_path() {
+fn save_scores(scores: &scores::HighScores) {
+    if let Err(e) = save(SCORES_FILE, &scores.encode()) {
+        eprintln!("Could not save high scores: {e}");
+    }
+}
+
+fn save(name: &str, data: &str) -> std::io::Result<()> {
+    if let Some(file) = save_path(name) {
         std::fs::create_dir_all(file.parent().unwrap())?;
         let tmp = file.with_extension("tmp");
-        std::fs::write(&tmp, game.transcript())?;
+        std::fs::write(&tmp, data)?;
         std::fs::rename(tmp, file)?;
     }
     Ok(())

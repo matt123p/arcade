@@ -4,11 +4,11 @@ A Rust desktop game of Klondike. Double-click **Moonridge Solitaire.app** on thi
 
 ![Moonridge Solitaire opening deal](Moonridge.png)
 
-## Card modes
+## Card Designs
 
-Click **Card modes** at the bottom left of the table, press **D**, or open the **Card modes** tab in Settings. Choose a pair of cards and press **Apply changes**. Switching decks keeps your cards, clock, score and undo history. If you also change the game rules, the button tells you that applying them starts a new deal.
+Click **Card Designs** at the bottom left of the table, press **D**, or open the **Card Designs** tab in Settings. Choose a pair of cards and press **Apply changes**. Switching decks keeps your cards, clock, score and undo history. If you also change the game rules, the button tells you that applying them starts a new deal.
 
-![The twelve illustrated card modes](Modes.png)
+![The twelve illustrated card designs](Modes.png)
 
 The selected card back animates in the gallery. On the table, watch the stock at the top left. Night is the default.
 
@@ -53,15 +53,26 @@ Build each foundation from ace to king in the suit shown. In the seven columns, 
 | F | Finish |
 | R / N | Restart / new deal |
 | M | Toggle sound |
-| D | Card modes |
+| D | Card Designs |
 | S | Game settings |
+| L | High scores |
 | ? | Show rules |
 | Esc | Dismiss or cancel |
 | Return | Confirm a dialog |
 
-The clock starts on your first move and pauses while a dialog is open or the window loses focus. Each revealed card adds 5 points. Each card currently in a foundation is worth 10 points. A win earns 625 points. Try to win in fewer moves or less time.
+The clock starts on your first move and pauses while a dialog is open or the window loses focus.
 
 On normal exit, the game saves the rules, deal, moves, elapsed seconds, deck, animation and sound settings. On macOS the file is `~/Library/Application Support/Moonridge/last-game.txt`. Reopening a completed game starts a fresh deal with the same rules and appearance. Older saves use Night with animation enabled.
+
+## High scores
+
+Click the trophy beside the score or press **L** to see your ten best wins for **Draw One** and **Draw Three**. The other rule settings share those tables. After a win, click **High scores** to see your new entry highlighted. **Back** or **Esc** returns to the win screen or your paused deal.
+
+Each revealed card adds 5 points and each card in a foundation is worth 10. A win earns 625 points plus 1 point for every full second left on a ten-minute target. For example, a win in 4 minutes earns 985 points. Higher scores rank first, followed by fewer moves and then faster times.
+
+Moonridge saves qualifying wins locally in `high-scores.txt` beside the saved game. The table starts empty.
+
+![Example high scores with the latest win highlighted](Scores.png)
 
 ## Development
 
@@ -80,9 +91,10 @@ The macOS script builds for the local CPU, generates the icon, and ad-hoc signs 
 
 - `src/game.rs` contains the rules, deal generator and hint strategy.
 - `src/play.rs` handles input, history, save replay, positioning and animation.
+- `src/scores.rs` ranks wins and reads and writes the high score tables.
 - `src/render.rs` and `src/table.wgsl` draw the extruded card meshes, lighting and shadows using an orthographic camera.
 - `src/art.rs` and `src/ui.rs` draw the deck, mountain landscape and interface. The DM Sans and Libre Baskerville licenses are in `assets/`.
 - `src/theme.rs` defines the palettes, corner illustrations and aces. `src/theme/scenes.rs` draws the backs and the moving layers used by the shader. The optional graphics test compares rendered frames for all 12 modes and requires GPU access.
 - `src/audio.rs` generates the card and victory sounds.
 
-The opening deal uses the seed in `play::FIRST`. The live game restores an existing save first. The preview command always shows the opening deal and accepts a mode name and additional arguments like `draw draw hint`, `modes`, `settings` or `help` after the output path.
+The opening deal uses the seed in `play::FIRST`. The live game restores an existing save first. The preview command always shows the opening deal and accepts a mode name and additional arguments like `draw draw hint`, `modes`, `settings`, `scores` or `help` after the output path.

@@ -1,3 +1,11 @@
-/target
-.DS_Store
+# Cargo build output and packaged Mac app
+/target/
 /Moonridge Solitaire.app/
+
+# Local copies of player data and temporary saves
+/last-game.txt
+/last-game.tmp
+/high-scores.txt
+/high-scores.tmp
+
+.DS_Store
