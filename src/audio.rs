@@ -1,0 +1,63 @@
+use crate::play::Sound;
+use rodio::{OutputStream, OutputStreamHandle, buffer::SamplesBuffer};
+
+pub struct Audio {
+    _stream: OutputStream,
+    out: OutputStreamHandle,
+}
+
+impl Audio {
+    pub fn open() -> Option<Self> {
+        let (stream, out) = OutputStream::try_default().ok()?;
+        Some(Self {
+            _stream: stream,
+            out,
+        })
+    }
+
+    pub fn play(&self, sound: Sound) {
+        let mut samples = vec![
+            0.;
+            match sound {
+                Sound::Win => 53000,
+                Sound::Home(_) => 16000,
+                _ => 4900,
+            }
+        ];
+        let mut previous = 0.;
+        for (i, v) in samples.iter_mut().enumerate() {
+            let t = i as f32 / 44100.;
+            let sine = |freq: f32, t: f32| (t * std::f32::consts::TAU * freq).sin();
+            let bell = |freq: f32, t: f32| {
+                if t < 0. {
+                    return 0.;
+                }
+                (sine(freq, t) + 0.25 * sine(freq * 2.01, t))
+                    * (t * 300.).min(1.)
+                    * (-12. * t).exp()
+                    * 0.085
+            };
+            *v = match sound {
+                Sound::Deal | Sound::Slide => {
+                    let noise = fastrand::f32() - 0.5;
+                    let a = if matches!(sound, Sound::Deal) {
+                        1.
+                    } else {
+                        0.7
+                    };
+                    let v = (noise - previous) * 0.08 * a * (t * 110.).min(1.) * (-38. * t).exp();
+                    previous = noise;
+                    v + 0.045 * sine(180. * a, t) * (-65. * t).exp()
+                }
+                Sound::Invalid => sine(120., t) * 0.045 * (-35. * t).exp(),
+                Sound::Home(n) => bell([523., 587., 659., 784., 880.][(n - 1) % 5], t),
+                Sound::Win => [523., 659., 784., 1046., 1318., 1568.]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, f)| bell(f, t - i as f32 * 0.11))
+                    .sum(),
+            }
+        }
+        let _ = self.out.play_raw(SamplesBuffer::new(1, 44100, samples));
+    }
+}

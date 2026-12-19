@@ -1,0 +1,698 @@
+use crate::{
+    art::{self, Fonts},
+    theme::Theme,
+};
+use bytemuck::{Pod, Zeroable};
+use glam::{Mat3, Vec2, Vec3, vec2, vec3};
+use wgpu::{self as gpu, util::DeviceExt};
+
+pub const WIDTH: f32 = 124.;
+pub const HEIGHT: f32 = 168.;
+const TILT: f32 = 0.405;
+pub const THICK: f32 = 1.7;
+const SAMPLE_COUNT: u32 = 4;
+
+#[derive(Clone, Copy, Default)]
+pub struct Pose {
+    pub xy: Vec2,
+    pub z: f32,
+    pub angle: f32,
+    pub roll: f32,
+}
+
+impl Pose {
+    pub fn center(self) -> Vec2 {
+        self.xy - vec2(0., self.z * TILT.sin())
+    }
+    pub fn mix(self, b: Self, t: f32) -> Self {
+        Self {
+            xy: self.xy.lerp(b.xy, t),
+            z: self.z + (b.z - self.z) * t,
+            angle: self.angle + (b.angle - self.angle) * t,
+            roll: self.roll + (b.roll - self.roll) * t,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Vertex {
+    position: [f32; 3],
+    uv: [f32; 2],
+    tint: [f32; 4],
+    kind: i32,
+}
+
+pub struct Scene {
+    vertices: Vec<Vertex>,
+    extent: Vec2,
+    theme: Theme,
+    back_time: Option<f32>,
+}
+
+pub fn extent(w: u32, h: u32) -> Vec2 {
+    let size = vec2(w as f32, h as f32);
+    size / (size.x / 1200.).min(size.y / 800.)
+}
+
+impl Scene {
+    pub fn new(w: u32, h: u32, theme: Theme, back_time: Option<f32>) -> Self {
+        let sky = theme.palette().sky;
+        let channel = |shift: u32| ((sky >> shift) & 255) as f32 / 255.;
+        let mut s = Self {
+            vertices: Vec::with_capacity(32000),
+            extent: extent(w, h),
+            theme,
+            back_time,
+        };
+        s.flat(
+            vec2(600., 400.),
+            s.extent,
+            -200.,
+            Vec2::ZERO,
+            Vec2::ONE,
+            [
+                channel(16),
+                channel(8),
+                channel(0),
+                if theme == Theme::Night { 0. } else { 0.65 },
+            ],
+            -2,
+        );
+        s
+    }
+
+    fn vertex(&self, pos: Vec3, uv: Vec2, tint: [f32; 4], kind: i32) -> Vertex {
+        // Orthographic camera looking down and toward the far edge of the table.
+        let (sin, cos) = TILT.sin_cos();
+        let screen = vec2(pos.x - 600., (pos.y - 400. / cos) * cos - pos.z * sin);
+        let ndc = screen * vec2(2., -2.) / self.extent;
+        let depth = 0.5 - ((pos.y - 400. / cos) * sin + pos.z * cos) / 3000.;
+        Vertex {
+            position: [ndc.x, ndc.y, depth],
+            uv: uv.into(),
+            tint,
+            kind,
+        }
+    }
+
+    fn quad(&mut self, [a, b, c, d]: [Vertex; 4]) {
+        self.vertices.extend([a, b, c, a, c, d]);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn flat(
+        &mut self,
+        xy: Vec2,
+        size: Vec2,
+        z: f32,
+        uv0: Vec2,
+        uv1: Vec2,
+        color: [f32; 4],
+        kind: i32,
+    ) {
+        let vs = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|f| {
+            let v = xy + size * (f - 0.5);
+            let pos = vec3(v.x, (v.y + z * TILT.sin()) / TILT.cos(), z);
+            self.vertex(pos, uv0 + f * (uv1 - uv0), color, kind)
+        });
+        self.quad(vs);
+    }
+
+    pub fn controls(&mut self, front: bool) {
+        self.flat(
+            vec2(600., 400.),
+            vec2(1200., 800.),
+            if front { 400. } else { -100. },
+            Vec2::ZERO,
+            Vec2::ONE,
+            [1.; 4],
+            -3,
+        );
+    }
+
+    // Shared shader inputs for the printed deck and the selected thumbnail.
+    fn back_params(theme: Theme, light: f32, time: f32) -> [f32; 4] {
+        [light, theme.index() as f32, 0., time]
+    }
+
+    pub fn preview_back(&mut self, theme: Theme, time: f32) {
+        use crate::ui::{THUMB_ANGLE, THUMB_OFFSET, THUMB_SCALE, tile_center};
+        let center = tile_center(theme) + THUMB_OFFSET;
+        let rotation = glam::Mat2::from_angle(THUMB_ANGLE.to_radians());
+        let params = Self::back_params(theme, 1., time);
+        let z = 401.;
+        let points = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|uv| {
+            let xy = center + rotation * ((uv - 0.5) * vec2(300., 420.) * THUMB_SCALE);
+            let pos = vec3(xy.x, (xy.y + z * TILT.sin()) / TILT.cos(), z);
+            self.vertex(pos, uv, params, -6)
+        });
+        self.quad(points);
+    }
+
+    pub fn glow(&mut self, xy: Vec2, z: f32, color: [f32; 4]) {
+        let size = vec2(WIDTH, HEIGHT) + 16.;
+        self.flat(xy, size, z, -size * 0.5, size * 0.5, color, -5);
+    }
+
+    pub fn shadow(&mut self, pose: Pose, lift: f32) {
+        let size = vec2(WIDTH, HEIGHT) + 90.;
+        let blur = 5. + lift * 0.28;
+        let xy = pose.center() + vec2(1.5 + lift * 0.13, 3. + lift * 0.47);
+        self.flat(
+            xy,
+            size,
+            pose.z - lift - THICK * 0.51,
+            -size * 0.5,
+            size * 0.5,
+            [blur, 0., 0., 0.47 / (1. + lift * 0.018)],
+            -4,
+        );
+    }
+
+    pub fn card(&mut self, pose: Pose, id: u8, index_scale: f32) {
+        let rotation = Mat3::from_rotation_z(pose.roll) * Mat3::from_rotation_y(pose.angle);
+        let center = vec3(pose.xy.x, pose.xy.y / TILT.cos(), pose.z);
+        let half = vec2(WIDTH, HEIGHT / TILT.cos()) * 0.5;
+        let normal = rotation * Vec3::Z;
+        let sign = if normal.dot(vec3(0., TILT.sin(), TILT.cos())) > 0. {
+            1.
+        } else {
+            -1.
+        };
+        let light = vec3(-0.35, -0.3, 0.89);
+        let diffuse = 0.66 + 0.39 * (normal * sign).dot(light).max(0.);
+        let face = if sign > 0. { id as i32 } else { 52 };
+        // Offset the lighting by table position, never by the identity of a hidden card.
+        let tint = if face == 52 {
+            let phase = self
+                .back_time
+                .map_or(-1., |time| time + pose.xy.x * 0.013 + pose.xy.y * 0.048);
+            Self::back_params(self.theme, diffuse, phase)
+        } else {
+            [diffuse, diffuse, diffuse, index_scale]
+        };
+        let top = |v: Vec2| {
+            self.vertex(
+                center + rotation * v.extend(THICK * 0.5 * sign),
+                v * vec2(sign, 1.) / (2. * half) + 0.5,
+                tint,
+                face,
+            )
+        };
+        let mid = top(Vec2::ZERO);
+        let radius = 8.;
+        let mut rim = Vec::with_capacity(32);
+        for quarter in 0..4 {
+            let a = quarter as f32 * std::f32::consts::FRAC_PI_2;
+            let corner =
+                (half - radius) * Vec2::from_angle(a + std::f32::consts::FRAC_PI_4).signum();
+            for step in 0..=6 {
+                let n = Vec2::from_angle(a + step as f32 * std::f32::consts::FRAC_PI_2 / 6.);
+                let v = corner + radius * n;
+                let edge = (rotation * n.extend(0.)).dot(light) * 0.35 + 0.64;
+                let side = |z| {
+                    self.vertex(
+                        center + rotation * v.extend(z),
+                        Vec2::ZERO,
+                        [edge, edge * 0.935, edge * 0.80, 1.],
+                        -1,
+                    )
+                };
+                rim.push((top(v), side(-THICK * 0.5), side(THICK * 0.5)));
+            }
+        }
+        for i in 0..rim.len() {
+            let (a, b, c) = rim[i];
+            let (d, e, f) = rim[(i + 1) % rim.len()];
+            self.vertices.extend([mid, a, d]);
+            self.quad([b, c, f, e]);
+        }
+    }
+}
+
+pub struct Gpu {
+    pub device: gpu::Device,
+    pub queue: gpu::Queue,
+    pipe: gpu::RenderPipeline,
+    bindings: gpu::BindGroup,
+    controls: gpu::Texture,
+    atlas: gpu::Texture,
+    loaded: Option<Theme>,
+    buffer: gpu::Buffer,
+    color: gpu::TextureView,
+    depth: gpu::TextureView,
+    pub format: gpu::TextureFormat,
+    pub fonts: Fonts,
+}
+
+fn texture(
+    size: [u32; 3],
+    format: gpu::TextureFormat,
+    usage: gpu::TextureUsages,
+) -> gpu::TextureDescriptor<'static> {
+    gpu::TextureDescriptor {
+        label: None,
+        size: gpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: size[2],
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: gpu::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: &[],
+    }
+}
+
+fn targets(
+    device: &gpu::Device,
+    w: u32,
+    h: u32,
+    format: gpu::TextureFormat,
+) -> (gpu::TextureView, gpu::TextureView) {
+    let make = |fmt| {
+        let mut desc = texture([w, h, 1], fmt, gpu::TextureUsages::RENDER_ATTACHMENT);
+        desc.sample_count = SAMPLE_COUNT;
+        device
+            .create_texture(&desc)
+            .create_view(&Default::default())
+    };
+    (make(format), make(gpu::TextureFormat::Depth32Float))
+}
+
+impl Gpu {
+    pub async fn new(
+        instance: &gpu::Instance,
+        surface: Option<&gpu::Surface<'_>>,
+        w: u32,
+        h: u32,
+    ) -> Self {
+        use gpu::*;
+        let adapter = instance
+            .request_adapter(&RequestAdapterOptions {
+                compatible_surface: surface,
+                ..Default::default()
+            })
+            .await
+            .expect("No compatible 3D graphics adapter");
+        let (device, queue) = adapter
+            .request_device(&DeviceDescriptor::default(), None)
+            .await
+            .expect("Could not open GPU");
+        let format = surface
+            .map(|s| {
+                s.get_capabilities(&adapter)
+                    .formats
+                    .into_iter()
+                    .find(|f| !f.is_srgb())
+                    .unwrap()
+            })
+            .unwrap_or(TextureFormat::Rgba8Unorm);
+        let fonts = Fonts::new();
+        let upload = |size, bytes: &[u8]| {
+            device
+                .create_texture_with_data(
+                    &queue,
+                    &texture(
+                        size,
+                        TextureFormat::Rgba8Unorm,
+                        TextureUsages::TEXTURE_BINDING,
+                    ),
+                    util::TextureDataOrder::LayerMajor,
+                    bytes,
+                )
+                .create_view(&Default::default())
+        };
+        let sky = upload([2800, 1600, 1], art::landscape().data());
+        let mut desc = texture(
+            [300, 420, 52 + 2 * Theme::ALL.len() as u32],
+            TextureFormat::Rgba8Unorm,
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        );
+        desc.mip_level_count = 3;
+        let atlas = device.create_texture(&desc);
+        let controls = device.create_texture(&texture(
+            [2400, 1600, 1],
+            TextureFormat::Rgba8Unorm,
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        ));
+        let sampler = device.create_sampler(&SamplerDescriptor {
+            mag_filter: FilterMode::Linear,
+            min_filter: FilterMode::Linear,
+            mipmap_filter: FilterMode::Linear,
+            ..Default::default()
+        });
+        // Generate shader IDs from the same order as the texture pairs.
+        let mut code = String::new();
+        for (i, theme) in Theme::ALL.into_iter().enumerate() {
+            code.push_str(&format!(
+                "const {}: i32 = {i};\n",
+                theme.name().to_ascii_uppercase()
+            ));
+        }
+        code.push_str(include_str!("table.wgsl"));
+        let shader = device.create_shader_module(ShaderModuleDescriptor {
+            label: Some("Table"),
+            source: ShaderSource::Wgsl(code.into()),
+        });
+        let pipe=device.create_render_pipeline(&RenderPipelineDescriptor {
+            label:None, layout:None,
+            vertex:VertexState {module:&shader,entry_point:Some("vs"),compilation_options:Default::default(),
+                buffers:&[VertexBufferLayout {array_stride:std::mem::size_of::<Vertex>() as u64,
+                    step_mode:VertexStepMode::Vertex,attributes:&vertex_attr_array![0=>Float32x3,1=>Float32x2,2=>Float32x4,3=>Sint32]}]},
+            fragment:Some(FragmentState {module:&shader,entry_point:Some("fs"),compilation_options:Default::default(),
+                targets:&[Some(ColorTargetState {format,blend:Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),write_mask:ColorWrites::ALL})]}),
+            primitive:Default::default(),
+            depth_stencil:Some(DepthStencilState { format:TextureFormat::Depth32Float,
+                depth_write_enabled:true,depth_compare:CompareFunction::LessEqual,stencil:Default::default(),bias:Default::default() }),
+            multisample:MultisampleState {count:SAMPLE_COUNT,..Default::default()},
+            multiview:None,cache:None,
+        });
+        let bindings = device.create_bind_group(&BindGroupDescriptor {
+            label: None,
+            layout: &pipe.get_bind_group_layout(0),
+            entries: &[
+                BindGroupEntry {
+                    binding: 0,
+                    resource: BindingResource::TextureView(&atlas.create_view(&Default::default())),
+                },
+                BindGroupEntry {
+                    binding: 1,
+                    resource: BindingResource::Sampler(&sampler),
+                },
+                BindGroupEntry {
+                    binding: 2,
+                    resource: BindingResource::TextureView(&sky),
+                },
+                BindGroupEntry {
+                    binding: 3,
+                    resource: BindingResource::TextureView(
+                        &controls.create_view(&Default::default()),
+                    ),
+                },
+            ],
+        });
+        let buffer = device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: 4_000_000,
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let (color, depth) = targets(&device, w, h, format);
+        Self {
+            device,
+            queue,
+            pipe,
+            bindings,
+            controls,
+            atlas,
+            loaded: None,
+            buffer,
+            color,
+            depth,
+            format,
+            fonts,
+        }
+    }
+
+    pub fn configure(&mut self, surface: &gpu::Surface, w: u32, h: u32) {
+        surface.configure(
+            &self.device,
+            &gpu::SurfaceConfiguration {
+                usage: gpu::TextureUsages::RENDER_ATTACHMENT,
+                format: self.format,
+                width: w,
+                height: h,
+                present_mode: gpu::PresentMode::Fifo,
+                desired_maximum_frame_latency: 2,
+                alpha_mode: gpu::CompositeAlphaMode::Auto,
+                view_formats: vec![],
+            },
+        );
+        (self.color, self.depth) = targets(&self.device, w, h, self.format);
+    }
+
+    // Back pairs stay resident so a gallery selection can animate immediately.
+    fn load_deck(&mut self, theme: Theme) {
+        let faces = (0..52).map(|id| art::card_art(&self.fonts, id, theme));
+        let backs = Theme::ALL
+            .into_iter()
+            .filter(|_| self.loaded.is_none())
+            .flat_map(Theme::layers);
+        for (layer, full) in faces.chain(backs).enumerate() {
+            for level in 0..3 {
+                let scale = 1 << level;
+                let (width, height) = (300 / scale, 420 / scale);
+                let mut dst = self.atlas.as_image_copy();
+                dst.mip_level = level;
+                dst.origin.z = layer as u32;
+                let mut mip;
+                let img = if scale == 1 {
+                    &full
+                } else {
+                    mip = tiny_skia::Pixmap::new(width, height).unwrap();
+                    let filter = tiny_skia::PixmapPaint {
+                        quality: tiny_skia::FilterQuality::Bilinear,
+                        ..Default::default()
+                    };
+                    let s = 1. / scale as f32;
+                    mip.draw_pixmap(
+                        0,
+                        0,
+                        full.as_ref(),
+                        &filter,
+                        tiny_skia::Transform::from_scale(s, s),
+                        None,
+                    );
+                    &mip
+                };
+                self.queue.write_texture(
+                    dst,
+                    img.data(),
+                    gpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(width * 4),
+                        rows_per_image: None,
+                    },
+                    gpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        }
+        self.loaded = Some(theme);
+    }
+
+    pub fn ui(&mut self, img: &tiny_skia::Pixmap, theme: Theme) {
+        if self.loaded != Some(theme) {
+            self.load_deck(theme);
+        }
+        self.queue.write_texture(
+            self.controls.as_image_copy(),
+            img.data(),
+            gpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(2400 * 4),
+                rows_per_image: None,
+            },
+            self.controls.size(),
+        );
+    }
+
+    pub fn render(&self, scene: Scene, view: &gpu::TextureView) {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.queue
+            .write_buffer(&self.buffer, 0, bytemuck::cast_slice(&scene.vertices));
+        {
+            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
+                color_attachments: &[Some(gpu::RenderPassColorAttachment {
+                    view: &self.color,
+                    resolve_target: Some(view),
+                    ops: gpu::Operations {
+                        load: gpu::LoadOp::Clear(gpu::Color::BLACK),
+                        store: gpu::StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: Some(gpu::RenderPassDepthStencilAttachment {
+                    view: &self.depth,
+                    depth_ops: Some(gpu::Operations {
+                        load: gpu::LoadOp::Clear(1.),
+                        store: gpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.pipe);
+            pass.set_bind_group(0, &self.bindings, &[]);
+            pass.set_vertex_buffer(0, self.buffer.slice(..));
+            pass.draw(0..scene.vertices.len() as u32, 0..1);
+        }
+        self.queue.submit([encoder.finish()]);
+    }
+
+    pub fn screenshot(&self, scene: Scene, w: u32, h: u32) -> tiny_skia::Pixmap {
+        use gpu::*;
+        let tex = self.device.create_texture(&texture(
+            [w, h, 1],
+            self.format,
+            TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+        ));
+        self.render(scene, &tex.create_view(&Default::default()));
+        let stride = (w * 4).next_multiple_of(256);
+        let dst = self.device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: (stride * h) as u64,
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            tex.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &dst,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(stride),
+                    rows_per_image: None,
+                },
+            },
+            tex.size(),
+        );
+        self.queue.submit([encoder.finish()]);
+        let slice = dst.slice(..);
+        slice.map_async(MapMode::Read, |r| r.unwrap());
+        self.device.poll(Maintain::Wait);
+        let mut img = tiny_skia::Pixmap::new(w, h).unwrap();
+        for (row, out) in slice
+            .get_mapped_range()
+            .chunks(stride as usize)
+            .zip(img.data_mut().chunks_mut(w as usize * 4))
+        {
+            out.copy_from_slice(&row[..w as usize * 4]);
+        }
+        img
+    }
+}
+
+impl Scene {
+    pub fn celebrate(&mut self, time: f32) {
+        let mut rng = fastrand::Rng::with_seed(223);
+        for i in 0..170 {
+            let t = time - rng.f32() * 1.5;
+            let side = if i % 2 == 0 { 1. } else { -1. };
+            let x = 600. + side * (-540. + t * (50. + rng.f32() * 420.));
+            let y = 700. - t * (620. + rng.f32() * 380.) + 275. * t * t;
+            let angle = t * (5. + rng.f32() * 8.);
+            if t < 0. || y > 850. {
+                continue;
+            }
+            let rot = Mat3::from_rotation_z(angle) * Mat3::from_rotation_x(angle * 1.3);
+            let color = [
+                [1., 0.79, 0.42, 1.],
+                [0.21, 0.94, 0.78, 1.],
+                [1., 0.42, 0.36, 1.],
+                [1.; 4],
+            ][i % 4];
+            self.quad([(-4., -8.), (4., -8.), (4., 8.), (-4., 8.)].map(|(a, b)| {
+                let center = vec3(x, (y + TILT.sin() * 450.) / TILT.cos(), 450.);
+                self.vertex(center + rot * vec3(a, b, 0.), Vec2::ZERO, color, -1)
+            }));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::Pile::{Column, Stock};
+    use crate::play::{FIRST, Play, slot};
+
+    #[test]
+    #[ignore = "needs a graphics adapter"]
+    fn only_card_backs_shimmer() {
+        let mut gpu =
+            futures_lite::future::block_on(Gpu::new(&gpu::Instance::default(), None, 1200, 800));
+        let bounds = |center: Vec2, pt: Vec2| (pt - center).abs().cmple(vec2(63., 85.)).all();
+        for mode in Theme::ALL {
+            let mut p = Play::new(FIRST);
+            p.tick(2.);
+            p.look.theme = mode;
+            gpu.ui(&crate::ui::draw(&p, &gpu.fonts), mode);
+            let shot = |p: &Play| gpu.screenshot(p.scene(1200, 800), 1200, 800);
+            let first = shot(&p);
+            p.tick(std::f32::consts::FRAC_PI_2);
+            let second = shot(&p);
+            let mut count = 0;
+            let mut stock = 0;
+            let mut visible = 0;
+            for (i, (a, b)) in first.pixels().iter().zip(second.pixels()).enumerate() {
+                if a == b {
+                    continue;
+                }
+                count += 1;
+                let pt = vec2((i % 1200) as f32, (i / 1200) as f32);
+                if bounds(slot(Stock) - vec2(0., 9.), pt) {
+                    stock += 1;
+                    if a.red()
+                        .abs_diff(b.red())
+                        .max(a.green().abs_diff(b.green()))
+                        .max(a.blue().abs_diff(b.blue()))
+                        >= 32
+                    {
+                        visible += 1;
+                    }
+                } else {
+                    assert!(
+                        (1..7).any(|col| {
+                            let xy = slot(Column(col));
+                            (pt.x - xy.x).abs() <= 63.
+                                && pt.y >= 328.
+                                && pt.y <= 331. + col as f32 * 28.
+                        }),
+                        "{mode:?}: unexpected change at {pt}"
+                    );
+                }
+            }
+            println!(
+                "{mode:?}: {visible} high-contrast changes out of {stock} on stock and {count} on the table"
+            );
+            assert!(visible >= 12, "{mode:?} effect too faint");
+            // Waves can change a few shades across the water. Limit the area
+            // of high-contrast motion to ten percent of a 124 x 168 card.
+            assert!(visible < 2084, "{mode:?} effect too broad");
+            p.look.animate = false;
+            let still = shot(&p);
+            p.tick(1.75);
+            assert!(still.data() == shot(&p).data());
+            p.look.animate = true;
+            p.command(crate::play::Button::Modes);
+            assert!(p.animating_backs());
+            gpu.ui(&crate::ui::draw(&p, &gpu.fonts), mode);
+            let shot = |p: &Play| gpu.screenshot(p.scene(1200, 800), 1200, 800);
+            let start = shot(&p);
+            // Sample the loop boundary too, catching the short Easter blink.
+            assert!(p.tick(std::f32::consts::TAU - 2. - std::f32::consts::FRAC_PI_2));
+            let end = shot(&p);
+            let center = crate::ui::tile_center(mode) + crate::ui::THUMB_OFFSET;
+            let mut changes = 0;
+            for (i, (a, b)) in start.pixels().iter().zip(end.pixels()).enumerate() {
+                if a == b {
+                    continue;
+                }
+                let pixel = vec2((i % 1200) as f32, (i / 1200) as f32);
+                assert!((pixel - center).abs().cmple(vec2(37., 48.)).all());
+                changes += 1;
+            }
+            assert!(changes > 0);
+            p.command(crate::play::Button::Motion);
+            assert!(!p.animating_backs());
+            p.command(crate::play::Button::Cancel);
+        }
+    }
+}
