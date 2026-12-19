@@ -1,6 +1,7 @@
 @group(0) @binding(0) var atlas: texture_2d_array<f32>;
 @group(0) @binding(1) var filtered: sampler;
 @group(0) @binding(2) var landscape: texture_2d<f32>;
+@group(0) @binding(4) var circuit: texture_2d<f32>;
 @group(0) @binding(3) var controls: texture_2d<f32>;
 
 struct Varying {
@@ -151,6 +152,7 @@ fn card_back(i:Varying) -> vec4f {
         let texel = textureSample(atlas,filtered,uv,i.kind);
         return vec4f(texel.rgb * i.tint.rgb, 1.);
     }
+    if i.kind == -7 { return textureSampleLevel(circuit,filtered,i.uv,0.); }
     if i.kind == -1 { return i.tint; }
     if i.kind == -2 {
         let sky = textureSampleLevel(landscape,filtered,i.uv,0.).rgb;

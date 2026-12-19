@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 cargo build --locked --release
-app="Moonridge Solitaire.app/Contents"
+app="Moonridge Arcade.app/Contents"
 icons=target/Moonridge.iconset
 mkdir -p "$app/MacOS" "$app/Resources" "$icons"
 cp target/release/moonridge "$app/MacOS/moonridge"
@@ -21,8 +21,8 @@ cat > "$app/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>moonridge</string>
-  <key>CFBundleName</key><string>Moonridge Solitaire</string>
-  <key>CFBundleIdentifier</key><string>local.moonridge.solitaire</string>
+  <key>CFBundleName</key><string>Moonridge Arcade</string>
+  <key>CFBundleIdentifier</key><string>local.moonridge.arcade</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>Moonridge</string>
   <key>CFBundleVersion</key><string>1</string>
@@ -31,5 +31,5 @@ cat > "$app/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "Moonridge Solitaire.app"
-codesign --verify --strict "Moonridge Solitaire.app"
+codesign --force --sign - "Moonridge Arcade.app"
+codesign --verify --strict "Moonridge Arcade.app"

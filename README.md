@@ -1,18 +1,76 @@
-# Moonridge Solitaire
+# Moonridge Arcade
 
-A Rust desktop game of Klondike. Double-click **Moonridge Solitaire.app** on this Mac, or run `cargo run --release --locked` from the project folder.
+Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the left and right arrows and Return, or press **1** for Solitaire or **2** for Pocket Rally.
 
-![Moonridge Solitaire opening deal](Moonridge.png)
+![Moonridge Arcade launcher](docs/Launcher.png)
 
-## Card Designs
+## Pocket Rally
+
+Race four toy vehicles around a tabletop on one screen. Each race lasts three laps. Pick **1–4 players**, use the arrows beside each vehicle to swap toys, then use the course arrows to preview **10 tracks**. Computer drivers fill the remaining seats. They chase pickups and steer into nearby rivals when they see an opening.
+
+![Pocket Rally garage with four local players](docs/Garage.png)
+
+The courses are Pencil Park, Jelly Junction, Rocket Run, Dice Derby, Vinyl Valley, Brick Bend, Button Bay, Chalk Chase, Candy Curl and Star Circuit.
+
+The roadster has the highest top speed. The tank turns quickly and holds its ground in a collision. The buggy is light and nimble. The pickup balances speed and grip. Players keep their colour when they change vehicles.
+
+| Player | Accelerate | Left | Brake / reverse | Right |
+| --- | --- | --- | --- | --- |
+| 1 · Red | ↑ | ← | ↓ | → |
+| 2 · Blue | W | A | S | D |
+| 3 · Yellow | I | J | K | L |
+| 4 · Green | T | F | G | H |
+
+**Auto gas** starts the toys moving at the green light. Hold accelerate for extra speed. Turn off Auto gas in the garage for manual throttle. Some keyboards limit simultaneous key presses, so Auto gas helps when sharing a keyboard.
+
+![Four toy vehicles racing on Pencil Park](docs/Racing.png)
+
+### Pinball scoring
+
+Your finish time decides the race. A gold star on the results screen marks the highest points total, including ties. Each driver starts every race at zero. Press **Esc** to check the points guide.
+
+| Target | Points | What happens |
+| --- | ---: | --- |
+| Gold light | 50 | Roll over it to flash your colour and ring a bell. |
+| Rival | 75 | Land a hard hit. The driver moving into the collision earns the points after a short cooldown. |
+| Power pad | 100 | Pick up the power shown on the pad. |
+| Pink star bumper | 250 | The spring kicks your toy across the road. The angle depends on where and when you hit it. |
+| Animal crossing | 500 | A rabbit, duck or frog hops away and sends your vehicle spinning. |
+
+Each driver can score once per light, bumper and pad per lap, and once per animal crossing. The floating numbers add up quick combinations. A shield softens the kick from bumpers and animals.
+
+### Power pads
+
+Aim the centre of your toy at a coloured pad while moving forward. The four pads alternate between the edges of the track. Each driver can collect each pad once per lap. A new pickup replaces the active one. Watch the coloured ring around your toy to see how much time remains.
+
+| Pad | Effect | Duration |
+| --- | --- | --- |
+| Mint chevrons · Turbo | Accelerate faster and reach a higher top speed. | 1.15 s |
+| Blue shield · Shield | Resist shoves and keep your tyres planted on impact. | 3 s |
+| Orange hammer · Ram | Hit harder and push rivals out of their lane. | 3 s |
+| Purple tread · Grip | Turn more sharply and slide less. | 2.5 s |
+
+- Follow the white arrows clockwise. The matching coloured triangle marks each human driver's toy. After a few seconds without forward progress, the game straightens a stuck vehicle.
+- Hit a rival's side or rear corner to knock it off line. A heavy vehicle has the advantage. Scraping the rails slows you down.
+- The leaderboard shows the running order and lap number. The race ends when all human players finish. Any remaining computer drivers are ranked by distance.
+- **Esc** or **P** pauses and resumes. **M** toggles sound. From pause, choose **Restart race** or **Garage**. Use **Arcade** or **Esc** in the garage to return to the launcher.
+- In the garage, **1–4** sets the number of players, **Q / W / E / R** cycles the four toys, **← / →** changes course, **A** toggles Auto gas and **Return** starts the race.
+
+## Moonridge Solitaire
+
+Play Klondike with configurable rules and animated decks. Click the four squares at the top left of the table or press **F1** to return to the arcade. Your deal and clock stay paused while you play Pocket Rally.
+
+![Moonridge Solitaire opening deal](docs/Moonridge.png)
+
+### Card Designs
 
 Click **Card Designs** at the bottom left of the table, press **D**, or open the **Card Designs** tab in Settings. Choose a pair of cards and press **Apply changes**. Switching decks keeps your cards, clock, score and undo history. If you also change the game rules, the button tells you that applying them starts a new deal.
 
-![The twelve illustrated card designs](Modes.png)
+![The twelve illustrated card designs](docs/Modes.png)
 
 The selected card back animates in the gallery. On the table, watch the stock at the top left. Night is the default.
 
-![Winter snowfall, rippling waves in Boats and twinkling Xmas lights](Card-backs.gif)
+![Winter snowfall, rippling waves in Boats and twinkling Xmas lights](docs/Card-backs.gif)
 
 - **Winter** has falling snow at two depths. **Xmas** has tree lights that twinkle at different rates.
 - **Boats**, **Night**, **Evening** and **Holiday** have ripples shaped to the sea, lake, river and beach.
@@ -22,7 +80,7 @@ The selected card back animates in the gallery. On the table, watch the stock at
 
 Click **Animation on** to switch the effects off, or **Animation off** to turn them back on. The setting leaves dealing and flipping intact. Motion pauses while another window has focus.
 
-## Game settings
+### Game settings
 
 Click the sliders between sound and help, or press **S**. The clock pauses while you choose the rules. **Apply & start new deal** replaces the current game. **Cancel** or **Esc** keeps it. **Reset defaults** selects the original rules for review.
 
@@ -33,9 +91,9 @@ Click the sliders between sound and help, or press **S**. The clock pauses while
 | Empty columns | Start with a king or allow any card, including the first card of a run. | Kings only |
 | Foundation moves | Allow cards to return to columns or lock them in their foundations. Undo still works. | Allowed |
 
-![Game settings](Settings.png)
+![Game settings](docs/Settings.png)
 
-## Play
+### Play
 
 Build each foundation from ace to king in the suit shown. In the seven columns, build downward in alternating colors. Drag any face-up card with the run beneath it, or click the card and then its destination.
 
@@ -64,7 +122,7 @@ The clock starts on your first move and pauses while a dialog is open or the win
 
 On normal exit, the game saves the rules, deal, moves, elapsed seconds, deck, animation and sound settings. On macOS the file is `~/Library/Application Support/Moonridge/last-game.txt`. Reopening a completed game starts a fresh deal with the same rules and appearance. Older saves use Night with animation enabled.
 
-## High scores
+### High scores
 
 Click the trophy beside the score or press **L** to see your ten best wins for **Draw One** and **Draw Three**. The other rule settings share those tables. After a win, click **High scores** to see your new entry highlighted. **Back** or **Esc** returns to the win screen or your paused deal.
 
@@ -72,7 +130,7 @@ Each revealed card adds 5 points and each card in a foundation is worth 10. A wi
 
 Moonridge saves qualifying wins locally in `high-scores.txt` beside the saved game. The table starts empty.
 
-![Example high scores with the latest win highlighted](Scores.png)
+![Example high scores with the latest win highlighted](docs/Scores.png)
 
 ## Development
 
@@ -82,19 +140,19 @@ Use a current stable Rust toolchain and a GPU supported by wgpu. The Mac build u
 cargo test --locked
 cargo test --locked only_card_backs_shimmer -- --ignored
 cargo clippy --locked --all-targets -- -D warnings
-cargo run --release --locked -- --preview target/preview.png
+cargo run --release --locked -- --solitaire
+cargo run --release --locked -- --racing
+cargo run --release --locked -- --preview target/launcher.png launcher
+cargo run --release --locked -- --preview target/race.png race 2
 cargo run --release --locked -- --preview target/boats.png boats
 ./package-macos.sh
 ```
 
 The macOS script builds for the local CPU, generates the icon, and ad-hoc signs the app for local use. It does not notarize the bundle for distribution.
 
-- `src/game.rs` contains the rules, deal generator and hint strategy.
-- `src/play.rs` handles input, history, save replay, positioning and animation.
-- `src/scores.rs` ranks wins and reads and writes the high score tables.
-- `src/render.rs` and `src/table.wgsl` draw the extruded card meshes, lighting and shadows using an orthographic camera.
-- `src/art.rs` and `src/ui.rs` draw the deck, mountain landscape and interface. The DM Sans and Libre Baskerville licenses are in `assets/`.
-- `src/theme.rs` defines the palettes, corner illustrations and aces. `src/theme/scenes.rs` draws the backs and the moving layers used by the shader. The optional graphics test compares rendered frames for all 12 modes and requires GPU access.
-- `src/audio.rs` generates the card and victory sounds.
+- `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
+- `src/racing/` contains the race simulation, toy meshes, tabletop art, garage and race interface.
+- `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
+- `src/render.rs`, `src/canvas.rs` and `src/audio.rs` provide shared rendering, typography and sound. Font licences are in `assets/`.
 
-The opening deal uses the seed in `play::FIRST`. The live game restores an existing save first. The preview command always shows the opening deal and accepts a mode name and additional arguments like `draw draw hint`, `modes`, `settings`, `scores` or `help` after the output path.
+The preview command renders an isolated scene without updating saved games. After the output path, use `launcher`, `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

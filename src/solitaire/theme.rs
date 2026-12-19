@@ -1,6 +1,6 @@
 //! The same illustrated motifs are used on the faces, backs and deck picker.
 mod scenes;
-use crate::art::{Canvas, GOLD, INK, WHITE, rounded};
+use crate::solitaire::art::{Canvas, GOLD, INK, WHITE, rounded};
 use Theme::*;
 use std::f32::consts::TAU;
 use tiny_skia::{PathBuilder, Pixmap};
@@ -433,7 +433,7 @@ fn sail(p: &mut Canvas, x: f32, y: f32, s: f32) {
     p.poly(&[(-6., -41.), (-6., -7.), (-25., -7.)], 0xf0493a);
     p.poly(&[(0., -40.), (26., -7.), (0., -7.)], 0xfff7df);
     p.stroke(
-        &crate::art::path(&[(0., -40.), (26., -7.), (0., -7.)], true),
+        &crate::solitaire::art::path(&[(0., -40.), (26., -7.), (0., -7.)], true),
         1.,
         0x356285,
         255,

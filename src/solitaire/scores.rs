@@ -1,4 +1,4 @@
-use crate::theme::Theme;
+use crate::solitaire::theme::Theme;
 use std::{cmp::Reverse, fmt::Write};
 
 const LIMIT: usize = 10;

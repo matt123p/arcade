@@ -1,16 +1,14 @@
-mod art;
 mod audio;
-mod game;
-mod play;
+mod canvas;
+mod launcher;
+mod racing;
 mod render;
-mod scores;
-mod theme;
-mod ui;
+mod solitaire;
 
 use futures_lite::future::block_on;
-use glam::vec2;
-use play::{Button, Play};
+use glam::{Vec2, vec2};
 use render::Gpu;
+use solitaire::play::Play;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -18,31 +16,42 @@ use std::{
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, MouseButton, WindowEvent},
+    event::{MouseButton, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-    keyboard::{Key, NamedKey},
+    keyboard::{Key, KeyCode, PhysicalKey},
     window::{CursorIcon, Window, WindowId},
 };
 
-const GAME_FILE: &str = "last-game.txt";
-const SCORES_FILE: &str = "high-scores.txt";
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Screen {
+    #[default]
+    Launcher,
+    Solitaire,
+    Racing,
+}
 
-struct Table {
+struct Arcade {
     window: Arc<Window>,
     gpu: Gpu,
     surface: wgpu::Surface<'static>,
-    game: Play,
+    screen: Screen,
+    cards: Option<Play>,
+    rally: racing::Rally,
+    choice: usize,
+    clicked: Option<usize>,
+    mouse: Vec2,
+    dirty: bool,
+    time: f32,
     last: Instant,
     audio: Option<audio::Audio>,
     focus: bool,
 }
-
-impl Table {
-    fn start(el: &ActiveEventLoop) -> Self {
+impl Arcade {
+    fn start(el: &ActiveEventLoop, screen: Screen) -> Self {
         let window = Arc::new(
             el.create_window(
                 Window::default_attributes()
-                    .with_title("Moonridge Solitaire")
+                    .with_title("Moonridge Arcade")
                     .with_inner_size(LogicalSize::new(1152., 768.))
                     .with_min_inner_size(LogicalSize::new(780., 520.)),
             )
@@ -53,66 +62,147 @@ impl Table {
         let size = window.inner_size();
         let mut gpu = block_on(Gpu::new(&instance, Some(&surface), size.width, size.height));
         gpu.configure(&surface, size.width, size.height);
-        let audio = audio::Audio::open();
-        let mut game = save_path(GAME_FILE)
-            .and_then(|file| std::fs::read_to_string(file).ok())
-            .and_then(|text| Play::restore(&text))
-            .unwrap_or_else(|| Play::new(play::FIRST));
-        if let Some(file) = save_path(SCORES_FILE)
-            && let Ok(text) = std::fs::read_to_string(file)
-        {
-            game.scores = scores::HighScores::decode(&text);
-        }
-        window.request_redraw();
-        Self {
+        let mut app = Self {
             window,
             gpu,
             surface,
-            game,
+            screen: Screen::Launcher,
+            cards: None,
+            rally: racing::Rally::new(),
+            choice: 0,
+            clicked: None,
+            mouse: Vec2::splat(-500.),
+            dirty: true,
+            time: 0.,
             last: Instant::now(),
-            audio,
+            audio: audio::Audio::open(),
             focus: true,
-        }
+        };
+        app.switch(screen);
+        app
     }
 
-    fn key(&mut self, key: Key) {
-        let g = &mut self.game;
-        match key {
-            Key::Named(NamedKey::Escape) => g.command(Button::Cancel),
-            Key::Named(NamedKey::Enter) => g.command(Button::Confirm),
-            Key::Named(NamedKey::Space) => g.draw(),
-            Key::Character(s) => match s.to_lowercase().as_str() {
-                "z" => g.command(Button::Undo),
-                "y" => g.command(Button::Redo),
-                "h" => g.command(Button::Hint),
-                "r" => g.command(Button::Restart),
-                "n" => g.command(Button::New),
-                "m" => g.command(Button::Sound),
-                "s" => g.command(Button::Settings),
-                "l" => g.command(Button::Scores(g.board.rules.draw_three)),
-                "d" => g.command(Button::Modes),
-                "f" => g.command(Button::Finish),
-                "?" => g.command(Button::Help),
-                _ => {}
-            },
+    fn switch(&mut self, screen: Screen) {
+        if let Some(audio) = &self.audio {
+            audio.engine(0.);
+        }
+        self.clicked = None;
+        self.dirty = true;
+        self.screen = screen;
+        self.window.set_title(match screen {
+            Screen::Launcher => "Moonridge Arcade",
+            Screen::Solitaire => {
+                let cards = self.cards.get_or_insert_with(solitaire::load);
+                cards.dirty = true;
+                cards.pointer(self.mouse);
+                "Moonridge Solitaire"
+            }
+            Screen::Racing => {
+                self.rally.show();
+                self.rally.pointer(self.mouse);
+                "Pocket Rally"
+            }
+        });
+        self.window.request_redraw();
+    }
+    fn launch(&mut self) {
+        self.switch(if self.choice == 0 {
+            Screen::Solitaire
+        } else {
+            Screen::Racing
+        });
+    }
+    fn pointer(&mut self, p: Vec2) {
+        self.mouse = p;
+        match self.screen {
+            Screen::Launcher => {
+                if let Some(i) = launcher::choice(p) {
+                    self.dirty |= self.choice != i;
+                    self.choice = i;
+                }
+            }
+            Screen::Solitaire => self.cards.as_mut().unwrap().pointer(p),
+            Screen::Racing => self.rally.pointer(p),
+        }
+    }
+    fn mouse(&mut self, down: bool, right: bool) {
+        match self.screen {
+            Screen::Launcher if !right => {
+                let over = launcher::choice(self.mouse);
+                if down {
+                    self.clicked = over;
+                } else if let Some(i) = self.clicked.take()
+                    && Some(i) == over
+                {
+                    self.choice = i;
+                    self.launch();
+                }
+            }
+            Screen::Solitaire => {
+                let game = self.cards.as_mut().unwrap();
+                if down {
+                    game.down(right)
+                } else {
+                    game.up()
+                }
+                if std::mem::take(&mut game.return_to_arcade) {
+                    self.switch(Screen::Launcher);
+                }
+            }
+            Screen::Racing if !right => {
+                if self.rally.mouse(down) {
+                    self.switch(Screen::Launcher);
+                } else {
+                    self.rally.pointer(self.mouse);
+                }
+            }
             _ => {}
         }
     }
-
+    fn key(&mut self, code: KeyCode, logical: Key, down: bool) {
+        use KeyCode::*;
+        match self.screen {
+            Screen::Launcher if down => match code {
+                ArrowRight | ArrowLeft | Tab => {
+                    self.choice ^= 1;
+                    self.dirty = true;
+                }
+                Enter | Space => self.launch(),
+                Digit1 => {
+                    self.choice = 0;
+                    self.launch();
+                }
+                Digit2 => {
+                    self.choice = 1;
+                    self.launch();
+                }
+                _ => {}
+            },
+            Screen::Solitaire if down => {
+                let cards = self.cards.as_mut().unwrap();
+                if code == F1 {
+                    cards.command(solitaire::play::Button::Arcade);
+                    if std::mem::take(&mut cards.return_to_arcade) {
+                        self.switch(Screen::Launcher);
+                    }
+                } else {
+                    solitaire::key(cards, logical)
+                }
+            }
+            Screen::Racing if self.rally.key(code, down) => self.switch(Screen::Launcher),
+            _ => {}
+        }
+    }
     fn redraw(&mut self) {
         let size = self.window.inner_size();
-        if size.width == 0 || size.height == 0 {
+        let (w, h) = (size.width, size.height);
+        if w == 0 || h == 0 {
             return;
         }
-        self.window.set_cursor(if self.game.interactive() {
-            CursorIcon::Pointer
-        } else {
-            CursorIcon::Default
-        });
         let frame = match self.surface.get_current_texture() {
-            Ok(f) => f,
+            Ok(frame) => frame,
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                self.gpu.configure(&self.surface, size.width, size.height);
+                self.gpu.configure(&self.surface, w, h);
                 self.window.request_redraw();
                 return;
             }
@@ -121,34 +211,88 @@ impl Table {
                 return;
             }
         };
-        if self.game.dirty {
-            self.gpu
-                .ui(&ui::draw(&self.game, &self.gpu.fonts), self.game.look.theme);
-            self.game.dirty = false;
-        }
-        self.gpu.render(
-            self.game.scene(size.width, size.height),
-            &frame.texture.create_view(&Default::default()),
-        );
+        let (scene, interactive) = match self.screen {
+            Screen::Launcher => {
+                if std::mem::take(&mut self.dirty) {
+                    self.gpu
+                        .overlay(&launcher::draw(&self.gpu.fonts, self.choice));
+                }
+                (
+                    launcher::scene(w, h, self.time),
+                    launcher::choice(self.mouse).is_some(),
+                )
+            }
+            Screen::Solitaire => {
+                let game = self.cards.as_mut().unwrap();
+                if std::mem::take(&mut game.dirty) {
+                    self.gpu
+                        .ui(&solitaire::ui::draw(game, &self.gpu.fonts), game.look.theme);
+                }
+                (game.scene(w, h), game.interactive())
+            }
+            Screen::Racing => (self.rally.render(&self.gpu, w, h), self.rally.interactive()),
+        };
+        self.window.set_cursor(if interactive {
+            CursorIcon::Pointer
+        } else {
+            CursorIcon::Default
+        });
+        self.gpu
+            .render(scene, &frame.texture.create_view(&Default::default()));
         self.window.pre_present_notify();
         frame.present();
+    }
+    fn tick(&mut self, dt: f32) -> u64 {
+        let (active, delay) = match self.screen {
+            Screen::Launcher => {
+                self.time += dt;
+                (true, 32)
+            }
+            Screen::Solitaire => {
+                let game = self.cards.as_mut().unwrap();
+                let active = game.tick(dt);
+                for sound in game.sounds.drain(..) {
+                    if !game.muted
+                        && let Some(audio) = &self.audio
+                    {
+                        audio.play(sound);
+                    }
+                }
+                (
+                    active,
+                    if active {
+                        12
+                    } else if game.animating_backs() {
+                        30
+                    } else {
+                        150
+                    },
+                )
+            }
+            Screen::Racing => (self.rally.tick(dt, self.audio.as_ref()), 12),
+        };
+        if active {
+            self.window.request_redraw();
+        }
+        delay
     }
 }
 
 #[derive(Default)]
-struct App(Option<Table>, Option<Instant>);
+struct App {
+    arcade: Option<Arcade>,
+    smoke: Option<Instant>,
+    screen: Screen,
+}
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        if self.0.is_none() {
-            self.0 = Some(Table::start(el));
+        if self.arcade.is_none() {
+            self.arcade = Some(Arcade::start(el, self.screen));
         }
     }
-
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        let Some(t) = &mut self.0 else {
-            return;
-        };
+        let Some(t) = &mut self.arcade else { return };
         match event {
             WindowEvent::CloseRequested => {
                 el.exit();
@@ -157,9 +301,15 @@ impl ApplicationHandler for App {
             WindowEvent::Focused(focus) => {
                 t.focus = focus;
                 t.last = Instant::now();
+                if !focus && t.screen == Screen::Racing {
+                    t.rally.focus_lost();
+                    if let Some(audio) = &t.audio {
+                        audio.engine(0.);
+                    }
+                }
             }
             WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
-                t.gpu.configure(&t.surface, size.width, size.height);
+                t.gpu.configure(&t.surface, size.width, size.height)
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let size = t.window.inner_size();
@@ -170,25 +320,17 @@ impl ApplicationHandler for App {
                     position.x as f32 / size.width as f32,
                     position.y as f32 / size.height as f32,
                 );
-                t.game.pointer(
-                    vec2(600., 400.) + (pos - 0.5) * render::extent(size.width, size.height),
-                );
+                t.pointer(vec2(600., 400.) + (pos - 0.5) * render::extent(size.width, size.height));
             }
             WindowEvent::MouseInput {
                 state,
                 button: button @ (MouseButton::Left | MouseButton::Right),
                 ..
-            } => {
-                if state.is_pressed() {
-                    t.game.down(button == MouseButton::Right);
-                } else {
-                    t.game.up();
+            } => t.mouse(state.is_pressed(), button == MouseButton::Right),
+            WindowEvent::KeyboardInput { event, .. } if !event.repeat => {
+                if let PhysicalKey::Code(code) = event.physical_key {
+                    t.key(code, event.logical_key, event.state.is_pressed())
                 }
-            }
-            WindowEvent::KeyboardInput { event, .. }
-                if event.state == ElementState::Pressed && !event.repeat =>
-            {
-                t.key(event.logical_key)
             }
             WindowEvent::RedrawRequested => {
                 t.redraw();
@@ -198,128 +340,85 @@ impl ApplicationHandler for App {
         }
         t.window.request_redraw();
     }
-
     fn exiting(&mut self, _: &ActiveEventLoop) {
-        if self.1.is_none()
-            && let Some(table) = &self.0
+        if self.smoke.is_none()
+            && let Some(cards) = self.arcade.as_mut().and_then(|a| a.cards.as_mut())
         {
-            if let Err(e) = save(GAME_FILE, &table.game.transcript()) {
-                eprintln!("Could not save game: {e}");
-            }
-            if table.game.scores.pending_save {
-                save_scores(&table.game.scores);
-            }
+            solitaire::persist(cards, true);
         }
     }
-
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        let Some(t) = &mut self.0 else {
-            return;
-        };
+        let Some(t) = &mut self.arcade else { return };
         let now = Instant::now();
-        if let Some(start) = self.1
-            && now.duration_since(start) > Duration::from_secs(3)
+        if self
+            .smoke
+            .is_some_and(|start| now.duration_since(start) > Duration::from_secs(3))
         {
             el.exit();
             return;
         }
         let dt = now.duration_since(t.last).as_secs_f32();
         t.last = now;
-        let active = (t.focus || self.1.is_some()) && t.game.tick(dt.min(0.25));
-        if self.1.is_none() && std::mem::take(&mut t.game.scores.pending_save) {
-            save_scores(&t.game.scores);
+        if self.smoke.is_none()
+            && let Some(cards) = &mut t.cards
+        {
+            solitaire::persist(cards, false);
         }
-        for sound in t.game.sounds.drain(..) {
-            if !t.game.muted
-                && let Some(audio) = &t.audio
-            {
-                audio.play(sound);
-            }
-        }
-        if active {
-            t.window.request_redraw();
-        }
-        let delay = if active {
-            12
-        } else if t.game.animating_backs() {
-            30
-        } else {
-            150
-        };
-        el.set_control_flow(if t.focus || self.1.is_some() {
-            ControlFlow::WaitUntil(now + Duration::from_millis(delay))
+        el.set_control_flow(if t.focus || self.smoke.is_some() {
+            ControlFlow::WaitUntil(now + Duration::from_millis(t.tick(dt.min(0.25))))
         } else {
             ControlFlow::Wait
         });
     }
 }
 
-fn main() {
-    if let Some(file) = std::env::args().skip_while(|a| a != "--icon").nth(1) {
-        art::icon().save_png(file).unwrap();
-        return;
-    }
-    if let Some(file) = std::env::args().skip_while(|a| a != "--preview").nth(1) {
-        let mut gpu = block_on(Gpu::new(&wgpu::Instance::default(), None, 1200, 800));
-        let mut p = Play::new(play::FIRST);
-        p.tick(2.);
-        for arg in std::env::args().skip(3) {
-            match arg.as_str() {
-                "help" => p.command(Button::Help),
-                "settings" => p.command(Button::Settings),
-                "modes" => p.command(Button::Modes),
-                "scores" => p.command(Button::Scores(p.board.rules.draw_three)),
-                "hint" => p.command(Button::Hint),
-                "draw" => {
-                    p.draw();
-                    p.tick(1.);
-                }
-                name => {
-                    if let Some(theme) = theme::Theme::parse(name) {
-                        p.look.theme = theme;
-                    }
-                }
-            }
+fn preview(file: &str, args: &[String]) {
+    let mut gpu = block_on(Gpu::new(&wgpu::Instance::default(), None, 1200, 800));
+    let scene = match args.first().map(String::as_str) {
+        Some("launcher") => {
+            gpu.overlay(&launcher::draw(&gpu.fonts, 0));
+            launcher::scene(1200, 800, 1.)
         }
-        gpu.ui(&ui::draw(&p, &gpu.fonts), p.look.theme);
-        gpu.screenshot(p.scene(1200, 800), 1200, 800)
-            .save_png(file)
-            .unwrap();
-        return;
+        Some(mode @ ("race" | "garage" | "pause" | "results" | "grid")) => {
+            let course = args
+                .get(1)
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, racing::TRACKS.len())
+                - 1;
+            let seconds = args.get(2).and_then(|time| time.parse().ok());
+            racing::Rally::preview(mode, course, seconds).render(&gpu, 1200, 800)
+        }
+        _ => {
+            let p = solitaire::preview(args);
+            gpu.ui(&solitaire::ui::draw(&p, &gpu.fonts), p.look.theme);
+            p.scene(1200, 800)
+        }
+    };
+    gpu.screenshot(scene, 1200, 800).save_png(file).unwrap();
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    match args.as_slice() {
+        [flag, file, ..] if flag == "--icon" => {
+            solitaire::art::icon().save_png(file).unwrap();
+            return;
+        }
+        [flag, file, rest @ ..] if flag == "--preview" => {
+            preview(file, rest);
+            return;
+        }
+        _ => {}
     }
     let mut app = App::default();
-    if std::env::args().any(|a| a == "--smoke-test") {
-        app.1 = Some(Instant::now());
+    for arg in args {
+        match arg.as_str() {
+            "--smoke-test" => app.smoke = Some(Instant::now()),
+            "--solitaire" => app.screen = Screen::Solitaire,
+            "--racing" => app.screen = Screen::Racing,
+            _ => {}
+        }
     }
     EventLoop::new().unwrap().run_app(&mut app).unwrap();
-}
-
-fn save_path(name: &str) -> Option<std::path::PathBuf> {
-    let home = std::path::PathBuf::from(
-        std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?,
-    );
-    let base = if cfg!(target_os = "macos") {
-        home.join("Library/Application Support")
-    } else if cfg!(windows) {
-        home.join("AppData/Local")
-    } else {
-        home.join(".local/share")
-    };
-    Some(base.join("Moonridge").join(name))
-}
-
-fn save_scores(scores: &scores::HighScores) {
-    if let Err(e) = save(SCORES_FILE, &scores.encode()) {
-        eprintln!("Could not save high scores: {e}");
-    }
-}
-
-fn save(name: &str, data: &str) -> std::io::Result<()> {
-    if let Some(file) = save_path(name) {
-        std::fs::create_dir_all(file.parent().unwrap())?;
-        let tmp = file.with_extension("tmp");
-        std::fs::write(&tmp, data)?;
-        std::fs::rename(tmp, file)?;
-    }
-    Ok(())
 }

@@ -4,7 +4,7 @@ use super::*;
 pub(super) fn back(theme: Theme) -> Pixmap {
     let mut p = Canvas::new(100, 140, 3);
     match theme {
-        Night => crate::art::back(&mut p),
+        Night => crate::solitaire::art::back(&mut p),
         Easter => easter(&mut p),
         Xmas => xmas(&mut p),
         Summer => summer(&mut p),

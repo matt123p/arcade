@@ -1,4 +1,4 @@
-use crate::{
+use crate::solitaire::{
     art::*,
     game::{Passes, Pile::*, Rules},
     play::{Button::*, *},
@@ -171,6 +171,7 @@ fn buttons(p: &Play) -> Vec<Control> {
             Modal::Settings(r) => settings_buttons(p, r),
             Modal::Help => vec![Control(Confirm, 600., 594., 166., "Got it")],
             Modal::Won => vec![
+                Control(Arcade, 36., 48., 42., ""),
                 Control(scores, 501., 487., 178., "High scores"),
                 Control(Confirm, 699., 487., 178., "Play again"),
             ],
@@ -196,6 +197,7 @@ fn buttons(p: &Play) -> Vec<Control> {
         };
     }
     let mut b = vec![
+        Control(Arcade, 36., 48., 42., ""),
         Control(scores, 783., 48., 42., ""),
         Control(Sound, 837., 48., 42., ""),
         Control(Settings, 891., 48., 42., ""),
@@ -225,6 +227,13 @@ fn icon(c: &mut Canvas, button: Button, x: f32, y: f32, col: u32, muted: bool) {
     c.t = t.pre_translate(x, y);
     let mut pb = PathBuilder::new();
     match button {
+        Arcade => {
+            for x in [-9., 1.] {
+                for y in [-9., 1.] {
+                    c.fill(&rounded(x, y, 8., 8., 1.8), col, 255);
+                }
+            }
+        }
         Scores(_) => {
             pb.move_to(-6., -9.);
             pb.line_to(6., -9.);
@@ -433,10 +442,6 @@ fn button(c: &mut Canvas, p: &Play, f: &Fonts, Control(b, x, y, w, label): Contr
         color,
         0.,
     );
-}
-
-pub fn timer(secs: u32) -> String {
-    format!("{:02}:{:02}", secs / 60, secs % 60)
 }
 
 fn header(c: &mut Canvas, p: &Play, f: &Fonts) {

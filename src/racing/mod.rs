@@ -1,0 +1,416 @@
+mod desk;
+pub mod models;
+mod pinball;
+mod race;
+mod tracks;
+mod ui;
+pub use tracks::TRACKS;
+
+use crate::render::{Gpu, Scene};
+use glam::Vec2;
+use race::*;
+use winit::keyboard::KeyCode::{self, *};
+
+const BINDINGS: [[KeyCode; 4]; 4] = [
+    [ArrowUp, ArrowLeft, ArrowDown, ArrowRight],
+    [KeyW, KeyA, KeyS, KeyD],
+    [KeyI, KeyJ, KeyK, KeyL],
+    [KeyT, KeyF, KeyG, KeyH],
+];
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Stage {
+    Garage,
+    Driving,
+    Pause,
+    Results,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    Home,
+    Count(usize),
+    Vehicle(usize, usize),
+    Track(usize),
+    Auto,
+    Start,
+    Pause,
+    Garage,
+    Sound,
+}
+
+pub struct Rally {
+    stage: Stage,
+    players: usize,
+    models: [usize; 4],
+    course: usize,
+    auto: bool,
+    race: Race,
+    inputs: [Input; 4],
+    remainder: f32,
+    hover: Option<Action>,
+    pressed: Option<Action>,
+    dirty: bool,
+    upload_track: bool,
+    time: f32,
+    pub muted: bool,
+}
+impl Rally {
+    pub fn new() -> Self {
+        let models = [0, 1, 2, 3];
+        Self {
+            stage: Stage::Garage,
+            players: 1,
+            models,
+            course: 0,
+            auto: true,
+            race: Race::new(0, 1, models, true),
+            inputs: Default::default(),
+            remainder: 0.,
+            hover: None,
+            pressed: None,
+            dirty: true,
+            upload_track: true,
+            time: 0.,
+            muted: false,
+        }
+    }
+    pub fn preview(mode: &str, course: usize, seconds: Option<f32>) -> Self {
+        let mut r = Self::new();
+        r.players = 4;
+        r.course = course;
+        if mode != "garage" {
+            r.act(Action::Start);
+            if mode != "grid" {
+                r.race.players = 0;
+                let steps = if mode == "results" {
+                    90 * 120
+                } else {
+                    seconds.map_or(1030, |s| {
+                        ((s.clamp(0., 87.) - r.race.time) / STEP).round() as usize
+                    })
+                };
+                for _ in 0..steps {
+                    r.race.step(&[Input::default(); 4]);
+                    if r.race.drivers.iter().all(|d| d.finish.is_some()) {
+                        break;
+                    }
+                }
+                r.race.players = 4;
+            }
+            if mode == "results" {
+                r.stage = Stage::Results;
+            }
+            if mode == "pause" {
+                r.stage = Stage::Pause;
+            }
+        }
+        r
+    }
+    pub fn show(&mut self) {
+        self.dirty = true;
+    }
+    pub fn focus_lost(&mut self) {
+        self.inputs = Default::default();
+        self.pressed = None;
+        if self.stage == Stage::Driving {
+            self.act(Action::Pause);
+        }
+    }
+    pub fn key(&mut self, key: KeyCode, down: bool) -> bool {
+        if self.stage == Stage::Driving {
+            for (keys, i) in BINDINGS.iter().zip(&mut self.inputs) {
+                if key == keys[0] {
+                    i.gas = down
+                }
+                if key == keys[1] {
+                    i.left = down
+                }
+                if key == keys[2] {
+                    i.brake = down
+                }
+                if key == keys[3] {
+                    i.right = down
+                }
+            }
+        }
+        if !down {
+            return false;
+        }
+        use Action::*;
+        let action = match (self.stage, key) {
+            (_, KeyM) => Sound,
+            (Stage::Garage, Escape) => Home,
+            (Stage::Garage, ArrowLeft) => Track(TRACKS.len() - 1),
+            (Stage::Garage, ArrowRight) => Track(1),
+            (Stage::Garage, Digit1) => Count(1),
+            (Stage::Garage, Digit2) => Count(2),
+            (Stage::Garage, Digit3) => Count(3),
+            (Stage::Garage, Digit4) => Count(4),
+            (Stage::Garage, KeyA) => Auto,
+            (Stage::Pause | Stage::Driving, Escape | KeyP) => Pause,
+            (Stage::Pause, Enter | Space) => Pause,
+            (Stage::Pause | Stage::Results, KeyR) => Start,
+            (Stage::Pause, KeyG) | (Stage::Results, Escape) => Garage,
+            (Stage::Garage | Stage::Results, Enter | Space) => Start,
+            (Stage::Garage, _) => {
+                let Some(i) = [KeyQ, KeyW, KeyE, KeyR].iter().position(|&k| k == key) else {
+                    return false;
+                };
+                Vehicle(i, 1)
+            }
+            _ => return false,
+        };
+        self.act(action)
+    }
+    pub fn pointer(&mut self, p: Vec2) {
+        let hover = ui::at(self, p);
+        self.dirty |= self.hover != hover;
+        self.hover = hover;
+    }
+    pub fn interactive(&self) -> bool {
+        self.hover.is_some()
+    }
+    pub fn mouse(&mut self, down: bool) -> bool {
+        if down {
+            self.pressed = self.hover
+        } else if let Some(a) = self.pressed.take()
+            && self.hover == Some(a)
+        {
+            return self.act(a);
+        }
+        false
+    }
+    fn act(&mut self, act: Action) -> bool {
+        use Action::*;
+        self.dirty = true;
+        self.hover = None;
+        self.pressed = None;
+        match act {
+            Home => return true,
+            Count(n) => self.players = n,
+            Vehicle(i, change) => self.models[i] = (self.models[i] + change) % NAMES.len(),
+            Track(change) => self.course = (self.course + change) % TRACKS.len(),
+            Auto => self.auto = !self.auto,
+            Sound => self.muted = !self.muted,
+            Start => {
+                self.race = Race::new(self.course, self.players, self.models, self.auto);
+                self.inputs = Default::default();
+                self.stage = Stage::Driving;
+                self.remainder = 0.;
+                self.upload_track = true;
+            }
+            Pause => {
+                self.inputs = Default::default();
+                self.stage = if self.stage == Stage::Pause {
+                    Stage::Driving
+                } else {
+                    Stage::Pause
+                };
+            }
+            Garage => self.stage = Stage::Garage,
+        }
+        false
+    }
+
+    pub fn tick(&mut self, dt: f32, audio: Option<&crate::audio::Audio>) -> bool {
+        self.time += dt;
+        if self.stage == Stage::Driving {
+            let before = ui::hud(&self.race);
+            self.remainder += dt;
+            while self.remainder >= STEP {
+                self.race.step(&self.inputs);
+                self.remainder -= STEP;
+                if self.race.complete() {
+                    self.stage = Stage::Results;
+                    self.hover = None;
+                    self.dirty = true;
+                    self.time = 0.;
+                    break;
+                }
+            }
+            self.dirty |= before != ui::hud(&self.race);
+            for cue in self.race.cues.drain(..) {
+                if !self.muted
+                    && let Some(out) = audio
+                {
+                    out.race(cue);
+                }
+            }
+        }
+        if let Some(out) = audio {
+            let speed = if self.stage == Stage::Driving && !self.muted {
+                self.race.drivers[..self.players]
+                    .iter()
+                    .filter(|d| d.finish.is_none())
+                    .map(|d| d.velocity.length())
+                    .fold(0., f32::max)
+            } else {
+                0.
+            };
+            out.engine(speed);
+        }
+        self.dirty
+            || matches!(self.stage, Stage::Driving | Stage::Garage)
+            || self.stage == Stage::Results && self.time < 5.
+    }
+    pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
+        let track = self.stage != Stage::Garage;
+        if self.upload_track && track {
+            gpu.circuit(&desk::draw(&self.race.track, self.course, &gpu.fonts));
+            self.upload_track = false;
+        }
+        if self.dirty {
+            gpu.overlay(&ui::draw(self, &gpu.fonts));
+            self.dirty = false;
+        }
+        let mut s = Scene::arcade(w, h, track);
+        if !track {
+            for i in 0..4 {
+                models::vehicle(
+                    &mut s,
+                    self.models[i],
+                    i,
+                    glam::vec2(204. + 264. * i as f32, 363.),
+                    0.56 + 0.23 * (self.time * 1.4 + i as f32).sin(),
+                    2.95,
+                    self.time,
+                );
+            }
+        } else {
+            models::trackside(&mut s, &self.race);
+            for (i, d) in self.race.drivers.iter().enumerate() {
+                if d.finish.is_some() {
+                    continue;
+                }
+                models::effect(&mut s, d);
+                if d.power() == Some(race::Power::Turbo) {
+                    let f = Vec2::from_angle(d.angle);
+                    for v in [-1., 1.] {
+                        let tip = d.pos + f.perp() * v * 9. - f * 17.;
+                        let length = 24. + 9. * (self.time * 41.).sin();
+                        s.triangle(
+                            [tip - f.perp() * 4., tip + f.perp() * 4., tip - f * length]
+                                .map(|p| p.extend((d.pos.y - 400.) * 0.43)),
+                            [0.31, 1., 0.92, 1.],
+                        );
+                    }
+                }
+                models::vehicle(
+                    &mut s,
+                    d.model,
+                    i,
+                    d.pos,
+                    d.angle + d.spin / pinball::SPIN_TIME * std::f32::consts::TAU,
+                    0.91,
+                    d.progress / 7.,
+                );
+                if i < self.players {
+                    let above = d.pos - glam::vec2(0., 36.);
+                    let below = d.pos.y < 132.
+                        || (d.pos.y < 690.
+                            && self.race.drivers.iter().any(|other| {
+                                other.finish.is_none() && other.pos.distance(above) < 31.
+                            }));
+                    models::pointer(&mut s, d.pos, i, below);
+                    models::bonus(&mut s, d, d.pos.y < 161. || (d.pos.y < 673. && !below));
+                }
+            }
+            s.controls(true);
+            if self.stage == Stage::Results {
+                s.celebrate(self.time);
+            }
+        }
+        s
+    }
+}
+pub use race::Cue;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn click(r: &mut Rally, x: f32, y: f32) -> bool {
+        r.pointer(Vec2::new(x, y));
+        r.mouse(true);
+        r.mouse(false)
+    }
+
+    #[test]
+    fn course_selector_wraps_in_both_directions() {
+        let mut r = Rally::new();
+        assert!(TRACKS.len() >= 10);
+        click(&mut r, 120., 602.);
+        assert_eq!(r.course, TRACKS.len() - 1);
+        r.key(ArrowRight, true);
+        assert_eq!(r.course, 0);
+        r.key(ArrowLeft, true);
+        for expected in 0..TRACKS.len() {
+            click(&mut r, 414., 602.);
+            assert_eq!(r.course, expected);
+        }
+    }
+
+    #[test]
+    fn local_player_counts_and_bindings() {
+        for n in 1..=4 {
+            let mut r = Rally::new();
+            click(&mut r, 502. + 65. * (n - 1) as f32, 169.);
+            click(&mut r, 292., 425.);
+            click(&mut r, 414., 602.);
+            click(&mut r, 602., 602.);
+            click(&mut r, 940., 602.);
+            assert_eq!(r.stage, Stage::Driving);
+            assert_eq!(r.race.players, n);
+            assert_eq!(r.race.drivers[0].model, 1);
+            assert_eq!(r.course, 1);
+            assert!(!r.race.auto);
+            for (i, keys) in BINDINGS.iter().enumerate().take(n) {
+                r.key(keys[0], true);
+                r.key(keys[1], true);
+                assert!(r.inputs[i].gas && r.inputs[i].left);
+                r.key(keys[1], false);
+                assert!(!r.inputs[i].left);
+            }
+            for _ in 0..16 {
+                r.tick(0.25, None);
+            }
+            assert!(r.race.drivers.iter().all(|d| d.progress > 0.));
+            r.focus_lost();
+            let time = r.race.time;
+            r.tick(0.25, None);
+            assert_eq!(r.stage, Stage::Pause);
+            assert_eq!(r.race.time, time);
+            assert!(r.inputs.iter().all(|i| !i.gas));
+            r.key(Escape, true);
+            assert_eq!(r.stage, Stage::Driving);
+            click(&mut r, 1120., 39.);
+            click(&mut r, 600., 455.);
+            assert_eq!(r.stage, Stage::Garage);
+            assert!(click(&mut r, 140., 68.));
+        }
+    }
+
+    #[test]
+    fn finish_waits_for_humans_and_restart_clears_results() {
+        let mut rally = Rally::new();
+        rally.key(Digit2, true);
+        rally.key(Enter, true);
+        rally.race.time = 50.;
+        rally.race.drivers[0].finish = Some(49.);
+        rally.tick(0.1, None);
+        assert_eq!(rally.stage, Stage::Driving);
+        let last = rally.race.track.length * LAPS as f32;
+        let (pos, dir) = rally.race.track.sample(last - 1.);
+        let d = &mut rally.race.drivers[1];
+        d.pos = pos;
+        d.velocity = dir * 180.;
+        d.angle = dir.to_angle();
+        d.progress = last - 1.;
+        rally.tick(0.1, None);
+        assert_eq!(rally.stage, Stage::Results);
+        assert_eq!(rally.race.order()[..2], [0, 1]);
+        rally.key(Enter, true);
+        assert_eq!(rally.stage, Stage::Driving);
+        assert!(rally.race.drivers.iter().all(|d| d.finish.is_none()));
+        assert_eq!(rally.race.time, -3.);
+        assert!(rally.race.drivers.iter().all(|d| d.score == 0));
+    }
+}

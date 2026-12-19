@@ -1,6 +1,7 @@
 # Cargo build output and packaged Mac app
 /target/
 /Moonridge Solitaire.app/
+/Moonridge Arcade.app/
 
 # Local copies of player data and temporary saves
 /last-game.txt

@@ -1,4 +1,4 @@
-use crate::{
+use crate::solitaire::{
     art::{self, Fonts},
     theme::Theme,
 };
@@ -119,6 +119,52 @@ impl Scene {
         self.quad(vs);
     }
 
+    pub fn arcade(w: u32, h: u32, circuit: bool) -> Self {
+        let mut s = Self {
+            vertices: Vec::with_capacity(64000),
+            extent: extent(w, h),
+            theme: Theme::Night,
+            back_time: None,
+        };
+        s.flat(
+            vec2(600., 400.),
+            s.extent,
+            -300.,
+            Vec2::ZERO,
+            Vec2::ONE,
+            [0.046, 0.07, 0.13, 1.],
+            -1,
+        );
+        if circuit {
+            s.flat(
+                vec2(600., 400.),
+                vec2(1200., 800.),
+                -100.,
+                Vec2::ZERO,
+                Vec2::ONE,
+                [1.; 4],
+                -7,
+            );
+        } else {
+            s.controls(false);
+        }
+        s
+    }
+
+    // Orthographic mesh vertices. XY is in screen units, Z is distance toward the camera.
+    pub fn triangle(&mut self, points: [Vec3; 3], rgba: [f32; 4]) {
+        let verts = points.map(|v| {
+            let p = (v.truncate() - vec2(600., 400.)) * vec2(2., -2.) / self.extent;
+            Vertex {
+                position: [p.x, p.y, 0.5 - v.z / 3000.],
+                uv: [0.; 2],
+                tint: rgba,
+                kind: -1,
+            }
+        });
+        self.vertices.extend(verts);
+    }
+
     pub fn controls(&mut self, front: bool) {
         self.flat(
             vec2(600., 400.),
@@ -137,7 +183,7 @@ impl Scene {
     }
 
     pub fn preview_back(&mut self, theme: Theme, time: f32) {
-        use crate::ui::{THUMB_ANGLE, THUMB_OFFSET, THUMB_SCALE, tile_center};
+        use crate::solitaire::ui::{THUMB_ANGLE, THUMB_OFFSET, THUMB_SCALE, tile_center};
         let center = tile_center(theme) + THUMB_OFFSET;
         let rotation = glam::Mat2::from_angle(THUMB_ANGLE.to_radians());
         let params = Self::back_params(theme, 1., time);
@@ -237,6 +283,7 @@ pub struct Gpu {
     pipe: gpu::RenderPipeline,
     bindings: gpu::BindGroup,
     controls: gpu::Texture,
+    circuit: gpu::Texture,
     atlas: gpu::Texture,
     loaded: Option<Theme>,
     buffer: gpu::Buffer,
@@ -339,6 +386,11 @@ impl Gpu {
             TextureFormat::Rgba8Unorm,
             TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
         ));
+        let circuit = device.create_texture(&texture(
+            [2400, 1600, 1],
+            TextureFormat::Rgba8Unorm,
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        ));
         let sampler = device.create_sampler(&SamplerDescriptor {
             mag_filter: FilterMode::Linear,
             min_filter: FilterMode::Linear,
@@ -353,7 +405,7 @@ impl Gpu {
                 theme.name().to_ascii_uppercase()
             ));
         }
-        code.push_str(include_str!("table.wgsl"));
+        code.push_str(include_str!("solitaire/table.wgsl"));
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Table"),
             source: ShaderSource::Wgsl(code.into()),
@@ -393,11 +445,17 @@ impl Gpu {
                         &controls.create_view(&Default::default()),
                     ),
                 },
+                BindGroupEntry {
+                    binding: 4,
+                    resource: BindingResource::TextureView(
+                        &circuit.create_view(&Default::default()),
+                    ),
+                },
             ],
         });
         let buffer = device.create_buffer(&BufferDescriptor {
             label: None,
-            size: 4_000_000,
+            size: 12_000_000,
             usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -408,6 +466,7 @@ impl Gpu {
             pipe,
             bindings,
             controls,
+            circuit,
             atlas,
             loaded: None,
             buffer,
@@ -492,15 +551,25 @@ impl Gpu {
         if self.loaded != Some(theme) {
             self.load_deck(theme);
         }
+        self.overlay(img);
+    }
+
+    pub fn overlay(&self, img: &tiny_skia::Pixmap) {
+        self.upload(&self.controls, img);
+    }
+    pub fn circuit(&self, img: &tiny_skia::Pixmap) {
+        self.upload(&self.circuit, img);
+    }
+    fn upload(&self, target: &gpu::Texture, img: &tiny_skia::Pixmap) {
         self.queue.write_texture(
-            self.controls.as_image_copy(),
+            target.as_image_copy(),
             img.data(),
             gpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(2400 * 4),
                 rows_per_image: None,
             },
-            self.controls.size(),
+            target.size(),
         );
     }
 
@@ -610,8 +679,8 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::Pile::{Column, Stock};
-    use crate::play::{FIRST, Play, slot};
+    use crate::solitaire::game::Pile::{Column, Stock};
+    use crate::solitaire::play::{FIRST, Play, slot};
 
     #[test]
     #[ignore = "needs a graphics adapter"]
@@ -623,7 +692,7 @@ mod tests {
             let mut p = Play::new(FIRST);
             p.tick(2.);
             p.look.theme = mode;
-            gpu.ui(&crate::ui::draw(&p, &gpu.fonts), mode);
+            gpu.ui(&crate::solitaire::ui::draw(&p, &gpu.fonts), mode);
             let shot = |p: &Play| gpu.screenshot(p.scene(1200, 800), 1200, 800);
             let first = shot(&p);
             p.tick(std::f32::consts::FRAC_PI_2);
@@ -671,15 +740,16 @@ mod tests {
             p.tick(1.75);
             assert!(still.data() == shot(&p).data());
             p.look.animate = true;
-            p.command(crate::play::Button::Modes);
+            p.command(crate::solitaire::play::Button::Modes);
             assert!(p.animating_backs());
-            gpu.ui(&crate::ui::draw(&p, &gpu.fonts), mode);
+            gpu.ui(&crate::solitaire::ui::draw(&p, &gpu.fonts), mode);
             let shot = |p: &Play| gpu.screenshot(p.scene(1200, 800), 1200, 800);
             let start = shot(&p);
             // Sample the loop boundary too, catching the short Easter blink.
             assert!(p.tick(std::f32::consts::TAU - 2. - std::f32::consts::FRAC_PI_2));
             let end = shot(&p);
-            let center = crate::ui::tile_center(mode) + crate::ui::THUMB_OFFSET;
+            let center =
+                crate::solitaire::ui::tile_center(mode) + crate::solitaire::ui::THUMB_OFFSET;
             let mut changes = 0;
             for (i, (a, b)) in start.pixels().iter().zip(end.pixels()).enumerate() {
                 if a == b {
@@ -690,9 +760,9 @@ mod tests {
                 changes += 1;
             }
             assert!(changes > 0);
-            p.command(crate::play::Button::Motion);
+            p.command(crate::solitaire::play::Button::Motion);
             assert!(!p.animating_backs());
-            p.command(crate::play::Button::Cancel);
+            p.command(crate::solitaire::play::Button::Cancel);
         }
     }
 }

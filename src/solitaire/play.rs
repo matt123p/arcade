@@ -1,6 +1,6 @@
-use crate::{
+use crate::render::*;
+use crate::solitaire::{
     game::{Pile::*, *},
-    render::*,
     scores::{Entry, HighScores},
     theme::{Appearance, Theme},
 };
@@ -90,6 +90,7 @@ pub enum Modal {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
+    Arcade,
     Settings,
     Scores(bool),
     Modes,
@@ -146,6 +147,7 @@ struct Drag {
 }
 
 pub struct Play {
+    pub return_to_arcade: bool,
     pub scores: HighScores,
     pub win_rank: Option<usize>,
     pub look: Appearance,
@@ -213,6 +215,7 @@ impl Play {
             }
         }
         Self {
+            return_to_arcade: false,
             scores: HighScores::default(),
             win_rank: None,
             look: Appearance::default(),
@@ -463,7 +466,7 @@ impl Play {
         }
         match (self.modal, b) {
             (None, _) | (_, Confirm | Cancel) => {}
-            (Some(Modal::Won | Modal::Scores(_)), Scores(_)) => {}
+            (Some(Modal::Won | Modal::Scores(_)), Scores(_)) | (Some(Modal::Won), Arcade) => {}
             (
                 Some(Modal::Settings(_)),
                 Settings | Modes | PickTheme(_) | Motion | Choose(_) | Defaults,
@@ -476,6 +479,7 @@ impl Play {
         self.clear();
         self.dirty = true;
         match b {
+            Arcade => self.return_to_arcade = true,
             Scores(draw_three) => self.modal = Some(Modal::Scores(draw_three)),
             Settings | Modes => {
                 if self.modal.is_none() {
@@ -494,7 +498,7 @@ impl Play {
                     self.redo
                         .push((std::mem::replace(&mut self.board, prev), action));
                     self.transition(poses);
-                    self.sounds.push(crate::play::Sound::Slide);
+                    self.sounds.push(crate::solitaire::play::Sound::Slide);
                 }
             }
             Redo => {
@@ -604,7 +608,7 @@ impl Play {
 
     pub fn pointer(&mut self, xy: Vec2) {
         self.mouse = xy;
-        let hover = crate::ui::button_at(self, xy);
+        let hover = crate::solitaire::ui::button_at(self, xy);
         if self.hover != hover {
             self.hover = hover;
             self.dirty = true;

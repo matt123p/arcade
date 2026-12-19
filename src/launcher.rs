@@ -1,0 +1,306 @@
+use crate::{
+    canvas::*,
+    racing::models,
+    render::Scene,
+    solitaire::{art, theme::Theme},
+};
+use glam::{Vec2, vec2};
+use tiny_skia::{FillRule, FilterQuality, Mask, Pixmap, PixmapPaint, Transform};
+pub const PAPER: u32 = 0xfffae8;
+pub const GOLD: u32 = 0xffda80;
+pub const MINT: u32 = 0x69eed7;
+pub const MUTED: u32 = 0xbacbe2;
+pub const INK: u32 = 0x101f37;
+
+pub fn background(c: &mut Canvas) {
+    c.gradient(
+        &rounded(0., 0., 1200., 800., 0.),
+        0.,
+        800.,
+        &[(0., 0x0c1933), (0.64, 0x253d5c), (1., 0x11233e)],
+    );
+    let mut rng = fastrand::Rng::with_seed(302);
+    for _ in 0..180 {
+        let (x, y) = (rng.f32() * 1200., rng.f32() * 760.);
+        if x < 390. || x > 810. || y > 202. {
+            c.dot(x, y, rng.f32() * 1.3 + 0.4, PAPER, rng.u8(30..138));
+        }
+    }
+    for (x, y, s) in [
+        (136., 114., 6.),
+        (310., 73., 4.),
+        (1029., 59., 5.),
+        (906., 156., 4.),
+        (57., 491., 5.),
+        (1148., 331., 7.),
+    ] {
+        c.star(x, y, s, GOLD);
+    }
+    for side in [1., -1.] {
+        let t = c.t;
+        if side < 0. {
+            c.t = t.pre_translate(1200., 0.).pre_scale(-1., 1.);
+        }
+        c.poly(
+            &[
+                (0., 572.),
+                (220., 728.),
+                (310., 676.),
+                (570., 800.),
+                (0., 800.),
+            ],
+            0x172e4b,
+        );
+        c.poly(&[(0., 678.), (100., 634.), (434., 800.), (0., 800.)], INK);
+        for x in (0..380).step_by(15) {
+            let x = x as f32;
+            c.tree(
+                x,
+                810.,
+                (170. - x * 0.45) * rng.f32().max(0.35),
+                58.,
+                0x0b192e,
+            );
+        }
+        c.t = t;
+    }
+}
+pub fn hit(pos: Vec2, x: f32, y: f32, w: f32, h: f32) -> bool {
+    (pos - vec2(x, y)).abs().cmple(vec2(w, h) * 0.5).all()
+}
+
+pub fn choice(pos: Vec2) -> Option<usize> {
+    (0..2).find(|&i| hit(pos, 340. + 520. * i as f32, 437., 484., 454.))
+}
+
+fn cards(c: &mut Canvas, f: &Fonts, x: f32) {
+    for (dx, dy, angle, id) in [(-84., 20., -18., 0), (84., 20., 18., 25), (0., 0., -3., 26)] {
+        let mut image = art::card_art(f, id, Theme::Night);
+        let mut mask = Mask::new(300, 420).unwrap();
+        mask.fill_path(
+            &rounded(0., 0., 100., 140., 7.),
+            FillRule::Winding,
+            true,
+            Transform::from_scale(3., 3.),
+        );
+        image.apply_mask(&mask);
+        let t = c.t;
+        c.t = t
+            .pre_translate(x + dx, 362. + dy)
+            .pre_rotate(angle)
+            .pre_scale(1.39, 1.39);
+        c.fill(&rounded(-49., -64., 100., 140., 7.), 0x031128, 98);
+        c.img.draw_pixmap(
+            0,
+            0,
+            image.as_ref(),
+            &PixmapPaint {
+                quality: FilterQuality::Bilinear,
+                ..Default::default()
+            },
+            c.t.pre_scale(1. / 3., 1. / 3.).pre_translate(-150., -210.),
+            None,
+        );
+        c.t = t;
+    }
+}
+
+pub fn checker(c: &mut Canvas, x: f32, y: f32, cols: usize, rows: usize, cell: f32, color: u32) {
+    for i in 0..cols {
+        for j in 0..rows {
+            if (i + j) % 2 == 0 {
+                c.fill(
+                    &rounded(x + i as f32 * cell, y + j as f32 * cell, cell, cell, 0.),
+                    color,
+                    255,
+                );
+            }
+        }
+    }
+}
+
+pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
+    let mut c = Canvas::new(1200, 800, 2);
+    background(&mut c);
+    c.dot(601., 54., 19., GOLD, 255);
+    c.poly(
+        &[
+            (554., 76.),
+            (585., 38.),
+            (606., 62.),
+            (622., 47.),
+            (648., 76.),
+        ],
+        0x101d37,
+    );
+    c.line(&[(554., 76.), (585., 38.), (616., 76.)], 3., GOLD, 255);
+    c.line(&[(606., 62.), (622., 47.), (648., 76.)], 3., GOLD, 255);
+    c.star(638., 35., 6., GOLD);
+    c.text(&f.serif, "Moonridge", 600., 123., 50., PAPER, -1.);
+    c.text(&f.sans, "ARCADE", 600., 173., 16., GOLD, 7.);
+    for side in [-1., 1.] {
+        c.line(
+            &[(600. + side * 87., 173.), (600. + side * 159., 173.)],
+            1.,
+            GOLD,
+            142,
+        );
+    }
+    for i in 0..2 {
+        let x = 340. + i as f32 * 520.;
+        let left = x - 242.;
+        let edge = if i == 0 { MINT } else { GOLD };
+        let hot = selected == i;
+        let frame = rounded(left, 210., 484., 454., 26.);
+        c.fill(&rounded(left, 223., 484., 454., 26.), 0x08142a, 156);
+        let colors = if i == 0 {
+            [0x132848, 0x24788a, 0x65c9b3]
+        } else {
+            [0xd74951, 0xff8846, 0xffcf72]
+        };
+        c.gradient(
+            &frame,
+            210.,
+            505.,
+            &[(0., colors[0]), (0.65, colors[1]), (1., colors[2])],
+        );
+        if i == 0 {
+            c.dot(x - 136., 302., 44., 0xffe3a0, 255);
+            for (u, v) in [
+                (-45., 258.),
+                (-206., 331.),
+                (166., 252.),
+                (96., 276.),
+                (210., 323.),
+            ] {
+                c.star(x + u, v, 5., 0xffefbd);
+            }
+            for side in [-1., 1.] {
+                c.poly(
+                    &[
+                        (x, 507.),
+                        (x + side * 170., 337.),
+                        (x + side * 242., 408.),
+                        (x + side * 242., 525.),
+                        (x, 525.),
+                    ],
+                    0x19536a,
+                );
+                for k in 0..7 {
+                    c.tree(
+                        x + side * (126. + 16. * k as f32),
+                        530.,
+                        85. + ((k * 47) % 70) as f32,
+                        45.,
+                        0x10374d,
+                    );
+                }
+            }
+            cards(&mut c, f, x);
+        } else {
+            c.dot(x + 110., 326., 89., 0xffdd89, 255);
+            for j in 0..7 {
+                let y = 340. + j as f32 * 10.;
+                c.line(&[(x + 15., y), (x + 208., y)], j as f32 + 1., 0xff9854, 255);
+            }
+            c.poly(
+                &[
+                    (left, 393.),
+                    (left + 70., 340.),
+                    (x, 420.),
+                    (x + 150., 364.),
+                    (x + 242., 400.),
+                    (x + 242., 548.),
+                    (left, 548.),
+                ],
+                0xb14a56,
+            );
+            c.poly(
+                &[
+                    (left, 425.),
+                    (x + 242., 380.),
+                    (x + 242., 560.),
+                    (left, 560.),
+                ],
+                0x383958,
+            );
+            c.line(&[(left + 5., 438.), (x + 237., 394.)], 6., GOLD, 255);
+            for j in 0..5 {
+                let a = j as f32 * 98.;
+                c.line(
+                    &[
+                        (left + a + 5., 510. - a * 0.09),
+                        (left + a + 74., 504. - a * 0.09),
+                    ],
+                    7.,
+                    PAPER,
+                    220,
+                );
+            }
+            checker(&mut c, left + 28., 243., 10, 3, 12., PAPER);
+        }
+        c.fill(&rounded(left, 525., 484., 139., 26.), INK, 255);
+        c.fill(&rounded(left, 525., 484., 68., 0.), INK, 255);
+        c.text(
+            &f.serif,
+            ["Solitaire", "Pocket Rally"][i],
+            x,
+            577.,
+            34.,
+            PAPER,
+            -0.65,
+        );
+        c.text(
+            &f.sans,
+            [
+                "KLONDIKE     /     1 PLAYER",
+                "TOY RACING     /     1–4 PLAYERS",
+            ][i],
+            x,
+            624.,
+            13.,
+            edge,
+            1.9,
+        );
+        c.stroke(
+            &frame,
+            if hot { 4. } else { 1.8 },
+            if hot { edge } else { 0x7c95b6 },
+            255,
+        );
+        if hot {
+            c.dot(x + 203., 566., 20., edge, 255);
+            c.line(&[(x + 195., 566.), (x + 210., 566.)], 2.6, INK, 255);
+            c.line(
+                &[(x + 204., 559.), (x + 211., 566.), (x + 204., 573.)],
+                2.6,
+                INK,
+                255,
+            );
+        }
+    }
+    c.text(
+        &f.sans,
+        "Click a game to play    ·    Arrow keys to choose    ·    Return to launch",
+        600.,
+        724.,
+        17.,
+        MUTED,
+        0.,
+    );
+    c.img
+}
+
+pub fn scene(w: u32, h: u32, t: f32) -> Scene {
+    let mut scene = Scene::arcade(w, h, false);
+    models::vehicle(
+        &mut scene,
+        0,
+        0,
+        vec2(858., 418.),
+        0.54 + 0.09 * (1.4 * t).sin(),
+        6.35,
+        t,
+    );
+    scene
+}
