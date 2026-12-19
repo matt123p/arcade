@@ -1,8 +1,29 @@
 # Moonridge Arcade
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the left and right arrows and Return, or press **1** for Solitaire, **2** for Pocket Rally or **3** for Nova Patrol.
+Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the left and right arrows and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol or **4** for Acorn Ascent.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
+
+## Acorn Ascent
+
+Climb five woodland platforms to rescue the chick by the red flag. Watch the squirrel at the top. Its acorns roll downhill, drop off the ends of platforms and reverse direction on the way down. You have three lives and a short period of protection after a hit.
+
+![A rabbit jumping above a rolling acorn](docs/AcornAscent.png)
+
+- Press **Space** to start and jump. Use **← / →** to run and **↑ / ↓** to climb. **WASD** also works.
+- Earn 75 points for jumping over an acorn, 100 for reaching a new platform and 200 for collecting a carrot. A rescue earns 500 points plus a speed bonus that starts at 1,000 and drops by 20 each second.
+- Each rescue starts a new stage. Four ladder layouts repeat as the squirrel rolls acorns faster and more often, up to stage 11.
+- **P** pauses or resumes. **R** restarts a paused run, **M** toggles sound and **Esc** returns to the arcade.
+
+## Arcade high scores
+
+Nova Patrol and Acorn Ascent each keep a local top ten. Click **Best** or press **L** to open the table. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
+
+At game over, a qualifying score brings up three letters. Type your initials, or use **← / →** to choose a letter and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip. The table highlights your entry and shows the wave or stage you reached. Earlier scores win ties.
+
+![Three-letter arcade initials entry](docs/Initials.png)
+
+The tables start empty. Moonridge stores confirmed entries in `nova-scores.txt` and `acorn-scores.txt` in the same folder as the Solitaire saves. Nova Patrol keeps its existing personal best separately.
 
 ## Nova Patrol
 
@@ -155,6 +176,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo run --release --locked -- --solitaire
 cargo run --release --locked -- --racing
 cargo run --release --locked -- --shooter
+cargo run --release --locked -- --climb
+cargo run --release --locked -- --preview target/ascent.png ascent
 cargo run --release --locked -- --preview target/battle.png battle
 cargo run --release --locked -- --preview target/launcher.png launcher
 cargo run --release --locked -- --preview target/race.png race 2
@@ -165,9 +188,11 @@ cargo run --release --locked -- --preview target/boats.png boats
 The macOS script builds for the local CPU, generates the icon, and ad-hoc signs the app for local use. It does not notarize the bundle for distribution.
 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
+- `src/climb/` contains Acorn Ascent movement, collisions, stage layouts, character models and interface.
+- `src/leaderboard.rs` handles the shared initials editor and top-ten tables.
 - `src/shooter/` contains the Nova Patrol simulation, controls, robot and ship models, and interface.
 - `src/racing/` contains the race simulation, toy meshes, tabletop art, garage and race interface.
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
 - `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
-The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` for Acorn Ascent. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

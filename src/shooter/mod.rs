@@ -313,3 +313,28 @@ mod tests {
         assert_eq!(p.game.score, 0);
     }
 }
+
+#[cfg(test)]
+mod score_tests {
+    use super::*;
+    use glam::vec2;
+    #[test]
+    fn breach_offers_initials_once_and_clicking_best_pauses() {
+        let mut p = Patrol::new(0);
+        p.game.start();
+        p.game.score = 500;
+        p.game.bots[0].pos.y = game::LIMIT;
+        p.tick(STEP, None);
+        assert!(p.board.visible());
+        p.board.click(vec2(600., 555.));
+        p.board.click(vec2(600., 669.));
+        p.tick(0.6, None);
+        assert!(!p.board.visible());
+        assert_eq!(p.board.best(), 500);
+        p.key(KeyCode::Space, true);
+        p.pointer(vec2(446., 43.));
+        p.mouse(true);
+        assert_eq!(p.game.phase, Phase::Paused);
+        assert!(p.board.visible());
+    }
+}

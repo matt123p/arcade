@@ -1,5 +1,6 @@
 mod audio;
 mod canvas;
+mod climb;
 mod launcher;
 mod leaderboard;
 mod model;
@@ -33,6 +34,7 @@ enum Screen {
     Solitaire,
     Racing,
     Shooter,
+    Climb,
 }
 
 struct Arcade {
@@ -43,6 +45,7 @@ struct Arcade {
     cards: Option<Play>,
     rally: racing::Rally,
     patrol: shooter::Patrol,
+    climb: climb::Climb,
     choice: usize,
     clicked: Option<usize>,
     mouse: Vec2,
@@ -76,6 +79,7 @@ impl Arcade {
             cards: None,
             rally: racing::Rally::new(),
             patrol: shooter::Patrol::load(),
+            climb: climb::Climb::load(),
             choice: 0,
             clicked: None,
             mouse: Vec2::splat(-500.),
@@ -104,6 +108,10 @@ impl Arcade {
                 cards.pointer(self.mouse);
                 "Moonridge Solitaire"
             }
+            Screen::Climb => {
+                self.climb.show(self.mouse);
+                "Acorn Ascent"
+            }
             Screen::Shooter => {
                 self.patrol.show(self.mouse);
                 "Nova Patrol"
@@ -117,7 +125,14 @@ impl Arcade {
         self.window.request_redraw();
     }
     fn launch(&mut self) {
-        self.switch([Screen::Solitaire, Screen::Racing, Screen::Shooter][self.choice]);
+        self.switch(
+            [
+                Screen::Solitaire,
+                Screen::Racing,
+                Screen::Shooter,
+                Screen::Climb,
+            ][self.choice],
+        );
     }
     fn pointer(&mut self, p: Vec2) {
         self.mouse = p;
@@ -131,6 +146,7 @@ impl Arcade {
             Screen::Solitaire => self.cards.as_mut().unwrap().pointer(p),
             Screen::Racing => self.rally.pointer(p),
             Screen::Shooter => self.patrol.pointer(p),
+            Screen::Climb => self.climb.pointer(p),
         }
     }
     fn mouse(&mut self, down: bool, right: bool) {
@@ -157,6 +173,7 @@ impl Arcade {
                     self.switch(Screen::Launcher);
                 }
             }
+            Screen::Climb if !right && down && self.climb.click() => self.switch(Screen::Launcher),
             Screen::Shooter if !right => {
                 if self.patrol.mouse(down) {
                     self.switch(Screen::Launcher);
@@ -177,20 +194,17 @@ impl Arcade {
         match self.screen {
             Screen::Launcher if down => match code {
                 ArrowRight | ArrowLeft | Tab => {
-                    self.choice = (self.choice + if code == ArrowLeft { 2 } else { 1 }) % 3;
+                    self.choice = (self.choice + if code == ArrowLeft { 3 } else { 1 }) % 4;
                     self.dirty = true;
                 }
                 Enter | Space => self.launch(),
-                Digit1 => {
-                    self.choice = 0;
-                    self.launch();
-                }
-                Digit3 => {
-                    self.choice = 2;
-                    self.launch();
-                }
-                Digit2 => {
-                    self.choice = 1;
+                Digit1 | Digit2 | Digit3 | Digit4 => {
+                    self.choice = match code {
+                        Digit1 => 0,
+                        Digit2 => 1,
+                        Digit3 => 2,
+                        _ => 3,
+                    };
                     self.launch();
                 }
                 _ => {}
@@ -206,6 +220,12 @@ impl Arcade {
                     solitaire::key(cards, logical)
                 }
             }
+            Screen::Climb if self.climb.board.visible() => {
+                if down {
+                    self.climb.board.key(code, &logical);
+                }
+            }
+            Screen::Climb if self.climb.key(code, down) => self.switch(Screen::Launcher),
             Screen::Shooter if self.patrol.board.visible() => {
                 if down {
                     self.patrol.board.key(code, &logical);
@@ -253,6 +273,7 @@ impl Arcade {
                 }
                 (game.scene(w, h), game.interactive())
             }
+            Screen::Climb => (self.climb.render(&self.gpu, w, h), self.climb.interactive()),
             Screen::Shooter => (
                 self.patrol.render(&self.gpu, w, h),
                 self.patrol.interactive(),
@@ -296,6 +317,7 @@ impl Arcade {
                     },
                 )
             }
+            Screen::Climb => (self.climb.tick(dt, self.audio.as_ref()), 12),
             Screen::Shooter => (self.patrol.tick(dt, self.audio.as_ref()), 12),
             Screen::Racing => (self.rally.tick(dt, self.audio.as_ref()), 12),
         };
@@ -329,6 +351,9 @@ impl ApplicationHandler for App {
             WindowEvent::Focused(focus) => {
                 t.focus = focus;
                 t.last = Instant::now();
+                if !focus && t.screen == Screen::Climb {
+                    t.climb.focus_lost();
+                }
                 if !focus && t.screen == Screen::Shooter {
                     t.patrol.focus_lost();
                 }
@@ -376,6 +401,7 @@ impl ApplicationHandler for App {
             && let Some(arcade) = &mut self.arcade
         {
             arcade.patrol.persist(true);
+            arcade.climb.persist();
             if let Some(cards) = &mut arcade.cards {
                 solitaire::persist(cards, true);
             }
@@ -398,6 +424,7 @@ impl ApplicationHandler for App {
                 solitaire::persist(cards, false);
             }
             t.patrol.persist(false);
+            t.climb.persist();
         }
         el.set_control_flow(if t.focus || self.smoke.is_some() {
             ControlFlow::WaitUntil(now + Duration::from_millis(t.tick(dt.min(0.25))))
@@ -414,6 +441,7 @@ fn preview(file: &str, args: &[String]) {
             gpu.overlay(&launcher::draw(&gpu.fonts, 0));
             launcher::scene(1200, 800, 1.)
         }
+        Some(mode @ ("climb" | "ascent")) => climb::Climb::preview(mode).render(&gpu, 1200, 800),
         Some(mode @ ("patrol" | "battle" | "initials" | "patrol-scores")) => {
             shooter::Patrol::preview(mode).render(&gpu, 1200, 800)
         }
@@ -454,6 +482,7 @@ fn main() {
         match arg.as_str() {
             "--smoke-test" => app.smoke = Some(Instant::now()),
             "--solitaire" => app.screen = Screen::Solitaire,
+            "--climb" => app.screen = Screen::Climb,
             "--shooter" => app.screen = Screen::Shooter,
             "--racing" => app.screen = Screen::Racing,
             _ => {}

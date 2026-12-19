@@ -206,14 +206,14 @@ pub fn attract(s: &mut Scene, x: f32, t: f32) {
     ] {
         bot(
             s,
-            vec2(x + dx, y + (t * 2. + dx).sin() * 5.),
+            vec2(x + dx * 0.77, y + (t * 2. + dx).sin() * 5.),
             kind,
-            k,
+            k * 0.78,
             t + dx,
         );
     }
     let dx = 32. * (t * 1.2).sin();
-    ship(s, vec2(x + dx, 442.), 1.37, t, dx / 50.);
+    ship(s, vec2(x + dx, 430.), 1.10, t, dx / 50.);
     for i in 0..2 {
         let y = (t * 130. + i as f32 * 48.) % 96.;
         diamond(s, vec2(x + dx, 408. - y), vec2(3., 10.), ICE, 154., 1.);
@@ -450,7 +450,7 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
     if h.triple && h.phase == Phase::Playing {
         c.text(&f.sans, "TRIPLE SHOT", 500., 779., 15., GOLD, 1.8);
     } else {
-        c.text(&f.sans,"A / D  or  ←  →  to steer      ·      Hold Space to fire      ·      Drag to steer and fire      ·      P to pause      ·      Esc for Arcade",600.,776.,15.,0xd4d7ff,0.);
+        c.text(&f.sans,"A / D  or  ←  →  to steer      ·      Hold Space to fire      ·      Drag to steer and fire      ·      P to pause      ·      L for scores      ·      Esc for Arcade",600.,776.,15.,0xd4d7ff,0.);
     }
     board.draw(&mut c, f, "NOVA PATROL", "WAVE");
     c.img

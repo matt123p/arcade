@@ -310,3 +310,64 @@ impl Board {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::vec2;
+    use winit::keyboard::NamedKey;
+    const ENTER: Key = Key::Named(NamedKey::Enter);
+
+    #[test]
+    fn typing_uses_logical_letters_and_confirm_only_saves_once() {
+        let mut b = Board::default();
+        b.finish(480, 3);
+        for s in ["l", "!", "m", "p"] {
+            b.key(KeyCode::KeyA, &Key::Character(s.into()));
+        }
+        assert!(!b.pending_save);
+        b.key(KeyCode::Enter, &ENTER);
+        assert!(matches!(b.view, View::Table(Some(0))));
+        assert_eq!(b.encode(), "LMP 480 3\n");
+        assert!(b.pending_save);
+        b.key(KeyCode::Enter, &ENTER);
+        assert!(!b.visible());
+        assert_eq!(Board::decode(&b.encode()).rows, b.rows);
+    }
+    #[test]
+    fn arrows_and_mouse_wrap_and_escape_skips() {
+        let mut b = Board::default();
+        b.finish(400, 1);
+        b.key(KeyCode::ArrowDown, &ENTER);
+        b.key(KeyCode::ArrowRight, &ENTER);
+        b.key(KeyCode::ArrowUp, &ENTER);
+        b.click(vec2(706., 320.));
+        b.click(vec2(600., 555.));
+        assert_eq!(b.encode(), "ZBB 400 1\n");
+        b.click(vec2(600., 669.));
+        b.finish(900, 5);
+        b.key(KeyCode::Escape, &ENTER);
+        assert!(!b.visible());
+        assert_eq!(b.best(), 400);
+    }
+    #[test]
+    fn top_ten_preserves_earlier_ties_and_ignores_invalid_saves() {
+        let mut b = Board::decode("xyz 600 0\nACE 100 1\nYOU 100 3\nBAD 0 1\nFOO 500\n");
+        assert_eq!(b.rows.len(), 2);
+        for i in 2..=9 {
+            b.finish(i * 100, i);
+            b.confirm();
+        }
+        assert_eq!(b.rows.len(), 10);
+        assert_eq!(b.best(), 900);
+        assert_eq!(b.rows[8].name(), "ACE");
+        b.confirm();
+        b.finish(100, 4);
+        assert!(!b.visible());
+        b.finish(150, 2);
+        b.confirm();
+        assert_eq!(b.rows.len(), 10);
+        assert_eq!(b.rows[9].name(), "ACE");
+        assert_eq!(b.rows[8].points, 150);
+    }
+}
