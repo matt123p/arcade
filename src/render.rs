@@ -151,6 +151,49 @@ impl Scene {
         s
     }
 
+    pub fn drive(w: u32, h: u32) -> Self {
+        let mut s = Self::arcade(w, h, true);
+        // Leave the depth interval between the sky and the 2D HUD for the road.
+        for v in &mut s.vertices {
+            v.position[2] = 0.9999;
+        }
+        s
+    }
+
+    // Camera coordinates are in metres with +Z forward and +Y up. Keep W
+    // until rasterisation so the GPU clips faces that cross the eye plane.
+    pub fn perspective(&mut self, points: [Vec3; 3], focal: f32, color: [f32; 4]) {
+        let scale = 2. / self.extent;
+        self.vertices.extend(points.map(|p| Vertex {
+            position: [
+                p.x * focal * scale.x,
+                (p.y * focal + 126. * p.z) * scale.y,
+                0.98 * p.z - 0.32,
+            ],
+            uv: [p.z, 0.],
+            tint: color,
+            kind: -8,
+        }));
+    }
+
+    pub fn mask_drive(&mut self) {
+        self.mask_sides();
+        let height = (self.extent.y - 800.) / 2.;
+        if height > 0. {
+            for y in [-height / 2., 800. + height / 2.] {
+                self.flat(
+                    vec2(600., y),
+                    vec2(1200., height),
+                    600.,
+                    Vec2::ZERO,
+                    Vec2::ONE,
+                    [0.046, 0.07, 0.13, 1.],
+                    -1,
+                );
+            }
+        }
+    }
+
     // Orthographic mesh vertices. XY is in screen units, Z is distance toward the camera.
     pub fn triangle(&mut self, points: [Vec3; 3], rgba: [f32; 4]) {
         let verts = points.map(|v| {
@@ -163,6 +206,24 @@ impl Scene {
             }
         });
         self.vertices.extend(verts);
+    }
+
+    // Hide objects entering or leaving the 1200-unit playfield on wide screens.
+    pub fn mask_sides(&mut self) {
+        let width = (self.extent.x - 1200.) / 2.;
+        if width > 0. {
+            for x in [-width / 2., 1200. + width / 2.] {
+                self.flat(
+                    vec2(x, 400.),
+                    vec2(width, 800.),
+                    600.,
+                    Vec2::ZERO,
+                    Vec2::ONE,
+                    [0.046, 0.07, 0.13, 1.],
+                    -1,
+                );
+            }
+        }
     }
 
     pub fn controls(&mut self, front: bool) {

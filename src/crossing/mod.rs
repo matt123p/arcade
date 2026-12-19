@@ -1,0 +1,241 @@
+mod game;
+mod visuals;
+use crate::{
+    audio::Audio,
+    launcher::hit,
+    leaderboard::Board,
+    render::{Gpu, Scene},
+    stage_ui::{self, Button, Hud},
+};
+use game::{Cue, Direction, Effect, Game, Phase, STEP};
+use glam::Vec2;
+pub use visuals::{attract, marquee};
+use winit::keyboard::KeyCode;
+
+const TABLE: &str = "puddle-scores.txt";
+
+pub struct Crossing {
+    game: Game,
+    pub board: Board,
+    hud: Option<Hud>,
+    landscape: Option<u32>,
+    muted: bool,
+    mouse: Vec2,
+    elapsed: f32,
+}
+impl Crossing {
+    fn new(board: Board) -> Self {
+        Self {
+            game: Game::new(),
+            board,
+            hud: None,
+            landscape: None,
+            muted: false,
+            mouse: Vec2::splat(-1.),
+            elapsed: 0.,
+        }
+    }
+    pub fn load() -> Self {
+        Self::new(Board::load(TABLE))
+    }
+    pub fn show(&mut self, p: Vec2) {
+        self.mouse = p;
+        self.hud = None;
+        self.landscape = None;
+    }
+    pub fn persist(&mut self) {
+        self.board.persist(TABLE);
+    }
+    pub fn focus_lost(&mut self) {
+        self.game.pause();
+    }
+    pub fn pointer(&mut self, p: Vec2) {
+        self.mouse = p;
+    }
+    fn button(&self) -> Option<Button> {
+        stage_ui::button(self.mouse, self.game.phase)
+    }
+    pub fn interactive(&self) -> bool {
+        if self.board.visible() {
+            return self.board.interactive(self.mouse);
+        }
+        self.button().is_some()
+    }
+    fn scores(&mut self) {
+        self.game.pause();
+        self.board.open();
+    }
+    pub fn click(&mut self) -> bool {
+        if self.board.visible() {
+            self.board.click(self.mouse);
+            return false;
+        }
+        match self.button() {
+            Some(Button::Arcade) => {
+                self.game.pause();
+                return true;
+            }
+            Some(Button::Scores) => self.scores(),
+            Some(Button::Sound) => self.muted = !self.muted,
+            Some(Button::Pause) => self.game.pause(),
+            Some(Button::Start) => self.game.start(),
+            None if self.game.phase == Phase::Playing
+                && hit(self.mouse, 600., 417., 1200., 660.) =>
+            {
+                let delta = self.mouse - self.game.pos;
+                let d = if delta.x.abs() > delta.y.abs() {
+                    if delta.x < 0. {
+                        Direction::Left
+                    } else {
+                        Direction::Right
+                    }
+                } else if delta.y < 0. {
+                    Direction::Up
+                } else {
+                    Direction::Down
+                };
+                self.game.input(d, true);
+                self.game.input(d, false);
+            }
+            None => {}
+        }
+        false
+    }
+    pub fn key(&mut self, key: KeyCode, down: bool) -> bool {
+        use KeyCode::*;
+        let g = &mut self.game;
+        match key {
+            Escape | F1 if down => {
+                g.pause();
+                return true;
+            }
+            KeyL if down => self.scores(),
+            KeyM if down => self.muted = !self.muted,
+            KeyR if down && g.phase == Phase::Paused => {
+                *g = Game::new();
+                g.start();
+            }
+            KeyP if down => match g.phase {
+                Phase::Playing => g.pause(),
+                Phase::Paused => g.start(),
+                _ => {}
+            },
+            Space | Enter if down && g.phase != Phase::Playing => g.start(),
+            ArrowLeft | KeyA => g.input(Direction::Left, down),
+            ArrowRight | KeyD => g.input(Direction::Right, down),
+            ArrowUp | KeyW => g.input(Direction::Up, down),
+            ArrowDown | KeyS => g.input(Direction::Down, down),
+            _ => {}
+        }
+        false
+    }
+    pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
+        let g = &mut self.game;
+        let playing = g.phase == Phase::Playing;
+        self.elapsed += dt;
+        while self.elapsed >= STEP {
+            g.step();
+            self.elapsed -= STEP;
+        }
+        if playing && g.phase == Phase::Over {
+            self.board.finish(g.score, g.stage);
+        }
+        for cue in g.sounds.drain(..) {
+            if !self.muted
+                && let Some(a) = audio
+            {
+                match cue {
+                    Cue::Hop => a.sweep(310., 608., 0.095),
+                    Cue::Bell => a.sweep(998., 994., 0.5),
+                    Cue::Home => a.sweep(510., 1320., 0.38),
+                    Cue::Crash => a.sweep(289., 50., 0.36),
+                    Cue::Splash => a.sweep(607., 97., 0.29),
+                    Cue::Clear => a.play(crate::solitaire::play::Sound::Win),
+                }
+            }
+        }
+        g.phase != Phase::Paused
+    }
+    pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
+        let g = &self.game;
+        if self.landscape != Some(g.stage) {
+            gpu.circuit(&visuals::landscape(g.stage));
+            self.landscape = Some(g.stage);
+        }
+        let hud = Hud {
+            phase: g.phase,
+            stage: g.stage,
+            score: g.score,
+            lives: g.lives,
+            notice: g.effect.map(|e| match e {
+                Effect::Crash => "Ouch!",
+                Effect::Splash => "Splash!",
+                Effect::Home => "Safe at home!",
+                Effect::Clear => "All three home!",
+            }),
+            muted: self.muted,
+            hover: self.button(),
+        };
+        if std::mem::take(&mut self.board.dirty) || self.hud.as_ref() != Some(&hud) {
+            gpu.overlay(&stage_ui::overlay(
+                &gpu.fonts,
+                &hud,
+                &self.board,
+                stage_ui::Style::Crossing,
+            ));
+            self.hud = Some(hud);
+        }
+        let mut s = Scene::arcade(w, h, true);
+        visuals::field(&mut s, g);
+        s.mask_sides();
+        s.controls(true);
+        s
+    }
+    pub fn preview(mode: &str) -> Self {
+        let mut p = Self::new(Board::default());
+        if mode == "crossing" {
+            p.game.start();
+            p.tick(2.35, None);
+        }
+        p
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::vec2;
+    #[test]
+    fn traffic_ends_last_life_and_offers_one_score_entry() {
+        let mut p = Crossing::new(Board::default());
+        p.key(KeyCode::Space, true);
+        p.game.lives = 1;
+        p.game.score = 125;
+        p.game.pos = vec2(102., game::y(1));
+        p.tick(1., None);
+        assert_eq!(p.game.phase, Phase::Over);
+        assert!(p.board.visible());
+        for pos in [vec2(600., 555.), vec2(600., 669.)] {
+            p.pointer(pos);
+            p.click();
+        }
+        p.tick(1., None);
+        assert!(!p.board.visible());
+        p.key(KeyCode::Space, true);
+        assert_eq!(p.board.best(), 125);
+        assert_eq!(p.game.lives, 3);
+    }
+    #[test]
+    fn click_hops_once_and_high_scores_pause_the_game() {
+        let mut p = Crossing::new(Board::default());
+        p.pointer(vec2(600., 462.));
+        p.click();
+        p.pointer(vec2(940., 717.));
+        p.click();
+        p.tick(1., None);
+        assert_eq!(p.game.pos.x, 660.);
+        p.key(KeyCode::KeyL, true);
+        assert!(p.board.visible());
+        assert_eq!(p.game.phase, Phase::Paused);
+    }
+}

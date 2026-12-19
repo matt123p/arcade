@@ -14,5 +14,15 @@
 /nova-scores.tmp
 /acorn-scores.txt
 /acorn-scores.tmp
+/puddle-scores.txt
+/puddle-scores.tmp
 
 .DS_Store
+
+# Sunset GT local records
+/gt-coral.txt
+/gt-coral.tmp
+/gt-alpine.txt
+/gt-alpine.tmp
+/gt-quay.txt
+/gt-quay.tmp

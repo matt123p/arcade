@@ -1,8 +1,7 @@
-use super::{Button, Hud, game::*};
+use super::game::*;
 use crate::{
     canvas::*,
-    launcher::{GOLD, MINT, MUTED, PAPER},
-    leaderboard::Board,
+    launcher::{GOLD, PAPER},
     model::Model,
     render::Scene,
 };
@@ -347,121 +346,11 @@ pub fn marquee(c: &mut Canvas, x: f32) {
 pub fn attract(s: &mut Scene, x: f32, t: f32) {
     rabbit(
         s,
-        vec2(x - 27., 433. - 18. * (t * 3.).sin().max(0.)),
-        1.95,
+        vec2(x - 22., 433. - 18. * (t * 3.).sin().max(0.)),
+        1.55,
         1.,
         (t * 4.).sin(),
         true,
     );
-    nut(s, vec2(x + 70., 409.), 1.52, t * 2.);
-}
-
-pub(super) fn overlay(f: &Fonts, h: &Hud, board: &Board) -> Pixmap {
-    let mut c = Canvas::new(1200, 800, 2);
-    let font = &f.sans;
-    c.fill(&rounded(0., 0., 1200., 84., 0.), PINE, 255);
-    c.fill(&rounded(0., 750., 1200., 50., 0.), PINE, 255);
-    for (b, x, w, label) in [
-        (Button::Arcade, 87., 126., "‹  Arcade"),
-        (
-            Button::Sound,
-            1005.,
-            110.,
-            if h.muted { "Sound off" } else { "Sound on" },
-        ),
-        (Button::Pause, 1126., 100., "Pause"),
-    ] {
-        if b == Button::Pause && h.phase != Phase::Playing {
-            continue;
-        }
-        let r = rounded(x - w / 2., 21., w, 42., 13.);
-        c.fill(
-            &r,
-            if Some(b) == h.hover {
-                0x357670
-            } else {
-                0x1f5053
-            },
-            255,
-        );
-        c.stroke(&r, 1., MINT, 150);
-        c.text(font, label, x, 42., 16., PAPER, 0.);
-    }
-    let r = rounded(363., 9., 158., 66., 12.);
-    c.fill(
-        &r,
-        if h.hover == Some(Button::Scores) {
-            0x357670
-        } else {
-            0x1f5053
-        },
-        255,
-    );
-    c.stroke(&r, 1., GOLD, 200);
-    for (x, s, n) in [
-        (250., "SCORE", format!("{:06}", h.score)),
-        (442., "BEST   ·   L", format!("{:06}", board.best())),
-        (622., "STAGE", format!("{:02}", h.stage)),
-        (804., "LIVES", String::new()),
-    ] {
-        c.text(font, s, x, 24., 12., GOLD, 2.);
-        c.text(font, &n, x, 55., 26., PAPER, 1.);
-    }
-    for i in 0..3 {
-        let x = 770. + i as f32 * 34.;
-        let color = if i < h.lives { 0xff796d } else { 0x486665 };
-        c.dot(x - 5., 51., 7., color, 255);
-        c.dot(x + 5., 51., 7., color, 255);
-        c.poly(&[(x - 11.5, 54.), (x + 11.5, 54.), (x, 67.)], color);
-    }
-    c.text(font,"← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump     ·     P  Pause     ·     L  High scores     ·     Esc  Arcade",600.,775.,16.,PAPER,0.);
-    if h.phase != Phase::Playing {
-        c.fill(&rounded(0., 84., 1200., 666., 0.), PINE, 60);
-        let panel = rounded(310., 303., 580., 207., 22.);
-        c.fill(&panel, PINE, 250);
-        c.stroke(&panel, 2.5, GOLD, 255);
-        let (title, desc, action) = match h.phase {
-            Phase::Ready => (
-                "Acorn Ascent",
-                "Dodge the acorns and reach the chick at the red flag.",
-                "Start",
-            ),
-            Phase::Paused => (
-                "Paused",
-                "Press R to restart or Esc to visit the arcade.",
-                "Resume",
-            ),
-            Phase::Over => (
-                "Game over",
-                "Collect carrots and jump over acorns for extra points.",
-                "Try again",
-            ),
-            Phase::Playing => unreachable!(),
-        };
-        c.text(&f.serif, title, 600., 354., 41., PAPER, -1.);
-        c.text(font, desc, 600., 406., 17., MUTED, 0.);
-        c.fill(
-            &rounded(484., 437., 232., 50., 16.),
-            if h.hover == Some(Button::Start) {
-                PAPER
-            } else {
-                GOLD
-            },
-            255,
-        );
-        c.text(
-            font,
-            &format!("{action}   ·   Space"),
-            600.,
-            462.,
-            19.,
-            PINE,
-            0.,
-        );
-    } else if h.clear {
-        c.fill(&rounded(377., 357., 446., 86., 21.), PINE, 247);
-        c.text(&f.serif, "Chick rescued!", 600., 400., 36., GOLD, 0.);
-    }
-    board.draw(&mut c, f, "ACORN ASCENT", "STAGE");
-    c.img
+    nut(s, vec2(x + 51., 413.), 1.09, t * 2.);
 }

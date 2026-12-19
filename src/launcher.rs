@@ -69,10 +69,10 @@ pub fn hit(pos: Vec2, x: f32, y: f32, w: f32, h: f32) -> bool {
     (pos - vec2(x, y)).abs().cmple(vec2(w, h) * 0.5).all()
 }
 
-const CENTRES: [f32; 4] = [174., 458., 742., 1026.];
-const SCALE: f32 = 264. / 484.;
+const CENTRES: [f32; 6] = [115., 309., 503., 697., 891., 1085.];
+const SCALE: f32 = 180. / 484.;
 pub fn choice(pos: Vec2) -> Option<usize> {
-    CENTRES.iter().position(|&x| hit(pos, x, 435., 264., 384.))
+    CENTRES.iter().position(|&x| hit(pos, x, 435., 180., 332.))
 }
 
 fn cards(c: &mut Canvas, f: &Fonts, x: f32) {
@@ -149,18 +149,22 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
         );
     }
     for (i, &x) in CENTRES.iter().enumerate() {
-        let edge = [MINT, GOLD, 0xff96dd, 0xb8ef85][i];
+        let edge = [MINT, GOLD, 0xff96dd, 0xb8ef85, 0x79ccff, 0xff887e][i];
         let hot = selected == i;
-        let frame = rounded(x - 132., 243., 264., 384., 22.);
-        c.fill(&rounded(x - 132., 255., 264., 384., 22.), 0x08142a, 156);
+        let frame = rounded(x - 90., 269., 180., 332., 18.);
+        c.fill(&rounded(x - 90., 281., 180., 332., 18.), 0x08142a, 156);
         let colors = if i == 0 {
             [0x132848, 0x24788a, 0x65c9b3]
         } else if i == 1 {
             [0xd74951, 0xff8846, 0xffcf72]
         } else if i == 2 {
             [0x111539, 0x4a257d, 0xdd549d]
-        } else {
+        } else if i == 3 {
             [0x42c0cb, 0xffebb0, 0x75b865]
+        } else if i == 4 {
+            [0x142a53, 0x17788f, 0x30bdc2]
+        } else {
+            [0x443ba0, 0xfc665b, 0xffc563]
         };
         c.gradient(
             &frame,
@@ -170,7 +174,7 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
         );
         let t = c.t;
         c.t = t
-            .pre_translate(x, 475.)
+            .pre_translate(x, 464.)
             .pre_scale(SCALE, SCALE)
             .pre_translate(-x, -525.);
         let left = x - 242.;
@@ -250,34 +254,47 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
             checker(&mut c, left + 28., 243., 10, 3, 12., PAPER);
         } else if i == 2 {
             crate::shooter::marquee(&mut c, x);
-        } else {
+        } else if i == 3 {
             crate::climb::marquee(&mut c, x);
+        } else if i == 4 {
+            crate::crossing::marquee(&mut c, x);
+        } else {
+            crate::gt::marquee(&mut c, x);
         }
         c.t = t;
-        c.fill(&rounded(x - 132., 473., 264., 154., 22.), INK, 255);
-        c.fill(&rounded(x - 132., 473., 264., 68., 0.), INK, 255);
+        c.fill(&rounded(x - 90., 462., 180., 139., 18.), INK, 255);
+        c.fill(&rounded(x - 90., 462., 180., 68., 0.), INK, 255);
         c.text(
             &f.serif,
-            ["Solitaire", "Pocket Rally", "Nova Patrol", "Acorn Ascent"][i],
+            [
+                "Solitaire",
+                "Pocket Rally",
+                "Nova Patrol",
+                "Acorn Ascent",
+                "Puddle Dash",
+                "Sunset GT",
+            ][i],
             x,
-            528.,
-            25.,
+            511.,
+            19.5,
             PAPER,
             -0.65,
         );
         c.text(
             &f.sans,
             [
-                "KLONDIKE     /     1 PLAYER",
-                "TOY RACING     /     1–4 PLAYERS",
-                "SPACE SHOOTER     /     1 PLAYER",
-                "PLATFORMER     /     1 PLAYER",
+                "KLONDIKE  /  1 PLAYER",
+                "TOY RACING  /  1–4 PLAYERS",
+                "SPACE SHOOTER  /  1 PLAYER",
+                "PLATFORMER  /  1 PLAYER",
+                "CROSSING  /  1 PLAYER",
+                "DRIFT RACING  /  1 PLAYER",
             ][i],
             x,
-            580.,
-            11.,
+            560.,
+            10.,
             edge,
-            0.85,
+            0.45,
         );
         c.stroke(
             &frame,
@@ -285,12 +302,12 @@ pub fn draw(f: &Fonts, selected: usize) -> Pixmap {
             if hot { edge } else { 0x7c95b6 },
             255,
         );
-        c.dot(x - 104., 272., 16., if hot { edge } else { INK }, 255);
+        c.dot(x - 66., 294., 16., if hot { edge } else { INK }, 255);
         c.text(
             &f.sans,
             &(i + 1).to_string(),
-            x - 104.,
-            272.,
+            x - 66.,
+            294.,
             16.,
             if hot { INK } else { PAPER },
             0.,
@@ -321,5 +338,7 @@ pub fn scene(w: u32, h: u32, t: f32) -> Scene {
     );
     crate::shooter::attract(&mut scene, CENTRES[2], t);
     crate::climb::attract(&mut scene, CENTRES[3], t);
+    crate::crossing::attract(&mut scene, CENTRES[4], t);
+    crate::gt::attract(&mut scene, CENTRES[5], t);
     scene
 }

@@ -2,9 +2,9 @@ mod game;
 mod visuals;
 use crate::{
     audio::Audio,
-    launcher::hit,
     leaderboard::Board,
     render::{Gpu, Scene},
+    stage_ui::{self, Button, Hud},
 };
 use game::{Cue, Game, Phase};
 use glam::Vec2;
@@ -13,26 +13,6 @@ use winit::keyboard::KeyCode;
 
 const TABLE: &str = "acorn-scores.txt";
 const STEP: f32 = 1. / 120.;
-
-#[derive(Clone, Copy, PartialEq)]
-enum Button {
-    Arcade,
-    Scores,
-    Sound,
-    Pause,
-    Start,
-}
-
-#[derive(PartialEq)]
-struct Hud {
-    phase: Phase,
-    stage: u32,
-    score: u32,
-    lives: u8,
-    clear: bool,
-    muted: bool,
-    hover: Option<Button>,
-}
 
 pub struct Climb {
     game: Game,
@@ -73,20 +53,7 @@ impl Climb {
         self.mouse = p;
     }
     fn button(&self) -> Option<Button> {
-        let p = self.mouse;
-        if hit(p, 87., 42., 126., 42.) {
-            Some(Button::Arcade)
-        } else if hit(p, 442., 42., 158., 66.) {
-            Some(Button::Scores)
-        } else if hit(p, 1005., 42., 110., 42.) {
-            Some(Button::Sound)
-        } else if self.game.phase == Phase::Playing && hit(p, 1126., 42., 100., 42.) {
-            Some(Button::Pause)
-        } else if self.game.phase != Phase::Playing && hit(p, 600., 462., 232., 50.) {
-            Some(Button::Start)
-        } else {
-            None
-        }
+        stage_ui::button(self.mouse, self.game.phase)
     }
     pub fn interactive(&self) -> bool {
         if self.board.visible() {
@@ -182,12 +149,17 @@ impl Climb {
             stage: g.stage,
             score: g.score,
             lives: g.lives,
-            clear: g.clear > 0.,
+            notice: (g.clear > 0.).then_some("Chick rescued!"),
             muted: self.muted,
             hover: self.button(),
         };
         if std::mem::take(&mut self.board.dirty) || self.hud.as_ref() != Some(&hud) {
-            gpu.overlay(&visuals::overlay(&gpu.fonts, &hud, &self.board));
+            gpu.overlay(&stage_ui::overlay(
+                &gpu.fonts,
+                &hud,
+                &self.board,
+                stage_ui::Style::Climb,
+            ));
             self.hud = Some(hud);
         }
         let mut s = Scene::arcade(w, h, true);

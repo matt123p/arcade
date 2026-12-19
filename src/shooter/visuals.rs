@@ -201,19 +201,19 @@ fn ship(scene: &mut Scene, p: Vec2, k: f32, t: f32, bank: f32) {
 pub fn attract(s: &mut Scene, x: f32, t: f32) {
     for (dx, y, kind, k) in [
         (-101., 356., 3, 1.68),
-        (0., 311., 0, 2.42),
+        (0., 320., 0, 2.42),
         (101., 356., 1, 1.68),
     ] {
         bot(
             s,
-            vec2(x + dx * 0.77, y + (t * 2. + dx).sin() * 5.),
+            vec2(x + dx * 0.56, y + (t * 2. + dx).sin() * 5.),
             kind,
-            k * 0.78,
+            k * 0.61,
             t + dx,
         );
     }
     let dx = 32. * (t * 1.2).sin();
-    ship(s, vec2(x + dx, 430.), 1.10, t, dx / 50.);
+    ship(s, vec2(x + dx, 420.), 1.10, t, dx / 50.);
     for i in 0..2 {
         let y = (t * 130. + i as f32 * 48.) % 96.;
         diamond(s, vec2(x + dx, 408. - y), vec2(3., 10.), ICE, 154., 1.);

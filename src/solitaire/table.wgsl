@@ -13,6 +13,7 @@ struct Varying {
 
 @vertex fn vs(@location(0) pos:vec3f, @location(1) uv:vec2f,
               @location(2) tint:vec4f, @location(3) kind:i32) -> Varying {
+    if kind == -8 { return Varying(vec4f(pos,uv.x),vec2f(0.),tint,-1); }
     return Varying(vec4f(pos,1.),uv,tint,kind);
 }
 

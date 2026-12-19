@@ -1,6 +1,8 @@
 mod audio;
 mod canvas;
 mod climb;
+mod crossing;
+mod gt;
 mod launcher;
 mod leaderboard;
 mod model;
@@ -8,6 +10,7 @@ mod racing;
 mod render;
 mod shooter;
 mod solitaire;
+mod stage_ui;
 mod storage;
 
 use futures_lite::future::block_on;
@@ -35,6 +38,8 @@ enum Screen {
     Racing,
     Shooter,
     Climb,
+    Crossing,
+    Tour,
 }
 
 struct Arcade {
@@ -46,6 +51,8 @@ struct Arcade {
     rally: racing::Rally,
     patrol: shooter::Patrol,
     climb: climb::Climb,
+    crossing: crossing::Crossing,
+    tour: gt::Tour,
     choice: usize,
     clicked: Option<usize>,
     mouse: Vec2,
@@ -80,6 +87,8 @@ impl Arcade {
             rally: racing::Rally::new(),
             patrol: shooter::Patrol::load(),
             climb: climb::Climb::load(),
+            crossing: crossing::Crossing::load(),
+            tour: gt::Tour::load(),
             choice: 0,
             clicked: None,
             mouse: Vec2::splat(-500.),
@@ -108,6 +117,14 @@ impl Arcade {
                 cards.pointer(self.mouse);
                 "Moonridge Solitaire"
             }
+            Screen::Tour => {
+                self.tour.show(self.mouse);
+                "Sunset GT"
+            }
+            Screen::Crossing => {
+                self.crossing.show(self.mouse);
+                "Puddle Dash"
+            }
             Screen::Climb => {
                 self.climb.show(self.mouse);
                 "Acorn Ascent"
@@ -124,15 +141,16 @@ impl Arcade {
         });
         self.window.request_redraw();
     }
+    const GAMES: [Screen; 6] = [
+        Screen::Solitaire,
+        Screen::Racing,
+        Screen::Shooter,
+        Screen::Climb,
+        Screen::Crossing,
+        Screen::Tour,
+    ];
     fn launch(&mut self) {
-        self.switch(
-            [
-                Screen::Solitaire,
-                Screen::Racing,
-                Screen::Shooter,
-                Screen::Climb,
-            ][self.choice],
-        );
+        self.switch(Self::GAMES[self.choice]);
     }
     fn pointer(&mut self, p: Vec2) {
         self.mouse = p;
@@ -147,6 +165,8 @@ impl Arcade {
             Screen::Racing => self.rally.pointer(p),
             Screen::Shooter => self.patrol.pointer(p),
             Screen::Climb => self.climb.pointer(p),
+            Screen::Crossing => self.crossing.pointer(p),
+            Screen::Tour => self.tour.pointer(p),
         }
     }
     fn mouse(&mut self, down: bool, right: bool) {
@@ -173,6 +193,10 @@ impl Arcade {
                     self.switch(Screen::Launcher);
                 }
             }
+            Screen::Tour if !right && down && self.tour.click() => self.switch(Screen::Launcher),
+            Screen::Crossing if !right && down && self.crossing.click() => {
+                self.switch(Screen::Launcher)
+            }
             Screen::Climb if !right && down && self.climb.click() => self.switch(Screen::Launcher),
             Screen::Shooter if !right => {
                 if self.patrol.mouse(down) {
@@ -194,16 +218,20 @@ impl Arcade {
         match self.screen {
             Screen::Launcher if down => match code {
                 ArrowRight | ArrowLeft | Tab => {
-                    self.choice = (self.choice + if code == ArrowLeft { 3 } else { 1 }) % 4;
+                    let count = Self::GAMES.len();
+                    self.choice =
+                        (self.choice + if code == ArrowLeft { count - 1 } else { 1 }) % count;
                     self.dirty = true;
                 }
                 Enter | Space => self.launch(),
-                Digit1 | Digit2 | Digit3 | Digit4 => {
+                Digit1 | Digit2 | Digit3 | Digit4 | Digit5 | Digit6 => {
                     self.choice = match code {
                         Digit1 => 0,
                         Digit2 => 1,
                         Digit3 => 2,
-                        _ => 3,
+                        Digit4 => 3,
+                        Digit5 => 4,
+                        _ => 5,
                     };
                     self.launch();
                 }
@@ -220,6 +248,18 @@ impl Arcade {
                     solitaire::key(cards, logical)
                 }
             }
+            Screen::Tour if self.tour.board().visible() => {
+                if down {
+                    self.tour.board().key(code, &logical);
+                }
+            }
+            Screen::Tour if self.tour.key(code, down) => self.switch(Screen::Launcher),
+            Screen::Crossing if self.crossing.board.visible() => {
+                if down {
+                    self.crossing.board.key(code, &logical);
+                }
+            }
+            Screen::Crossing if self.crossing.key(code, down) => self.switch(Screen::Launcher),
             Screen::Climb if self.climb.board.visible() => {
                 if down {
                     self.climb.board.key(code, &logical);
@@ -273,6 +313,11 @@ impl Arcade {
                 }
                 (game.scene(w, h), game.interactive())
             }
+            Screen::Tour => (self.tour.render(&self.gpu, w, h), self.tour.interactive()),
+            Screen::Crossing => (
+                self.crossing.render(&self.gpu, w, h),
+                self.crossing.interactive(),
+            ),
             Screen::Climb => (self.climb.render(&self.gpu, w, h), self.climb.interactive()),
             Screen::Shooter => (
                 self.patrol.render(&self.gpu, w, h),
@@ -317,6 +362,8 @@ impl Arcade {
                     },
                 )
             }
+            Screen::Tour => (self.tour.tick(dt, self.audio.as_ref()), 12),
+            Screen::Crossing => (self.crossing.tick(dt, self.audio.as_ref()), 12),
             Screen::Climb => (self.climb.tick(dt, self.audio.as_ref()), 12),
             Screen::Shooter => (self.patrol.tick(dt, self.audio.as_ref()), 12),
             Screen::Racing => (self.rally.tick(dt, self.audio.as_ref()), 12),
@@ -351,6 +398,15 @@ impl ApplicationHandler for App {
             WindowEvent::Focused(focus) => {
                 t.focus = focus;
                 t.last = Instant::now();
+                if !focus && t.screen == Screen::Tour {
+                    t.tour.focus_lost();
+                    if let Some(audio) = &t.audio {
+                        audio.engine(0.);
+                    }
+                }
+                if !focus && t.screen == Screen::Crossing {
+                    t.crossing.focus_lost();
+                }
                 if !focus && t.screen == Screen::Climb {
                     t.climb.focus_lost();
                 }
@@ -402,6 +458,8 @@ impl ApplicationHandler for App {
         {
             arcade.patrol.persist(true);
             arcade.climb.persist();
+            arcade.crossing.persist();
+            arcade.tour.persist();
             if let Some(cards) = &mut arcade.cards {
                 solitaire::persist(cards, true);
             }
@@ -425,6 +483,8 @@ impl ApplicationHandler for App {
             }
             t.patrol.persist(false);
             t.climb.persist();
+            t.crossing.persist();
+            t.tour.persist();
         }
         el.set_control_flow(if t.focus || self.smoke.is_some() {
             ControlFlow::WaitUntil(now + Duration::from_millis(t.tick(dt.min(0.25))))
@@ -440,6 +500,22 @@ fn preview(file: &str, args: &[String]) {
         Some("launcher") => {
             gpu.overlay(&launcher::draw(&gpu.fonts, 0));
             launcher::scene(1200, 800, 1.)
+        }
+        Some(mode @ ("gt" | "drive")) => {
+            let id = args
+                .get(1)
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, 3)
+                - 1;
+            let sec = args
+                .get(2)
+                .and_then(|s| s.parse::<f32>().ok())
+                .unwrap_or(5.);
+            gt::Tour::preview(mode, id, sec).render(&gpu, 1200, 800)
+        }
+        Some(mode @ ("puddle" | "crossing")) => {
+            crossing::Crossing::preview(mode).render(&gpu, 1200, 800)
         }
         Some(mode @ ("climb" | "ascent")) => climb::Climb::preview(mode).render(&gpu, 1200, 800),
         Some(mode @ ("patrol" | "battle" | "initials" | "patrol-scores")) => {
@@ -482,6 +558,8 @@ fn main() {
         match arg.as_str() {
             "--smoke-test" => app.smoke = Some(Instant::now()),
             "--solitaire" => app.screen = Screen::Solitaire,
+            "--gt" => app.screen = Screen::Tour,
+            "--crossing" => app.screen = Screen::Crossing,
             "--climb" => app.screen = Screen::Climb,
             "--shooter" => app.screen = Screen::Shooter,
             "--racing" => app.screen = Screen::Racing,

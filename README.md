@@ -1,8 +1,41 @@
 # Moonridge Arcade
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the left and right arrows and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol or **4** for Acorn Ascent.
+Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the left and right arrows and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash or **6** for Sunset GT.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
+
+## Sunset GT
+
+Race six rivals over two laps from a 3D chase camera. Use **← / →** on the starting screen to choose the palm-lined Coral Causeway, the switchbacks of Alpine Pass or the neon streets of Midnight Quay. Press **C** to change paint and **Return** to start the countdown.
+
+![Sunset GT on Coral Causeway](docs/SunsetGT.png)
+
+| Control | Action |
+| --- | --- |
+| **↑** or **W** | Hold to accelerate. You can start holding during the countdown. |
+| **↓** or **S** | Brake before a tight bend. |
+| **← / →** or **A / D** | Steer. The car follows the road heading automatically, but speed pushes it towards the outside of bends. |
+| **Space** while steering | Drift above 80 km/h. Steer into the bend to earn drift points and fill the nitro gauge. |
+| **Shift** | Spend five lit bars for a 2.2-second nitro boost above 36 km/h. |
+| **P** | Pause or resume. Press **G** while paused or after finishing to choose another circuit. |
+| **M** / **L** / **Esc** | Toggle sound, see this circuit’s scores or return to the arcade. |
+
+The mint marker on the map is your car. Watch the yellow chevrons for upcoming bends. Contact with rivals costs speed, and hitting a barrier can cut a boost short.
+
+![Drifting through Midnight Quay](docs/MidnightQuay.png)
+
+Each circuit has its own local top ten. First place earns 14,000 points, with 2,000 fewer per place down to seventh. Drifts add up to 5,000 points. The time bonus awards 100 points per second under the course target, calculated as the two-lap distance at 46 metres per second plus 20 seconds. After the initials screen, close the table to see your time, best lap and drift points.
+
+## Puddle Dash
+
+Guide three frogs home in the rain. Cross the road, wait on the grass while the railway lights flash red, then ride moving logs across the river. Hop up between the arrows at an empty lily pad to claim it. Each frog needs a different pad.
+
+![Puddle Dash with passing train, rain and river logs](docs/PuddleDash.png)
+
+- Press **Space** to start. Tap an arrow key or **WASD** to hop one space. Hold to keep hopping, or click in the direction you want to go.
+- A vehicle hit, a missed log or drifting off the river costs a life. You have three lives. The pads you already filled stay occupied after a miss.
+- Earn 25 points for each new row on the way to a pad, 500 for arriving and up to 500 more for speed. Fill all three pads for another 1,000 points. The next stage reverses road traffic and currents. Speeds increase through stage 10.
+- **P** pauses or resumes. Press **R** while paused to restart. **M** toggles sound, **L** shows scores and **Esc** returns to the arcade.
 
 ## Acorn Ascent
 
@@ -17,13 +50,13 @@ Climb five woodland platforms to rescue the chick by the red flag. Watch the squ
 
 ## Arcade high scores
 
-Nova Patrol and Acorn Ascent each keep a local top ten. Click **Best** or press **L** to open the table. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
+Nova Patrol, Acorn Ascent and Puddle Dash each keep a local top ten. Sunset GT keeps one per circuit. Press **L** to open the table, or click **Best** where available. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
 
-At game over, a qualifying score brings up three letters. Type your initials, or use **← / →** to choose a letter and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip. The table highlights your entry and shows the wave or stage you reached. Earlier scores win ties.
+At game over, a qualifying score brings up three letters. Type your initials, or use **← / →** to choose a letter and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip. The table highlights your entry and shows your finishing place, wave or stage. Earlier scores win ties.
 
 ![Three-letter arcade initials entry](docs/Initials.png)
 
-The tables start empty. Moonridge stores confirmed entries in `nova-scores.txt` and `acorn-scores.txt` in the same folder as the Solitaire saves. Nova Patrol keeps its existing personal best separately.
+The tables start empty. Moonridge stores confirmed entries in `nova-scores.txt`, `acorn-scores.txt` and `puddle-scores.txt` in the same folder as the Solitaire saves. Sunset GT uses `gt-coral.txt`, `gt-alpine.txt` and `gt-quay.txt` in that folder. Nova Patrol keeps its existing personal best separately.
 
 ## Nova Patrol
 
@@ -177,6 +210,10 @@ cargo run --release --locked -- --solitaire
 cargo run --release --locked -- --racing
 cargo run --release --locked -- --shooter
 cargo run --release --locked -- --climb
+cargo run --release --locked -- --crossing
+cargo run --release --locked -- --gt
+cargo run --release --locked -- --preview target/drive.png drive 3 12
+cargo run --release --locked -- --preview target/puddle.png crossing
 cargo run --release --locked -- --preview target/ascent.png ascent
 cargo run --release --locked -- --preview target/battle.png battle
 cargo run --release --locked -- --preview target/launcher.png launcher
@@ -188,6 +225,8 @@ cargo run --release --locked -- --preview target/boats.png boats
 The macOS script builds for the local CPU, generates the icon, and ad-hoc signs the app for local use. It does not notarize the bundle for distribution.
 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
+- `src/gt/` contains Sunset GT circuit geometry, vehicle simulation, perspective meshes and race instruments.
+- `src/crossing/` contains Puddle Dash movement, traffic, river currents and animated models. It shares the stage controls and score display in `src/stage_ui.rs` with Acorn Ascent.
 - `src/climb/` contains Acorn Ascent movement, collisions, stage layouts, character models and interface.
 - `src/leaderboard.rs` handles the shared initials editor and top-ten tables.
 - `src/shooter/` contains the Nova Patrol simulation, controls, robot and ship models, and interface.
@@ -195,4 +234,4 @@ The macOS script builds for the local CPU, generates the icon, and ad-hoc signs 
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
 - `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
-The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` for Acorn Ascent. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` for Acorn Ascent. Use `puddle` for the Puddle Dash start screen or `crossing` for a passing train. Use `gt` for the Sunset GT menu or `drive` for a simulated race. Both take a circuit number from 1 to 3. For `drive`, an optional second number sets the elapsed seconds. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

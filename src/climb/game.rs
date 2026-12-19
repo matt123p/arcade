@@ -6,13 +6,7 @@ pub const START: f32 = 1070.;
 const GRAVITY: f32 = 1480.;
 const RADIUS: f32 = 16.;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Phase {
-    Ready,
-    Playing,
-    Paused,
-    Over,
-}
+pub use crate::stage_ui::Phase;
 #[derive(Clone, Copy, Default)]
 pub struct Input {
     pub left: bool,

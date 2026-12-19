@@ -1,0 +1,179 @@
+//! Common HUD, hit testing and start/pause panels for the stage games.
+use crate::{
+    canvas::*,
+    launcher::{GOLD, MINT, MUTED, PAPER, hit},
+    leaderboard::Board,
+};
+use glam::Vec2;
+use tiny_skia::Pixmap;
+pub enum Style {
+    Climb,
+    Crossing,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Phase {
+    Ready,
+    Playing,
+    Paused,
+    Over,
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum Button {
+    Arcade,
+    Scores,
+    Sound,
+    Pause,
+    Start,
+}
+
+#[derive(PartialEq)]
+pub struct Hud {
+    pub phase: Phase,
+    pub stage: u32,
+    pub score: u32,
+    pub lives: u8,
+    pub notice: Option<&'static str>,
+    pub muted: bool,
+    pub hover: Option<Button>,
+}
+
+pub fn button(p: Vec2, phase: Phase) -> Option<Button> {
+    if hit(p, 87., 42., 126., 42.) {
+        Some(Button::Arcade)
+    } else if hit(p, 442., 42., 158., 66.) {
+        Some(Button::Scores)
+    } else if hit(p, 1005., 42., 110., 42.) {
+        Some(Button::Sound)
+    } else if phase == Phase::Playing && hit(p, 1126., 42., 100., 42.) {
+        Some(Button::Pause)
+    } else if phase != Phase::Playing && hit(p, 600., 462., 232., 50.) {
+        Some(Button::Start)
+    } else {
+        None
+    }
+}
+pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
+    let (bg, name, desc, tip, controls) = match style {
+        Style::Climb => (
+            0x123a40,
+            "Acorn Ascent",
+            "Dodge the acorns and reach the chick at the red flag.",
+            "Collect carrots and jump over acorns for extra points.",
+            "← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump",
+        ),
+        Style::Crossing => (
+            0x102441,
+            "Puddle Dash",
+            "Dodge traffic and trains. Ride logs to all three lily pads.",
+            "Watch the railway lights and wait for a gap.",
+            "Arrow keys, WASD or click to hop",
+        ),
+    };
+    let mut c = Canvas::new(1200, 800, 2);
+    let font = &f.sans;
+    c.fill(&rounded(0., 0., 1200., 84., 0.), bg, 255);
+    c.fill(&rounded(0., 750., 1200., 50., 0.), bg, 255);
+    for (b, x, w, label) in [
+        (Button::Arcade, 87., 126., "‹  Arcade"),
+        (
+            Button::Sound,
+            1005.,
+            110.,
+            if h.muted { "Sound off" } else { "Sound on" },
+        ),
+        (Button::Pause, 1126., 100., "Pause"),
+    ] {
+        if b == Button::Pause && h.phase != Phase::Playing {
+            continue;
+        }
+        let r = rounded(x - w / 2., 21., w, 42., 13.);
+        c.fill(
+            &r,
+            if Some(b) == h.hover {
+                0x357670
+            } else {
+                0x1f5053
+            },
+            255,
+        );
+        c.stroke(&r, 1., MINT, 150);
+        c.text(font, label, x, 42., 16., PAPER, 0.);
+    }
+    let r = rounded(363., 9., 158., 66., 12.);
+    c.fill(
+        &r,
+        if h.hover == Some(Button::Scores) {
+            0x357670
+        } else {
+            0x1f5053
+        },
+        255,
+    );
+    c.stroke(&r, 1., GOLD, 200);
+    for (x, s, n) in [
+        (250., "SCORE", format!("{:06}", h.score)),
+        (442., "BEST   ·   L", format!("{:06}", board.best())),
+        (622., "STAGE", format!("{:02}", h.stage)),
+        (804., "LIVES", String::new()),
+    ] {
+        c.text(font, s, x, 24., 12., GOLD, 2.);
+        c.text(font, &n, x, 55., 26., PAPER, 1.);
+    }
+    for i in 0..3 {
+        let x = 770. + i as f32 * 34.;
+        let color = if i < h.lives { 0xff796d } else { 0x486665 };
+        c.dot(x - 5., 51., 7., color, 255);
+        c.dot(x + 5., 51., 7., color, 255);
+        c.poly(&[(x - 11.5, 54.), (x + 11.5, 54.), (x, 67.)], color);
+    }
+    c.text(
+        font,
+        &format!("{controls}     ·     P  Pause     ·     L  High scores     ·     Esc  Arcade"),
+        600.,
+        775.,
+        16.,
+        PAPER,
+        0.,
+    );
+    if h.phase != Phase::Playing {
+        c.fill(&rounded(0., 84., 1200., 666., 0.), bg, 60);
+        let panel = rounded(310., 303., 580., 207., 22.);
+        c.fill(&panel, bg, 250);
+        c.stroke(&panel, 2.5, GOLD, 255);
+        let (title, desc, action) = match h.phase {
+            Phase::Ready => (name, desc, "Start"),
+            Phase::Paused => (
+                "Paused",
+                "Press R to restart or Esc to visit the arcade.",
+                "Resume",
+            ),
+            Phase::Over => ("Game over", tip, "Try again"),
+            Phase::Playing => unreachable!(),
+        };
+        c.text(&f.serif, title, 600., 354., 41., PAPER, -1.);
+        c.text(font, desc, 600., 406., 17., MUTED, 0.);
+        c.fill(
+            &rounded(484., 437., 232., 50., 16.),
+            if h.hover == Some(Button::Start) {
+                PAPER
+            } else {
+                GOLD
+            },
+            255,
+        );
+        c.text(
+            font,
+            &format!("{action}   ·   Space"),
+            600.,
+            462.,
+            19.,
+            bg,
+            0.,
+        );
+    } else if let Some(notice) = h.notice {
+        c.fill(&rounded(377., 357., 446., 86., 21.), bg, 247);
+        c.text(&f.serif, notice, 600., 400., 36., GOLD, 0.);
+    }
+    board.draw(&mut c, f, &name.to_uppercase(), "STAGE");
+    c.img
+}
