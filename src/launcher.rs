@@ -136,6 +136,7 @@ pub fn music_button(p: Vec2) -> Option<Change> {
 pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
     background(&mut c);
+    crate::about::button(&mut c, f, "About", 1085., 64., 122., false);
     c.dot(601., 54., 19., GOLD, 255);
     c.poly(
         &[

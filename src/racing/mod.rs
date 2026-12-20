@@ -56,6 +56,25 @@ pub struct Rally {
     pub muted: bool,
 }
 impl Rally {
+    pub fn music(&self) -> crate::music::Theme {
+        use crate::music::Theme;
+        match self.stage {
+            Stage::Garage => Theme::Garage,
+            Stage::Results => match self.race.order().iter().position(|&id| id < self.players) {
+                Some(0) => Theme::Best,
+                Some(1 | 2) => Theme::Good,
+                _ => Theme::Bad,
+            },
+            _ if self.race.time < 0. => Theme::Grid,
+            _ if self.race.drivers[..self.players]
+                .iter()
+                .any(|d| d.lap(&self.race.track) == LAPS) =>
+            {
+                Theme::FinalLap
+            }
+            _ => Theme::Pocket,
+        }
+    }
     pub fn paused(&self) -> bool {
         self.stage == Stage::Pause
     }
@@ -336,6 +355,26 @@ pub use race::Cue;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::music::Theme;
+    #[test]
+    fn music_follows_humans_and_finish_order() {
+        let mut r = Rally::new();
+        assert_eq!(r.music(), Theme::Garage);
+        r.act(Action::Start);
+        assert_eq!(r.music(), Theme::Grid);
+        r.race.time = 1.;
+        r.race.drivers[1].progress = 2.1 * r.race.track.length;
+        assert_eq!(r.music(), Theme::Pocket);
+        r.race.drivers[0].progress = 2.2 * r.race.track.length;
+        assert_eq!(r.music(), Theme::FinalLap);
+        r.stage = Stage::Results;
+        assert_eq!(r.music(), Theme::Best);
+        r.race.drivers[1].finish = Some(4.);
+        assert_eq!(r.music(), Theme::Good);
+        r.race.drivers[2].finish = Some(5.);
+        r.race.drivers[3].finish = Some(6.);
+        assert_eq!(r.music(), Theme::Bad);
+    }
     fn click(r: &mut Rally, x: f32, y: f32) -> bool {
         r.pointer(Vec2::new(x, y));
         r.mouse(true);

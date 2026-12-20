@@ -44,6 +44,7 @@ pub struct Patrol {
     pub board: Board,
     mouse: Vec2,
     best: u32,
+    new_record: bool,
     pending_save: bool,
     muted: bool,
     upload: bool,
@@ -52,6 +53,21 @@ pub struct Patrol {
 }
 
 impl Patrol {
+    pub fn music(&self) -> crate::music::Theme {
+        use crate::music::Theme;
+        match self.game.phase {
+            Phase::Ready => Theme::Nova,
+            Phase::Over if self.new_record => Theme::Victory,
+            Phase::Over => Theme::Defeated,
+            _ => match self.game.wave {
+                0..=3 => Theme::Heroes,
+                4..=6 => Theme::Stars,
+                7..=9 => Theme::Fear,
+                10..=12 => Theme::Lasers,
+                _ => Theme::Epic,
+            },
+        }
+    }
     pub fn paused(&self) -> bool {
         self.game.phase == Phase::Paused
     }
@@ -61,6 +77,7 @@ impl Patrol {
             board: Board::default(),
             mouse: Vec2::splat(-1.),
             best,
+            new_record: false,
             pending_save: false,
             muted: false,
             upload: true,
@@ -190,6 +207,9 @@ impl Patrol {
     }
     pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
         let playing = self.game.phase == Phase::Playing;
+        if playing && self.game.score == 0 {
+            self.new_record = false;
+        }
         self.elapsed += dt;
         while self.elapsed >= STEP {
             self.game.step(STEP);
@@ -213,6 +233,7 @@ impl Patrol {
             self.board.finish(self.game.score, self.game.wave);
         }
         if self.game.score > self.best {
+            self.new_record = true;
             self.best = self.game.score;
             self.pending_save = true;
         }
@@ -280,7 +301,34 @@ impl Patrol {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::music::Theme;
     use glam::vec2;
+
+    #[test]
+    fn music_moves_with_waves_and_personal_best() {
+        let mut p = Patrol::new(500);
+        assert_eq!(p.music(), Theme::Nova);
+        p.game.start();
+        for (wave, theme) in [
+            (1, Theme::Heroes),
+            (4, Theme::Stars),
+            (7, Theme::Fear),
+            (10, Theme::Lasers),
+            (13, Theme::Epic),
+        ] {
+            p.game.wave = wave;
+            assert_eq!(p.music(), theme);
+        }
+        p.game.phase = Phase::Over;
+        assert_eq!(p.music(), Theme::Defeated);
+        p.game.score = 600;
+        p.tick(0., None);
+        assert_eq!(p.music(), Theme::Victory);
+        p.game.start();
+        p.tick(0., None);
+        p.game.phase = Phase::Over;
+        assert_eq!(p.music(), Theme::Defeated);
+    }
 
     #[test]
     fn focus_loss_and_exit_pause_and_release_controls() {

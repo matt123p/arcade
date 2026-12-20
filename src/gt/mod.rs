@@ -48,6 +48,19 @@ pub struct Tour {
     hud: Option<Hud>,
 }
 impl Tour {
+    pub fn music(&self) -> crate::music::Theme {
+        use crate::music::Theme;
+        match self.race.phase {
+            Phase::Race | Phase::Paused if self.race.grid <= 0. => {
+                if self.race.lap() == 2 {
+                    Theme::SunsetFinal
+                } else {
+                    Theme::Sunset
+                }
+            }
+            _ => Theme::Silent,
+        }
+    }
     pub fn paused(&self) -> bool {
         self.race.phase == Phase::Paused
     }
@@ -295,7 +308,25 @@ impl Tour {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::music::Theme;
     use glam::vec2;
+
+    #[test]
+    fn music_tracks_green_light_and_final_lap() {
+        let mut p = game();
+        assert_eq!(p.music(), Theme::Silent);
+        p.key(KeyCode::Enter, true);
+        assert_eq!(p.music(), Theme::Silent);
+        p.race.phase = Phase::Race;
+        p.race.grid = 0.;
+        assert_eq!(p.music(), Theme::Sunset);
+        p.race.lap_one = 54.;
+        assert_eq!(p.music(), Theme::SunsetFinal);
+        p.race.pause();
+        assert_eq!(p.music(), Theme::SunsetFinal);
+        p.race.phase = Phase::Result;
+        assert_eq!(p.music(), Theme::Silent);
+    }
 
     fn game() -> Tour {
         Tour::new(std::array::from_fn(|_| Board::default()))

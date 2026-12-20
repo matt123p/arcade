@@ -1,0 +1,65 @@
+# Moonridge Arcade
+Copyright © 2026 Matt Pyne. Arcade code licensed under the GNU GPL version 3 or later.
+The recordings, fonts and libraries retain their own licences and copyrights.
+
+## Music from OpenGameArt
+All recordings were level-adjusted, given short edge fades and encoded as stereo Ogg Vorbis.
+Vintage Menu and Brave Pilots also had quiet padding trimmed. The credited artists retain
+their rights except where waived under CC0. No endorsement is implied.
+
+## Launcher
+Vintage Menu — iamoneabe · CC0 1.0
+https://opengameart.org/content/vintage-menu
+
+## Moonridge Solitaire
+Snowland Town (Snowland Loop) — © Matthew Pablo · CC BY 3.0
+http://www.matthewpablo.com/
+https://opengameart.org/content/snowland-town
+
+## Pocket Rally
+Racing Game Menu and Pure Raceway (regular and Climax) — MintoDog · CC0 1.0
+https://opengameart.org/content/racing-game-menu
+https://opengameart.org/content/pure-raceway
+
+Racing Game Finish & Jingle — MintoDog · CC0 1.0
+Start Grid, Final Lap and Race Finish Best, Good and Bad (jingles and loops).
+https://opengameart.org/content/racing-game-finish-jingle
+
+## Nova Patrol
+Space Shooter Music — © Oblidivm · CC BY 3.0
+MUSIC BY OBLIDIVM
+http://oblidivmmusic.blogspot.com.es/
+SkyFire, Brave Pilots, Space Heroes, Battle in the Stars, Without Fear, Rain of Lasers,
+Epic End, Victory Tune and Defeated.
+https://opengameart.org/content/space-shooter-music
+
+## Acorn Ascent
+Pleasant Creek (Pleasant Creek Loop) — © Matthew Pablo · CC BY 3.0
+http://www.matthewpablo.com/
+https://opengameart.org/content/pleasant-creek
+
+## Puddle Dash
+Flowerbed Fields — Zane Little Music · CC0 1.0
+https://opengameart.org/content/flowerbed-fields-loop
+
+## Sunset GT
+Hot Roadway (regular and Climax) — MintoDog · CC0 1.0
+https://opengameart.org/content/hot-roadway
+
+## Prism Break
+Techno DRIVE!!! (original version) — © Centurion_of_war · CC BY 4.0
+https://opengameart.org/content/techno-drive
+
+## Recording licences
+CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 3.0 · https://creativecommons.org/licenses/by/3.0/
+CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+
+## Fonts
+DM Sans © 2014 The DM Sans Project Authors
+Libre Baskerville © 2012 The Libre Baskerville Project Authors
+Both use the SIL Open Font License 1.1. See DMSans-OFL.txt and LibreBaskerville-OFL.txt.
+
+## Software
+See LICENSE for the GPL and THIRD-PARTY.txt for dependency notices.
+Moonridge Arcade is provided without warranty.

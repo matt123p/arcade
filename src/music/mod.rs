@@ -1,9 +1,9 @@
-//! One continuous stereo source for the whole arcade. A screen change
-//! crossfades two playheads, so returning to a game resumes its arrangement.
-mod scores;
-mod synth;
+//! Each cue keeps a streaming Vorbis decoder. Only audible cues decode packets.
+//! Game switches preserve playheads, while race and wave changes start fresh.
 use crate::storage;
+use lewton::inside_ogg::OggStreamReader;
 use rodio::Source;
+use std::io::Cursor;
 use std::{
     sync::{
         Arc,
@@ -11,32 +11,93 @@ use std::{
     },
     time::Duration,
 };
-use synth::{Player, RATE, Waves};
 
+const RATE: u32 = 44100;
 const FILE: &str = "music.txt";
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[repr(u8)]
-pub enum Theme {
-    Launcher,
-    Solitaire,
-    Pocket,
-    Nova,
-    Acorn,
-    Puddle,
-    Sunset,
-    Prism,
+type Clip = &'static [u8];
+
+macro_rules! clip {
+    ($name:literal) => {
+        include_bytes!(concat!("../../assets/music/", $name, ".ogg")) as Clip
+    };
 }
-impl Theme {
-    const ALL: [Self; 8] = [
-        Self::Launcher,
-        Self::Solitaire,
-        Self::Pocket,
-        Self::Nova,
-        Self::Acorn,
-        Self::Puddle,
-        Self::Sunset,
-        Self::Prism,
-    ];
+
+// The first clip plays once. The second repeats, or ends in silence.
+macro_rules! soundtrack {
+    ($($theme:ident => $first:literal, $repeat:expr;)*) => {
+        #[derive(Debug,Clone,Copy,PartialEq)]
+        #[repr(u8)]
+        pub enum Theme { $($theme,)* Silent }
+        impl Theme {
+            const ALL:&[Self]=&[$(Self::$theme,)* Self::Silent];
+            fn clips(self)->(Clip,Option<Clip>){
+                match self {
+                    $(Self::$theme => (clip!($first),$repeat),)*
+                    Self::Silent => (&[],None),
+                }
+            }
+        }
+    }
+}
+soundtrack! {
+    Launcher => "vintage", Some(clip!("vintage"));
+    Solitaire => "snowland", Some(clip!("snowland"));
+    Garage => "garage", Some(clip!("garage"));
+    Grid => "grid", None;
+    Pocket => "pure", Some(clip!("pure"));
+    FinalLap => "final", Some(clip!("pure_fast"));
+    Best => "best", Some(clip!("best_loop"));
+    Good => "good", Some(clip!("good_loop"));
+    Bad => "bad", Some(clip!("bad_loop"));
+    Nova => "sky", Some(clip!("pilots"));
+    Heroes => "heroes", Some(clip!("heroes"));
+    Stars => "stars", Some(clip!("stars"));
+    Fear => "fear", Some(clip!("fear"));
+    Lasers => "lasers", Some(clip!("lasers"));
+    Epic => "epic", Some(clip!("epic"));
+    Victory => "victory", None;
+    Defeated => "defeated", None;
+    Acorn => "creek", Some(clip!("creek"));
+    Puddle => "flowerbed", Some(clip!("flowerbed"));
+    Sunset => "hot", Some(clip!("hot"));
+    SunsetFinal => "hot_fast", Some(clip!("hot_fast"));
+    Prism => "techno", Some(clip!("techno"));
+}
+
+#[derive(Default)]
+struct Player {
+    started: bool,
+    decoder: Option<OggStreamReader<Cursor<Clip>>>,
+    repeat: Option<Clip>,
+    samples: std::vec::IntoIter<i16>,
+}
+impl Player {
+    fn start(theme: Theme) -> Self {
+        let (first, repeat) = theme.clips();
+        Self {
+            started: true,
+            decoder: OggStreamReader::new(Cursor::new(first)).ok(),
+            repeat,
+            ..Self::default()
+        }
+    }
+    fn frame(&mut self) -> [f32; 2] {
+        while self.samples.len() < 2 {
+            let Some(decoder) = self.decoder.as_mut() else {
+                return [0.; 2];
+            };
+            match decoder.read_dec_packet_itl() {
+                Ok(Some(packet)) => self.samples = packet.into_iter(),
+                Ok(None) => {
+                    self.decoder = self
+                        .repeat
+                        .and_then(|bytes| OggStreamReader::new(Cursor::new(bytes)).ok())
+                }
+                Err(_) => self.decoder = None,
+            }
+        }
+        std::array::from_fn(|_| self.samples.next().unwrap() as f32 / 32768.)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,7 +177,7 @@ impl Control {
 }
 pub struct Stream {
     control: Control,
-    waves: Waves,
+    selected: Option<Theme>,
     players: [Player; Theme::ALL.len()],
     gains: [f32; Theme::ALL.len()],
     master: f32,
@@ -126,8 +187,8 @@ impl Stream {
     pub fn new(control: Control) -> Self {
         Self {
             control,
-            waves: Waves::new(),
-            players: Theme::ALL.map(scores::compose),
+            selected: None,
+            players: std::array::from_fn(|_| Player::default()),
             gains: [0.; Theme::ALL.len()],
             master: 0.,
             right: None,
@@ -135,6 +196,15 @@ impl Stream {
     }
     fn frame(&mut self) -> [f32; 2] {
         let [selected, level] = self.control.0.load(Ordering::Relaxed).to_le_bytes();
+        let theme = Theme::ALL[selected as usize];
+        if self.selected != Some(theme) {
+            let resume = self.selected == Some(Theme::Launcher) || theme == Theme::Launcher;
+            let player = &mut self.players[selected as usize];
+            if !resume || !player.started {
+                *player = Player::start(theme);
+            }
+            self.selected = Some(theme);
+        }
         let delta = 1. / (RATE as f32 * 0.08);
         self.master += (level as f32 / 100. - self.master).clamp(-delta, delta);
         if self.master == 0. {
@@ -149,7 +219,7 @@ impl Stream {
                 *gain = (*gain - fade).max(0.);
             }
             if *gain > 0. {
-                let [l, r] = self.players[i].frame(&self.waves);
+                let [l, r] = self.players[i].frame();
                 mix[0] += l * *gain;
                 mix[1] += r * *gain;
             }
@@ -231,28 +301,74 @@ mod tests {
     }
 
     #[test]
-    fn full_arrangements_have_headroom_and_repeat_smoothly() {
-        let waves = Waves::new();
-        for theme in Theme::ALL {
-            let mut player = scores::compose(theme);
-            let frames = player.frames();
-            let mut energy = 0_f64;
-            let mut peak = 0_f32;
-            let mut last = [0.; 2];
-            for _ in 0..frames {
-                last = player.frame(&waves);
-                for sample in last {
-                    peak = peak.max(sample.abs());
-                    energy += f64::from(sample).powi(2);
-                }
+    fn every_clip_is_stereo_vorbis_and_decodes() {
+        for &theme in Theme::ALL {
+            if theme == Theme::Silent {
+                continue;
             }
-            let rms = (energy / f64::from(frames * 2)).sqrt();
-            let first = player.frame(&waves);
-            let jump = (first[0] - last[0]).abs().max((first[1] - last[1]).abs());
-            println!("{theme:?} rms={rms:.4} peak={peak:.4} loop step={jump:.5}");
-            assert!((0.022..0.055).contains(&rms), "{theme:?} rms={rms}");
-            assert!(peak < 0.5, "{theme:?} peak={peak}");
-            assert!(jump < 0.02, "{theme:?} jump={jump}");
+            let (first, repeat) = theme.clips();
+            for bytes in Some(first).into_iter().chain(repeat) {
+                let mut reader = OggStreamReader::new(Cursor::new(bytes)).unwrap();
+                assert_eq!(reader.ident_hdr.audio_channels, 2);
+                assert_eq!(reader.ident_hdr.audio_sample_rate, RATE);
+                assert!(reader.read_dec_packet_itl().unwrap().is_some());
+            }
         }
+    }
+
+    #[test]
+    #[ignore = "decodes the entire soundtrack"]
+    fn check_full_soundtrack() {
+        let mut count = 0;
+        for &theme in Theme::ALL {
+            let (first, repeat) = theme.clips();
+            if first.is_empty() {
+                continue;
+            }
+            for bytes in Some(first)
+                .into_iter()
+                .chain(repeat.filter(|&x| x != first))
+            {
+                let mut reader = OggStreamReader::new(Cursor::new(bytes)).unwrap();
+                let mut samples = 0;
+                let mut peak = 0;
+                let mut last = 0;
+                let mut start = None;
+                while let Some(packet) = reader.read_dec_packet_itl().unwrap() {
+                    if packet.is_empty() {
+                        continue;
+                    }
+                    start.get_or_insert(packet[0]);
+                    last = *packet.last().unwrap();
+                    samples += packet.len();
+                    peak = peak.max(packet.iter().map(|v| v.unsigned_abs()).max().unwrap());
+                }
+                assert!(
+                    samples > 2 * RATE as usize && (1000..30000).contains(&peak),
+                    "{theme:?} {samples} {peak}"
+                );
+                assert!(
+                    start.unwrap().unsigned_abs() < 1000 && last.unsigned_abs() < 1000,
+                    "{theme:?} edge {start:?} {last}"
+                );
+                count += 1;
+            }
+        }
+        assert_eq!(count, 27);
+    }
+
+    #[test]
+    fn jingle_leads_to_loop_or_silence() {
+        let mut player = Player::start(Theme::Best);
+        for _ in 0..RATE * 6 {
+            player.frame();
+        }
+        assert!(player.decoder.is_some());
+        let mut grid = Player::start(Theme::Grid);
+        for _ in 0..RATE * 4 {
+            grid.frame();
+        }
+        assert!(grid.decoder.is_none());
+        assert_eq!(grid.frame(), [0.; 2]);
     }
 }

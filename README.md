@@ -6,22 +6,20 @@ Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`.
 
 When you lose a life in Prism Break, Acorn Ascent, Puddle Dash or Nova Patrol, the action pauses briefly to show what happened. The last hit stays visible a little longer before the game shows your result or asks for initials.
 
+## About and credits
+
+Copyright © 2026 Matt Pyne. The arcade code is licensed under the [GNU GPL version 3 or later](LICENSE).
+Open **About** on the home screen or press **A** for the [recording credits](CREDITS.md),
+[third-party software notices](THIRD-PARTY.txt), font licences and GPL. Use Tab to change
+sections, the arrow keys to turn pages, Page Up or Page Down to skip ten pages and Esc to return.
+
 ## Music
 
 Click **Music** in the launcher or press **0** anywhere to mute or restore the music. Use **−** and **+** to change the volume in 10% steps. **M** toggles the current game’s effects independently. The arcade remembers the music setting in `music.txt` alongside your saved games.
 
 Tracks crossfade as you switch games and resume where you left them. Music gets quieter when you pause a race or an action game and fades out when you switch to another app.
 
-| Game | Original theme | Sound |
-| --- | --- | --- |
-| Launcher | Afterglow | Electric piano and bells |
-| Solitaire | Felt & Ivory | Gentle piano with a rolling accompaniment |
-| Pocket Rally | Pull-Back Parade | Syncopated brass and bouncing bass |
-| Nova Patrol | Ion Trails | Pulsing synths and fast arpeggios |
-| Acorn Ascent | Orchard Waltz | Flute and plucked strings in three-quarter time |
-| Puddle Dash | Rain Check | Marimba with a swung beat |
-| Sunset GT | Slipstream | Driving synth lead and four-on-the-floor drums |
-| Prism Break | Refraction | Bright bells and a syncopated synth bass |
+The [soundtrack guide](docs/music.md) links to the recordings and explains the music for each game, lap and wave.
 
 ## Prism Break
 
@@ -239,10 +237,11 @@ Moonridge saves qualifying wins locally in `high-scores.txt` beside the saved ga
 
 ## Development
 
-Use a current stable Rust toolchain and a GPU supported by wgpu. The Mac build uses Metal. Sound is optional at runtime. The Rust source embeds both fonts and synthesizes music and effects locally. No network connection is needed to play.
+Use a current stable Rust toolchain and a GPU supported by wgpu. The Mac build uses Metal. Sound is optional at runtime. The Rust source embeds the fonts and soundtrack and synthesizes sound effects locally. No network connection is needed to play.
 
 ```sh
 cargo test --locked
+cargo test --locked check_full_soundtrack -- --ignored
 cargo test --locked only_card_backs_shimmer -- --ignored
 cargo clippy --locked --all-targets -- -D warnings
 cargo run --release --locked -- --solitaire
@@ -259,6 +258,7 @@ cargo run --release --locked -- --preview target/puddle.png crossing
 cargo run --release --locked -- --preview target/ascent.png ascent 7
 cargo run --release --locked -- --preview target/battle.png battle
 cargo run --release --locked -- --preview target/launcher.png launcher
+cargo run --release --locked -- --preview target/about.png about
 cargo run --release --locked -- --preview target/race.png race 2
 cargo run --release --locked -- --preview target/boats.png boats
 ./package-macos.sh
@@ -269,7 +269,7 @@ The macOS script builds for the local CPU, generates the icon, and ad-hoc signs 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
 - `src/prism/` contains Prism Break physics, court layouts, paddle controls and graphics.
 - `src/gt/` contains Sunset GT circuit geometry, vehicle simulation, perspective meshes and race instruments.
-- `src/music/` contains the original scores, stereo synthesizer and playback controls.
+- `src/music/` contains the soundtrack cues, streaming Vorbis decoder and playback controls.
 - `src/crossing/` contains Puddle Dash movement, traffic, river currents and animated models. It shares the stage controls and score display in `src/stage_ui.rs` with Acorn Ascent.
 - `src/climb/` contains Acorn Ascent movement, collisions, stage layouts, character models and interface.
 - `src/leaderboard.rs` handles the shared initials editor and top-ten tables.

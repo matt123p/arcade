@@ -1,3 +1,4 @@
+mod about;
 mod audio;
 mod canvas;
 mod climb;
@@ -46,22 +47,6 @@ enum Screen {
     Tour,
 }
 
-impl Screen {
-    fn theme(self) -> music::Theme {
-        use music::Theme;
-        match self {
-            Self::Launcher => Theme::Launcher,
-            Self::Solitaire => Theme::Solitaire,
-            Self::Racing => Theme::Pocket,
-            Self::Shooter => Theme::Nova,
-            Self::Climb => Theme::Acorn,
-            Self::Crossing => Theme::Puddle,
-            Self::Prism => Theme::Prism,
-            Self::Tour => Theme::Sunset,
-        }
-    }
-}
-
 struct Arcade {
     window: Arc<Window>,
     gpu: Gpu,
@@ -74,6 +59,7 @@ struct Arcade {
     crossing: crossing::Crossing,
     prism: prism::Prism,
     tour: gt::Tour,
+    about: about::About,
     choice: usize,
     clicked: Option<usize>,
     mouse: Vec2,
@@ -116,6 +102,7 @@ impl Arcade {
             crossing: crossing::Crossing::load(),
             prism: prism::Prism::load(),
             tour: gt::Tour::load(),
+            about: Default::default(),
             choice: 0,
             clicked: None,
             mouse: Vec2::splat(-500.),
@@ -151,7 +138,18 @@ impl Arcade {
             } else if quiet {
                 level /= 3;
             }
-            audio.music.set(self.screen.theme(), level);
+            use music::Theme;
+            let theme = match self.screen {
+                Screen::Launcher => Theme::Launcher,
+                Screen::Solitaire => Theme::Solitaire,
+                Screen::Racing => self.rally.music(),
+                Screen::Shooter => self.patrol.music(),
+                Screen::Climb => Theme::Acorn,
+                Screen::Crossing => Theme::Puddle,
+                Screen::Prism => Theme::Prism,
+                Screen::Tour => self.tour.music(),
+            };
+            audio.music.set(theme, level);
         }
     }
     fn adjust_music(&mut self, change: music::Change) {
@@ -226,6 +224,9 @@ impl Arcade {
     }
     fn pointer(&mut self, p: Vec2) {
         self.mouse = p;
+        if self.about.open {
+            return;
+        }
         match self.screen {
             Screen::Launcher => {
                 if let Some(i) = launcher::choice(p) {
@@ -245,6 +246,15 @@ impl Arcade {
     fn mouse(&mut self, down: bool, right: bool) {
         match self.screen {
             Screen::Launcher if !right => {
+                if self.about.mouse(down, self.mouse, &self.gpu.fonts) {
+                    self.dirty = true;
+                    self.clicked = None;
+                    self.music_click = None;
+                    return;
+                }
+                if self.about.open {
+                    return;
+                }
                 let music = launcher::music_button(self.mouse);
                 if down {
                     self.music_click = music;
@@ -310,7 +320,17 @@ impl Arcade {
             }
         }
         match self.screen {
+            Screen::Launcher if down && self.about.open => {
+                self.about.key(code, &self.gpu.fonts);
+                self.dirty = true;
+            }
             Screen::Launcher if down => match code {
+                KeyA => {
+                    self.about.apply(about::Action::Open, &self.gpu.fonts);
+                    self.clicked = None;
+                    self.music_click = None;
+                    self.dirty = true;
+                }
                 ArrowRight | ArrowLeft | Tab => {
                     let count = Self::GAMES.len();
                     self.choice =
@@ -396,6 +416,15 @@ impl Arcade {
             }
         };
         let (scene, interactive) = match self.screen {
+            Screen::Launcher if self.about.open => {
+                if std::mem::take(&mut self.dirty) {
+                    self.gpu.overlay(&self.about.draw(&self.gpu.fonts));
+                }
+                (
+                    render::Scene::arcade(w, h, false),
+                    self.about.target(self.mouse).is_some(),
+                )
+            }
             Screen::Launcher => {
                 if std::mem::take(&mut self.dirty) {
                     self.gpu
@@ -404,7 +433,8 @@ impl Arcade {
                 (
                     launcher::scene(w, h, self.time),
                     launcher::choice(self.mouse).is_some()
-                        || launcher::music_button(self.mouse).is_some(),
+                        || launcher::music_button(self.mouse).is_some()
+                        || self.about.target(self.mouse).is_some(),
                 )
             }
             Screen::Solitaire => {
@@ -620,6 +650,12 @@ impl ApplicationHandler for App {
 fn preview(file: &str, args: &[String]) {
     let mut gpu = block_on(Gpu::new(&wgpu::Instance::default(), None, 1200, 800));
     let scene = match args.first().map(String::as_str) {
+        Some("about") => {
+            let mut reader = about::About::default();
+            reader.apply(about::Action::Open, &gpu.fonts);
+            gpu.overlay(&reader.draw(&gpu.fonts));
+            render::Scene::arcade(1200, 800, false)
+        }
         Some("launcher") => {
             gpu.overlay(&launcher::draw(&gpu.fonts, 0, music::Settings::default()));
             launcher::scene(1200, 800, 1.)
