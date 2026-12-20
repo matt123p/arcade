@@ -752,10 +752,15 @@ fn preview(file: &str, args: &[String]) {
             gpu.overlay(&launcher::draw(&gpu.fonts, 0, music::Settings::default()));
             launcher::scene(1200, 800, 1.)
         }
-        Some(mode @ ("prism" | "breakout")) => {
+        Some(mode @ ("prism" | "breakout" | "shield")) => {
             let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
             let seconds = args.get(2).and_then(|s| s.parse().ok());
-            prism::Prism::preview(mode == "breakout", stage, seconds).render(&gpu, 1200, 800)
+            let mut game = if mode == "shield" {
+                prism::Prism::shield_preview(stage, seconds)
+            } else {
+                prism::Prism::preview(mode == "breakout", stage, seconds)
+            };
+            game.render(&gpu, 1200, 800)
         }
         Some(mode @ ("gt" | "drive" | "skid")) => {
             let id = args

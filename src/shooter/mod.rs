@@ -210,7 +210,7 @@ impl Patrol {
     pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
         let animate = !self.paused() && !self.board.visible();
         if animate {
-            self.lights.advance(dt, audio);
+            self.lights.advance(dt);
         }
         let playing = self.game.phase == Phase::Playing;
         if playing && self.game.score == 0 {
@@ -307,7 +307,7 @@ impl Patrol {
         } else {
             p.tick(t, None);
         }
-        p.lights.preview(p.music(), t);
+        p.lights.preview(t);
         p
     }
 }

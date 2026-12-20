@@ -1,4 +1,5 @@
 mod game;
+mod shield;
 mod visuals;
 use crate::{
     audio::Audio,
@@ -180,7 +181,7 @@ impl Prism {
     pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
         let animate = !self.paused() && !self.board.visible();
         if animate {
-            self.lights.advance(dt, audio);
+            self.lights.advance(dt);
         }
         let g = &mut self.game;
         let playing = g.phase == Phase::Playing;
@@ -215,7 +216,7 @@ impl Prism {
             chain: g.chain,
             count: g.bricks.len(),
             wide: g.wide.ceil() as u8,
-            shield: g.shield,
+            shield: g.shield == game::Shield::Armed,
             balls: g.balls.len(),
             muted: self.muted,
             hover: self.button(),
@@ -233,6 +234,26 @@ impl Prism {
         s
     }
     #[cfg(not(target_arch = "wasm32"))]
+    pub fn shield_preview(stage: u32, seconds: Option<f32>) -> Self {
+        let mut p = Self::preview(false, stage, Some(0.));
+        let g = &mut p.game;
+        g.action();
+        g.x = MID - 118.;
+        g.shield = game::Shield::Armed;
+        g.wide = game::WIDE_WARNING + 0.16;
+        let ball = &mut g.balls[0];
+        ball.pos = Vec2::new(MID + 54., 432.);
+        ball.trail.fill(ball.pos);
+        ball.dir = Vec2::new(0.35, 1.).normalize();
+        let t = seconds.unwrap_or(0.54).clamp(0., 5.);
+        for _ in 0..(t / STEP).round() as usize {
+            p.tick(STEP, None);
+        }
+        p.lights.preview(t);
+        p
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(active: bool, stage: u32, seconds: Option<f32>) -> Self {
         let mut p = Self::new(Board::default());
         p.game.stage = stage.clamp(1, 100);
@@ -247,7 +268,7 @@ impl Prism {
                 p.tick(STEP, None);
             }
         }
-        p.lights.preview(crate::music::Theme::Prism, t);
+        p.lights.preview(t);
         p
     }
 }
@@ -355,7 +376,7 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
             let text = match power {
                 Power::Split => format!("×{}", h.balls),
                 Power::Wide => format!("{}s", h.wide),
-                Power::Shield => "On".into(),
+                Power::Shield => "1 hit".into(),
             };
             c.text(font, &text, x + 74., y, 14., col, 0.);
         }

@@ -27,9 +27,9 @@ When the last human finishes, freeze the official order and scores. Use `finish.
 
 Time and progress decide the race. Pinball points award a separate star. Preserve the three-lap flow, AI finish handling, per-driver scoring and the safety of jumping over a crossing. Keep course-specific landmarks, ramps, subtle ambient detail and the tiny toy scale. Use `tracks.rs`, `scenery.rs`, `trails.rs`, `pinball.rs` and `models/animals.rs` together. Each of the ten locations has three animal trails. Link paths to actual props, keep the off-road walk clear of the asphalt, reverse visits and allow collisions only on the road. Check both directions and all CPU races when moving a landmark.
 
-## Music and lights in Nova Patrol and Prism Break
+## Animated backgrounds in Nova Patrol and Prism Break
 
-Each has ten animated backgrounds. B cycles them independently of gameplay. Advance on wave or stage changes, including when Prism’s eight brick layouts repeat. Keep the lights moving with the music off and freeze them on pause or while a scoreboard is open. The 12-band FFT in `src/music/spectrum.rs` reads the soundtrack separately from effects. Use its bass, treble and beat envelope in `src/neon.rs` and `src/neon.wgsl`. Check bright frames behind the ball, shots and pickups. Keep the strongest pulses local to the artwork.
+Each has ten animated backgrounds. B cycles them independently of gameplay. Advance on wave or stage changes, including when Prism’s eight brick layouts repeat. Use elapsed time in `src/neon.rs` and `src/neon.wgsl` to animate scenery independently of the soundtrack. Freeze it on pause or while a scoreboard is open. Keep the ball, shots and pickups visible. Avoid large pulsing circles and audio visualisers across the playfield.
 
 ## Nova Patrol · src/shooter
 
@@ -52,3 +52,5 @@ Choose circuit with left/right, paint with C and start with Return. Accelerate d
 ## Prism Break · src/prism
 
 Keep the home icon in the right panel outside the paddle area. Pointer movement and keyboard steering share control without fighting. Serve with Space or a court click. Preserve the aim guide, end-of-paddle angles, power-up indicators, chain multiplier and faster court cycles. Check high-speed corners, the last brick, simultaneous balls and the shield at the 240 Hz simulation step.
+
+The shield stays armed until it saves a ball or a new court starts. Flicker for the earliest projected miss, including side-wall bounces, and cancel the warning on a late catch. Start the break at the point of contact and disable protection immediately. During the final three seconds of the wide paddle, animate the two extensions while keeping the hitting surface fixed. Compare `shield 1 0.50` and `shield 1 0.86` in previews.

@@ -156,7 +156,7 @@ impl Scene {
         s
     }
 
-    pub fn neon(w: u32, h: u32, min: Vec2, max: Vec2, index: u32, params: [f32; 4]) -> Self {
+    pub fn neon(w: u32, h: u32, min: Vec2, max: Vec2, index: u32, time: f32) -> Self {
         let mut s = Self::arcade(w, h, true);
         // Screen-space layers behind the playfield, independent of table tilt.
         for v in &mut s.vertices {
@@ -168,7 +168,7 @@ impl Scene {
             Vertex {
                 position: [ndc.x, ndc.y, 0.65],
                 uv: uv.into(),
-                tint: params,
+                tint: [time, 0., 0., 0.],
                 kind: -11 - index as i32,
             }
         }));
@@ -892,16 +892,16 @@ mod tests {
 
     #[test]
     #[ignore = "needs a graphics adapter"]
-    fn neon_scenes_move_in_silence_and_respond_to_music() {
+    fn neon_scenes_are_distinct_and_animated() {
         let gpu =
             futures_lite::future::block_on(Gpu::new(&gpu::Instance::default(), None, 360, 240));
         let mut frames = Vec::new();
         for id in 0..20 {
-            let frame = |params| {
-                let scene = Scene::neon(360, 240, Vec2::ZERO, vec2(1200., 800.), id, params);
+            let frame = |time| {
+                let scene = Scene::neon(360, 240, Vec2::ZERO, vec2(1200., 800.), id, time);
                 gpu.screenshot(scene, 360, 240)
             };
-            let still = frame([1., 0., 0., 0.]);
+            let still = frame(1.);
             let changed = |other: &tiny_skia::Pixmap| {
                 still
                     .pixels()
@@ -910,18 +910,7 @@ mod tests {
                     .filter(|(a, b)| a != b)
                     .count()
             };
-            assert!(
-                changed(&frame([2., 0., 0., 0.])) > 1000,
-                "static scene {id}"
-            );
-            assert!(
-                changed(&frame([1., 0.6, 0.5, 0.])) > 1000,
-                "no spectrum response {id}"
-            );
-            assert!(
-                changed(&frame([1., 0., 0., 1.])) > 1000,
-                "no beat response {id}"
-            );
+            assert!(changed(&frame(2.)) > 1000, "static scene {id}");
             assert!(
                 frames.iter().all(|prior| changed(prior) > 10000),
                 "duplicate scene {id}"

@@ -88,15 +88,44 @@ fn brick(s: &mut Scene, b: &Brick, scale: f32) {
         }
     }
 }
-fn paddle(s: &mut Scene, x: f32, y: f32, width: f32) {
+fn extension_wobble(remaining: f32) -> f32 {
+    if remaining <= 0. || remaining >= WIDE_WARNING {
+        return 0.;
+    }
+    let elapsed = WIDE_WARNING - remaining;
+    let phase = std::f32::consts::TAU * (2.6 * elapsed + 0.56 * elapsed * elapsed);
+    phase.sin() * (elapsed * 3.).min(1.) * (0.55 + 0.45 * elapsed / WIDE_WARNING)
+}
+
+fn paddle(s: &mut Scene, x: f32, y: f32, width: f32, remaining: f32) {
     let mut m = model(s, vec2(x, y + 11.), 35.);
     m.matrix = Mat3::from_rotation_x(-0.25);
     m.body([0., 0., 0.], [width, 23., 11.], 7., 0x5373ba);
     m.body([0., -3., 6.], [width - 14., 15., 5.], 5., WHITE);
     m.body([0., 0., 9.], [width - 45., 8., 3.], 3., 0x162451);
     m.body([0., 0., 11.], [width - 54., 3., 2.], 1., ICE);
+    let wobble = extension_wobble(remaining);
     for sign in [-1., 1.] {
         let x = sign * (width * 0.5 - 11.);
+        if remaining > 0. {
+            // Keep the full-width rail fixed at the collision line. Only
+            // the glowing end assemblies move as the extensions run down.
+            let hinge = sign * BASE_WIDTH * 0.5;
+            let motion = wobble * sign;
+            m.body([hinge, 0., 11.], [3., 17., 3.], 1., ICE);
+            m.body(
+                [hinge + sign * 12., motion * 2., 12.],
+                [22., 10., 3.],
+                2.,
+                ICE,
+            );
+            let mut cap = model(m.scene, vec2(m.origin.x + x, y + 12. + motion * 6.), 52.);
+            cap.matrix = Mat3::from_rotation_z(0.23 * wobble) * Mat3::from_rotation_x(-0.25);
+            cap.body([0.; 3], [19., 21., 8.], 4., 0x308bdc);
+            cap.body([0., 0., 5.], [14., 17., 4.], 3., ICE);
+            cap.body([0., 0., 8.], [5., 10., 2.], 1., WHITE);
+            continue;
+        }
         m.body([x, 0., 7.], [20., 24., 10.], 5., PINK);
         m.body([x, 0., 13.], [8., 11., 2.], 2., 0xffc1e3);
     }
@@ -167,15 +196,8 @@ pub fn field(s: &mut Scene, g: &Game) {
     for &(p, k) in &g.drops {
         capsule(s, p, k);
     }
-    if g.shield {
-        model(s, vec2(MID, FLOOR - 2.), 10.).body(
-            [0.; 3],
-            [RIGHT - LEFT, 5., 2.],
-            1.,
-            power_color(Power::Shield),
-        );
-    }
-    paddle(s, g.x, BAT, g.width());
+    super::shield::draw(s, g);
+    paddle(s, g.x, BAT, g.width(), g.wide);
     if g.phase == Phase::Ready {
         let origin = g.origin();
         for i in 1..=6 {
@@ -235,9 +257,23 @@ pub fn attract(s: &mut Scene, x: f32, t: f32) {
         }
     }
     let phase = t * 2.4;
-    paddle(s, x + 21. * phase.cos(), 427., 88.);
+    paddle(s, x + 21. * phase.cos(), 427., 88., 0.);
     orb(
         s,
         vec2(x + 27. * phase.cos(), 414. - phase.sin().abs() * 47.),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_the_last_three_seconds_wobble() {
+        for t in [0., WIDE_WARNING, 8., 14.] {
+            assert_eq!(extension_wobble(t), 0.);
+        }
+        let samples = (1..=100).map(|i| extension_wobble(i as f32 * 0.01));
+        assert!(samples.clone().any(|n| n > 0.85));
+        assert!(samples.clone().any(|n| n < -0.85));
+    }
 }

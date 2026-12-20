@@ -45,8 +45,6 @@ Click **Music** in the launcher or press **0** anywhere to mute or restore the m
 
 Tracks crossfade as you switch games and resume where you left them. Music gets quieter when you pause a race or an action game and fades out when you switch to another app.
 
-Nova Patrol and Prism Break each have ten animated neon backgrounds. The lights follow the music. Bass swells, high notes and strong beats drive the glow, moving rings and spectrum bars. Muting the music leaves the scenery in motion. Pausing freezes the lights.
-
 The [soundtrack guide](docs/music.md) links to the recordings and explains the music for each game, lap and wave.
 
 ## Prism Break
@@ -57,7 +55,8 @@ Move the paddle with the **mouse**, **← / →** or **A / D**. Follow the dotte
 
 - Press **B** to cycle through the [ten neon backgrounds](docs/PrismCourts.jpg). Each new court advances the lights independently of the eight brick layouts.
 - Break bricks without touching the paddle to raise the multiplier up to **×8**. Silver bands take an extra hit.
-- Catch the capsules from diamond bricks. **Pink** adds two balls, up to five. **Blue** widens your paddle for 14 seconds. **Gold** saves one missed ball.
+- Catch the capsules from diamond bricks. **Pink** adds two balls, up to five. **Blue** widens your paddle for 14 seconds. The blue ends wobble faster over the last three seconds, and you keep the full width until the timer hits zero.
+- **Gold** puts a [single-use force field](docs/PrismShield.png) across the bottom of the court. It flickers when a ball looks likely to miss and steadies if you move to catch it. A miss bounces the ball back and [shatters the field](docs/PrismShatter.png).
 - You start with three lives. You lose a life when the last ball drops. Clearing a court earns 1,000 points for each life left. Eight different layouts cycle with faster serves.
 - **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the arcade. The run pauses when you leave the court.
 - **L** shows the local top ten. Enter three initials after a qualifying run and press **Return** to save them in `prism-scores.txt`.
@@ -338,7 +337,7 @@ The macOS script builds for the local CPU, generates the icon, and ad-hoc signs 
 The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, menus, animation, life loss, scoring, sound and integration for new and existing games. Invoke it in Codex with `$moonridge-arcade`.
 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
-- `src/music/spectrum.rs` runs a 2,048-sample FFT on the soundtrack. The 12 frequency bands and beat detector feed the shared lights in `src/neon.rs` and `src/neon.wgsl`.
+- `src/neon.rs` and `src/neon.wgsl` animate the backgrounds for Nova Patrol and Prism Break.
 - `src/prism/` contains Prism Break physics, court layouts, paddle controls and graphics.
 - `src/gt/` contains Sunset GT circuit geometry, vehicle simulation, perspective meshes and race instruments.
 - `src/music/` contains the soundtrack cues, streaming Vorbis decoder and playback controls.
@@ -350,6 +349,6 @@ The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, 
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
 - `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
-The preview command renders an isolated scene without updating saved games. For `battle`, `patrol`, `prism` and `breakout`, add a wave or court number and elapsed seconds (up to 30) to sample the music and lighting. Try `battle 5 3.35` for the black hole or `breakout 8 3.5` for the mirrorball.
+The preview command renders an isolated scene without updating saved games. For `battle`, `patrol`, `prism` and `breakout`, add a wave or court number and elapsed seconds (up to 30) to preview the animated scenery. Try `battle 5 3.35` for the black hole or `breakout 8 3.5` for the mirrorball.
 
-Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Use `gt` for the Sunset GT menu, `drive` for a simulated race or `skid` to see the effects of running at full throttle. All three take a circuit number from 1 to 3. For `drive` and `skid`, an optional second number sets the elapsed seconds. Use `prism` for a ready serve or `breakout` for a rally in progress. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. For `race`, pass the elapsed race time in seconds after the course number. For `results`, the time starts when the last player finishes. Try `results 7 0.86` for the finish banner or `results 7 4.2` for the podium. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Use `gt` for the Sunset GT menu, `drive` for a simulated race or `skid` to see the effects of running at full throttle. All three take a circuit number from 1 to 3. For `drive` and `skid`, an optional second number sets the elapsed seconds. Use `prism` for a ready serve or `breakout` for a rally in progress. Try `shield 1 0.50` to see the wide paddle and a threatened force field, then `shield 1 0.86` to see it break. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. For `race`, pass the elapsed race time in seconds after the course number. For `results`, the time starts when the last player finishes. Try `results 7 0.86` for the finish banner or `results 7 4.2` for the podium. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

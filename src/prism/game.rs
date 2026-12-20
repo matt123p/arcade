@@ -11,6 +11,10 @@ pub const TOP: f32 = 44.;
 pub const FLOOR: f32 = 754.;
 pub const BAT: f32 = 697.;
 pub const R: f32 = 10.;
+pub const BASE_WIDTH: f32 = 144.;
+pub const WIDE_WARNING: f32 = 3.;
+pub const SHIELD_WARNING: f32 = 0.48;
+pub const SHATTER_TIME: f32 = 0.54;
 pub const HALF: Vec2 = vec2(33., 13.);
 pub const COURTS: [&str; 8] = [
     "Aurora",
@@ -36,6 +40,13 @@ pub enum Power {
     Split,
     Wide,
     Shield,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shield {
+    Off,
+    Armed,
+    Shattering { x: f32, age: f32 },
 }
 
 #[derive(Clone, Copy)]
@@ -91,7 +102,7 @@ pub struct Game {
     pub drops: Vec<(Vec2, Power)>,
     pub bursts: Vec<Burst>,
     pub wide: f32,
-    pub shield: bool,
+    pub shield: Shield,
     pub tones: Vec<(f32, f32, f32)>,
     pub target: Option<f32>,
     pub left: bool,
@@ -116,7 +127,7 @@ impl Game {
             drops: vec![],
             bursts: vec![],
             wide: 0.,
-            shield: false,
+            shield: Shield::Off,
             tones: vec![],
             target: None,
             left: false,
@@ -165,7 +176,48 @@ impl Game {
         self.serve();
     }
     pub fn width(&self) -> f32 {
-        if self.wide > 0. { 208. } else { 144. }
+        self.width_at(0.)
+    }
+    fn width_at(&self, seconds_ahead: f32) -> f32 {
+        if self.wide > seconds_ahead {
+            208.
+        } else {
+            BASE_WIDTH
+        }
+    }
+    fn catch_radius(&self, seconds_ahead: f32) -> f32 {
+        self.width_at(seconds_ahead) * 0.5 + R * 0.6
+    }
+    pub fn time(&self) -> f32 {
+        self.steps as f32 * STEP
+    }
+    // The warning window begins below the bricks. Even at maximum speed
+    // there can be at most one side-wall reflection before the floor.
+    pub fn incoming_miss(&self) -> Option<(f32, f32)> {
+        self.balls
+            .iter()
+            .filter_map(|ball| {
+                let v = ball.dir * self.speed;
+                if v.y <= 0. {
+                    return None;
+                }
+                let time = (FLOOR - R - ball.pos.y) / v.y;
+                if !(0.0..=SHIELD_WARNING).contains(&time) {
+                    return None;
+                }
+                let projected_x = |dt: f32| {
+                    let x = ball.pos.x + dt * v.x;
+                    let wall = x.clamp(LEFT + R, RIGHT - R);
+                    2. * wall - x
+                };
+                let at_bat = (BAT - R - ball.pos.y) / v.y;
+                if at_bat >= 0. && (projected_x(at_bat) - self.x).abs() <= self.catch_radius(at_bat)
+                {
+                    return None;
+                }
+                Some((projected_x(time), time))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
     pub fn origin(&self) -> Vec2 {
         vec2(self.x, BAT - R)
@@ -182,7 +234,7 @@ impl Game {
         self.clear_input();
         self.chain = 0;
         self.wide = 0.;
-        self.shield = false;
+        self.shield = Shield::Off;
     }
     fn clear_input(&mut self) {
         self.target = None;
@@ -236,7 +288,7 @@ impl Game {
         self.score += 250;
         match power {
             Power::Wide => self.wide = 14.,
-            Power::Shield => self.shield = true,
+            Power::Shield => self.shield = Shield::Armed,
             Power::Split => {
                 if let Some(ball) = self.balls.first().copied() {
                     for dx in [-0.72, 0.72] {
@@ -267,7 +319,7 @@ impl Game {
         }
 
         if ball.dir.y > 0. && prev.y <= BAT - R && ball.pos.y >= BAT - R {
-            let d = (ball.pos.x - self.x) / (self.width() * 0.5 + R * 0.6);
+            let d = (ball.pos.x - self.x) / self.catch_radius(0.);
             if d.abs() <= 1. {
                 ball.pos.y = BAT - R;
                 let angle = (d * 1.16).clamp(-1.12, 1.12);
@@ -281,8 +333,11 @@ impl Game {
                 self.tones.push((196., 392., 0.095));
             }
         }
-        if self.shield && ball.dir.y > 0. && ball.pos.y >= FLOOR - R {
-            self.shield = false;
+        if self.shield == Shield::Armed && ball.dir.y > 0. && ball.pos.y >= FLOOR - R {
+            self.shield = Shield::Shattering {
+                x: ball.pos.x,
+                age: 0.,
+            };
             ball.dir.y *= -1.;
             ball.pos.y = FLOOR - R;
             self.tones.push((660., 330., 0.2));
@@ -304,6 +359,12 @@ impl Game {
     pub fn step(&mut self) {
         if matches!(self.phase, Phase::Paused | Phase::Over) {
             return;
+        }
+        if let Shield::Shattering { age, .. } = &mut self.shield {
+            *age += STEP;
+            if *age >= SHATTER_TIME {
+                self.shield = Shield::Off;
+            }
         }
         if let Some(miss) = &mut self.miss {
             if miss.advance(STEP) {
@@ -414,7 +475,8 @@ mod tests {
         }
         g.step();
         assert_eq!(g.balls.len(), 3);
-        assert!(g.shield && g.width() > 144.);
+        assert_eq!(g.shield, Shield::Armed);
+        assert!(g.width() > BASE_WIDTH);
         assert_eq!(g.score, 750);
         g.wide = STEP;
         for b in &mut g.balls {
@@ -423,7 +485,8 @@ mod tests {
         g.step();
         assert_eq!(g.width(), 144.);
         assert_eq!(g.balls.len(), 1);
-        assert!(!g.shield && g.balls[0].dir.y < 0.);
+        assert_eq!(g.shield, Shield::Shattering { x: MID, age: 0. });
+        assert!(g.balls[0].dir.y < 0.);
         assert_eq!(g.lives, 3);
         g.balls[0] = Ball::new(vec2(MID, FLOOR + R), Vec2::Y);
         g.step();
@@ -434,6 +497,84 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::Ready);
         assert!(g.miss.is_none());
+    }
+
+    #[test]
+    fn shield_tracks_the_first_miss_and_allows_a_late_catch() {
+        let mut g = Game::new();
+        g.action();
+        g.collect(Power::Shield);
+        g.balls[0] = Ball::new(vec2(MID, 605.), Vec2::Y);
+        assert!(g.incoming_miss().is_none());
+        g.balls
+            .push(Ball::new(vec2(LEFT + 20., 618.), vec2(-0.6, 0.8)));
+        let (x, eta) = g.incoming_miss().unwrap();
+        assert!((eta - 0.375).abs() < 0.001);
+        assert!((x - 134.5).abs() < 0.01); // Left wall reflection.
+        g.balls.push(Ball::new(vec2(MID + 195., 684.), Vec2::Y));
+        assert_eq!(g.incoming_miss().unwrap().0, MID + 195.);
+        g.balls.drain(..2);
+        g.x = MID + 195.;
+        assert!(g.incoming_miss().is_none());
+        for _ in 0..4 {
+            g.step();
+        }
+        assert!(g.balls[0].dir.y < 0.);
+        assert_eq!(g.shield, Shield::Armed);
+        assert!(g.incoming_miss().is_none());
+        // Once below the bat even a centred ball must use the field.
+        g.balls[0] = Ball::new(vec2(g.x, BAT), Vec2::Y);
+        assert!(g.incoming_miss().is_some());
+    }
+
+    #[test]
+    fn shattering_freezes_on_pause_and_rearming_cancels_debris() {
+        let mut g = Game::new();
+        g.action();
+        g.collect(Power::Shield);
+        let x = MID - 230.;
+        g.balls[0] = Ball::new(vec2(x, FLOOR - R - 1.), Vec2::Y);
+        g.step();
+        assert_eq!(g.shield, Shield::Shattering { x, age: 0. });
+        assert_eq!(g.balls[0].pos.y, FLOOR - R);
+        assert!(g.balls[0].dir.y < 0.);
+        for _ in 0..24 {
+            g.step();
+        }
+        let state = g.shield;
+        g.pause();
+        for _ in 0..240 {
+            g.step();
+        }
+        assert_eq!(state, g.shield);
+        g.action();
+        for _ in 0..120 {
+            g.step();
+        }
+        assert_eq!(g.shield, Shield::Off);
+        g.collect(Power::Shield);
+        g.balls[0] = Ball::new(vec2(x, FLOOR - R - 1.), Vec2::Y);
+        g.step();
+        g.collect(Power::Shield);
+        assert_eq!(g.shield, Shield::Armed);
+        g.serve();
+        assert_eq!(g.shield, Shield::Off);
+    }
+
+    #[test]
+    fn wide_paddle_keeps_its_full_reach_through_the_warning() {
+        let mut g = Game::new();
+        g.action();
+        g.wide = 0.25;
+        g.balls[0] = Ball::new(vec2(MID + 100., BAT - R - 1.), Vec2::Y);
+        assert!(g.incoming_miss().is_none());
+        g.step();
+        assert!(g.balls[0].dir.y < 0.);
+        g.balls[0] = Ball::new(vec2(MID + 100., BAT - R - 120.), Vec2::Y);
+        assert!(g.incoming_miss().is_some());
+        g.collect(Power::Wide);
+        assert!(g.incoming_miss().is_none());
+        assert_eq!(g.wide, 14.);
     }
 
     #[test]
