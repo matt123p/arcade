@@ -145,7 +145,10 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
     // Compute derivatives before fragment-dependent branches for portable mip selection.
     let dx=dpdx(i.uv);
     let dy=dpdy(i.uv);
-    if i.kind <= -11 {return vec4f(neon(-11 - i.kind, i.uv, i.tint.x), 1.);}
+    if i.kind <= -11 {
+        let lights = neon(-11 - i.kind, i.uv, i.tint.x);
+        return vec4f(neon_palette(lights, i32(round(i.tint.y))), 1.);
+    }
     if i.kind == 52 || i.kind == -6 {return card_back(i,dx,dy);}
     if i.kind >= 0 {
         var uv = i.uv;

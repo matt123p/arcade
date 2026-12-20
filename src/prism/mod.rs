@@ -131,6 +131,12 @@ impl Prism {
             self.game.pause()
         }
     }
+    fn action(&mut self) {
+        if self.game.phase == Phase::Over {
+            self.lights.shuffle();
+        }
+        self.game.action();
+    }
     pub fn click(&mut self) -> bool {
         if self.board.visible() {
             self.board.click(self.mouse);
@@ -144,7 +150,7 @@ impl Prism {
             Some(Button::Sound) => self.muted = !self.muted,
             Some(Button::Scores) => self.scores(),
             Some(Button::Pause) => self.toggle_pause(),
-            Some(Button::Action) => self.game.action(),
+            Some(Button::Action) => self.action(),
             None => {}
         }
         false
@@ -159,9 +165,12 @@ impl Prism {
             KeyB if down => self.lights.next(),
             KeyM if down => self.muted = !self.muted,
             KeyP if down => self.toggle_pause(),
-            KeyR if down && self.paused() => self.game = Game::new(),
+            KeyR if down && self.paused() => {
+                self.game = Game::new();
+                self.lights.shuffle();
+            }
             KeyL if down => self.scores(),
-            Space | Enter | NumpadEnter if down => self.game.action(),
+            Space | Enter | NumpadEnter if down => self.action(),
             ArrowLeft | ArrowRight | KeyA | KeyD
                 if matches!(self.game.phase, Phase::Playing | Phase::Ready) =>
             {
@@ -185,10 +194,14 @@ impl Prism {
         }
         let g = &mut self.game;
         let playing = g.phase == Phase::Playing;
+        let stage = g.stage;
         self.elapsed += dt;
         while self.elapsed >= STEP {
             self.elapsed -= STEP;
             g.step();
+        }
+        if g.stage != stage {
+            self.lights.shuffle();
         }
         if playing && g.phase == Phase::Over {
             self.board.finish(g.score, g.stage);
@@ -227,7 +240,7 @@ impl Prism {
         }
         let mut s = self
             .lights
-            .prism(w, h, g.stage, Vec2::new(LEFT, TOP), Vec2::new(RIGHT, FLOOR));
+            .prism(w, h, Vec2::new(LEFT, TOP), Vec2::new(RIGHT, FLOOR));
         visuals::field(&mut s, g);
         s.mask_sides();
         s.controls(true);
@@ -249,7 +262,7 @@ impl Prism {
         for _ in 0..(t / STEP).round() as usize {
             p.tick(STEP, None);
         }
-        p.lights.preview(t);
+        p.lights.preview(p.game.stage, t);
         p
     }
 
@@ -268,7 +281,7 @@ impl Prism {
                 p.tick(STEP, None);
             }
         }
-        p.lights.preview(t);
+        p.lights.preview(p.game.stage, t);
         p
     }
 }
@@ -505,6 +518,36 @@ mod tests {
     use super::*;
     use glam::vec2;
     use winit::keyboard::{Key, KeyCode::*, NamedKey};
+
+    #[test]
+    fn clear_and_restart_change_lights_but_serve_and_resume_keep_them() {
+        let mut p = Prism::new(Board::default());
+        p.key(KeyB, true);
+        let first = p.lights.selection();
+        p.key(Space, true);
+        p.key(KeyP, true);
+        p.show(Vec2::ZERO);
+        p.key(KeyP, true);
+        p.tick(0.1, None);
+        assert_eq!(p.lights.selection(), first);
+        p.game.bricks.clear();
+        p.tick(0.25, None);
+        assert_eq!(p.game.stage, 2);
+        let second = p.lights.selection();
+        assert_ne!(first.0, second.0);
+        assert_ne!(first.1, second.1);
+        p.key(Space, true);
+        p.tick(0.25, None);
+        assert_eq!(p.lights.selection(), second);
+        p.key(KeyP, true);
+        p.key(KeyR, true);
+        assert_ne!(p.lights.selection(), second);
+        let restart = p.lights.selection();
+        p.game.phase = Phase::Over;
+        p.pointer(vec2(MID, 400.));
+        p.click();
+        assert_ne!(p.lights.selection(), restart);
+    }
 
     #[test]
     fn pointer_keyboard_and_focus_switch_cleanly() {

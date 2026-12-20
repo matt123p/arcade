@@ -14,6 +14,12 @@ the original recordings, including alternate arrangements. Times are rounded for
 | Puddle Dash | [Flowerbed Fields](https://opengameart.org/content/flowerbed-fields-loop) | A cheerful chiptune keeps a steady pulse across road, railway and river. The 105.93 s loop continues between frogs. |
 | Prism Break | [Techno DRIVE!!!](https://opengameart.org/content/techno-drive) | The original 88 s electronic loop gives the ball a steady beat and keeps moving between serves. |
 
+## Pick a soundtrack
+
+Comet Quarry starts with **Rain of Lasers**, Ember Ferry with **Battle in the Stars** and Orchard Coil with **Flowerbed Fields**. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 14 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
+
+Selections are saved separately in `quarry-music.txt`, `ferry-music.txt` and `coil-music.txt`. The web version uses the corresponding browser storage keys.
+
 ## Pocket Rally
 
 [Racing Game Menu](https://opengameart.org/content/racing-game-menu) loops in the garage (116.36 s).

@@ -37,6 +37,7 @@ enum Action {
     Auto,
     Rivals,
     Start,
+    NextRace,
     Skip,
     Pause,
     Garage,
@@ -84,6 +85,9 @@ impl Rally {
     }
     pub fn paused(&self) -> bool {
         self.stage == Stage::Pause
+    }
+    fn next_course(&self) -> usize {
+        (self.course + 1) % TRACKS.len()
     }
     pub fn new() -> Self {
         let models = [0, 1, 2, 3];
@@ -190,7 +194,8 @@ impl Rally {
             (Stage::Pause, Enter | Space) => Pause,
             (Stage::Pause | Stage::Results, KeyR) => Start,
             (Stage::Pause, KeyG) | (Stage::Results, Escape) => Garage,
-            (Stage::Garage | Stage::Results, Enter | Space) => Start,
+            (Stage::Garage, Enter | Space) => Start,
+            (Stage::Results, Enter | Space) => NextRace,
             (Stage::Garage, _) => {
                 let Some(i) = [KeyQ, KeyW, KeyE, KeyR].iter().position(|&k| k == key) else {
                     return false;
@@ -236,7 +241,10 @@ impl Rally {
             Auto => self.auto = !self.auto,
             Rivals => self.difficulty = self.difficulty.next(),
             Sound => self.muted = !self.muted,
-            Start => {
+            Start | NextRace => {
+                if act == NextRace {
+                    self.course = self.next_course();
+                }
                 self.race = Race::new(self.course, self.players, self.models, self.auto);
                 self.race.difficulty = self.difficulty;
                 self.inputs = Default::default();
@@ -536,6 +544,8 @@ mod tests {
         );
         rally.key(Enter, true);
         assert_eq!(rally.stage, Stage::Driving);
+        assert_eq!(rally.course, 1);
+        assert_eq!(rally.race.players, 2);
         assert!(rally.race.drivers.iter().all(|d| d.finish.is_none()));
         assert_eq!(rally.race.time, -3.);
         assert!(rally.race.drivers.iter().all(|d| d.score == 0));
@@ -549,8 +559,9 @@ mod tests {
         assert_eq!(r.stage, Stage::Finish);
         click(&mut r, 1120., 39.);
         assert_eq!(r.stage, Stage::Results);
-        click(&mut r, 478., 723.);
+        click(&mut r, 344., 716.);
         assert_eq!(r.stage, Stage::Garage);
+        assert_eq!(r.course, 6);
 
         for key in [Space, Enter, Escape] {
             let mut r = Rally::preview("results", 0, Some(finish::PODIUM + 0.3));
@@ -558,9 +569,38 @@ mod tests {
             r.key(key, false);
             assert_eq!(r.stage, Stage::Results);
             assert!(r.race.complete());
-            click(&mut r, 722., 723.);
+            click(&mut r, 574., 716.);
             assert_eq!(r.stage, Stage::Driving);
+            assert_eq!(r.course, 0);
             assert_eq!(r.race.time, -3.);
         }
+    }
+
+    #[test]
+    fn podium_keeps_the_setup_across_wrap_replay_and_exit() {
+        let mut r = Rally::new();
+        for key in [ArrowLeft, Digit2, KeyQ, KeyA, KeyD, Enter] {
+            r.key(key, true);
+        }
+        r.stage = Stage::Results;
+        r.upload_track = false;
+        click(&mut r, 832., 742.);
+        assert_eq!(r.course, 0);
+        assert_eq!(r.stage, Stage::Driving);
+        assert!(r.upload_track);
+        assert_eq!(r.music(), Theme::Grid);
+        assert_eq!(r.race.players, 2);
+        assert_eq!(r.race.drivers[0].model, 1);
+        assert!(!r.race.auto);
+        assert_eq!(r.race.difficulty, Difficulty::Expert);
+        r.stage = Stage::Results;
+        r.race.time = 40.;
+        r.key(KeyR, true);
+        assert_eq!(r.stage, Stage::Driving);
+        assert_eq!(r.race.time, -3.);
+        assert_eq!(r.course, 0);
+        r.stage = Stage::Results;
+        r.key(Escape, true);
+        assert_eq!(r.stage, Stage::Garage);
     }
 }

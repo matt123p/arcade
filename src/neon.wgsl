@@ -373,6 +373,29 @@ fn prism_court(id: i32, p: vec2f, t: f32) -> vec3f {
     return c;
 }
 
+// Remap only the scenery. Keep the original peak intensity so bright
+// accents never compete with the ball, pickups or incoming shots.
+fn neon_palette(c: vec3f, palette: i32) -> vec3f {
+    var color: vec3f;
+    switch palette {
+        case 1: { // Sunset
+            color = c.r * AMBER + c.g * MAGENTA + c.b * vec3f(0.6,0.05,0.68);
+        }
+        case 2: { // Lagoon
+            color = c.r * MINT + c.g * CYAN + c.b * vec3f(0.02,0.36,0.75);
+        }
+        case 3: { // Electric violet
+            color = c.r * CYAN + c.g * MAGENTA + c.b * VIOLET;
+        }
+        case 4: { // Citrus
+            color = c.r * vec3f(0.72,1.,0.03) + c.g * AMBER + c.b * vec3f(0.02,0.52,0.48);
+        }
+        default: { return c; }
+    }
+    let peak = max(c.r,max(c.g,c.b));
+    return color * (peak / max(0.001,max(color.r,max(color.g,color.b))));
+}
+
 // Keep the defence line, projectiles and brick faces brighter than the lights.
 fn neon(id: i32, uv: vec2f, t: f32) -> vec3f {
     let nova = id<10;

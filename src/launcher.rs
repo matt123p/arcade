@@ -97,10 +97,17 @@ impl HomeButton {
     }
 }
 
-const CENTRES: [f32; 7] = [96., 264., 432., 600., 768., 936., 1104.];
-const SCALE: f32 = 156. / 484.;
+const TILE_W: f32 = 210.;
+const TILE_H: f32 = 220.;
+const SCALE: f32 = TILE_W / 484.;
+fn tile(i: usize) -> Vec2 {
+    vec2(138. + 231. * (i % 5) as f32, 154. + 238. * (i / 5) as f32)
+}
 pub fn choice(pos: Vec2) -> Option<usize> {
-    CENTRES.iter().position(|&x| hit(pos, x, 435., 156., 332.))
+    (0..crate::Arcade::GAMES.len()).find(|&i| {
+        let p = tile(i);
+        hit(pos, p.x, p.y + TILE_H * 0.5, TILE_W, TILE_H)
+    })
 }
 
 fn cards(c: &mut Canvas, f: &Fonts, x: f32) {
@@ -164,6 +171,11 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
     background(&mut c);
     crate::about::button(&mut c, f, "About", 1085., 64., 122., false);
+    let base = c.t;
+    c.t = base
+        .pre_translate(600., -3.)
+        .pre_scale(0.76, 0.76)
+        .pre_translate(-600., 0.);
     c.dot(601., 54., 19., GOLD, 255);
     c.poly(
         &[
@@ -188,36 +200,42 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             142,
         );
     }
-    for (i, &x) in CENTRES.iter().enumerate() {
-        let edge = [MINT, GOLD, 0xff96dd, 0xb8ef85, 0x79ccff, 0xff887e, 0x68eaff][i];
+    c.t = base;
+    for i in 0..crate::Arcade::GAMES.len() {
+        let Vec2 { x, y } = tile(i);
+        let edge = [
+            MINT, GOLD, 0xff96dd, 0xb8ef85, 0x79ccff, 0xff887e, 0x68eaff, 0xc5a1ff, 0xffad64,
+            0xbfef67,
+        ][i];
         let hot = selected == i;
-        let frame = rounded(x - 78., 269., 156., 332., 18.);
-        c.fill(&rounded(x - 78., 281., 156., 332., 18.), 0x08142a, 156);
-        let colors = if i == 0 {
-            [0x132848, 0x24788a, 0x65c9b3]
-        } else if i == 1 {
-            [0xd74951, 0xff8846, 0xffcf72]
-        } else if i == 2 {
-            [0x111539, 0x4a257d, 0xdd549d]
-        } else if i == 3 {
-            [0x42c0cb, 0xffebb0, 0x75b865]
-        } else if i == 4 {
-            [0x142a53, 0x17788f, 0x30bdc2]
-        } else if i == 5 {
-            [0x443ba0, 0xfc665b, 0xffc563]
-        } else {
-            [0x101936, 0x543589, 0xef6097]
-        };
+        let frame = rounded(x - TILE_W / 2., y, TILE_W, TILE_H, 18.);
+        c.fill(
+            &rounded(x - TILE_W / 2., y + 7., TILE_W, TILE_H, 18.),
+            0x08142a,
+            156,
+        );
+        let colors = [
+            [0x132848, 0x24788a, 0x65c9b3],
+            [0xd74951, 0xff8846, 0xffcf72],
+            [0x111539, 0x4a257d, 0xdd549d],
+            [0x42c0cb, 0xffebb0, 0x75b865],
+            [0x142a53, 0x17788f, 0x30bdc2],
+            [0x443ba0, 0xfc665b, 0xffc563],
+            [0x101936, 0x543589, 0xef6097],
+            [0x111638, 0x2e3074, 0x8462a5],
+            [0x572049, 0xff7650, 0xffcc6c],
+            [0x155550, 0x30735b, 0x6bb956],
+        ][i];
         c.gradient(
             &frame,
-            210.,
-            505.,
+            y,
+            y + 152.,
             &[(0., colors[0]), (0.65, colors[1]), (1., colors[2])],
         );
         let t = c.t;
         c.t = t
-            .pre_translate(x, 464.)
-            .pre_scale(SCALE, SCALE)
+            .pre_translate(x, y + 151.)
+            .pre_scale(SCALE, 0.35)
             .pre_translate(-x, -525.);
         let left = x - 242.;
         if i == 0 {
@@ -302,7 +320,7 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             crate::crossing::marquee(&mut c, x);
         } else if i == 5 {
             crate::gt::marquee(&mut c, x);
-        } else {
+        } else if i == 6 {
             for i in -4..=4 {
                 let d = i as f32 * 26.;
                 c.line(&[(x + d, 367.), (x + 2.28 * d, 525.)], 3., 0xe588ff, 140);
@@ -310,12 +328,73 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             for y in [375., 390., 415., 452., 502.] {
                 c.line(&[(x - 235., y), (x + 235., y)], 3., 0xe588ff, 140);
             }
+        } else if i == 7 {
+            for j in 0..63 {
+                c.dot(
+                    x - 220. + (j * 83 % 436) as f32,
+                    136. + (j * 113 % 380) as f32,
+                    2.,
+                    PAPER,
+                    195,
+                );
+            }
+            c.dot(x + 112., 295., 98., 0x636db5, 153);
+            c.dot(x + 132., 317., 92., 0x333268, 205);
+        } else if i == 8 {
+            c.dot(x + 111., 251., 72., 0xffdb8b, 255);
+            for d in [-1., 1.] {
+                c.poly(
+                    &[
+                        (x + 242. * d, 301.),
+                        (x + 70. * d, 525.),
+                        (x + 242. * d, 525.),
+                    ],
+                    0x613254,
+                );
+                c.poly(
+                    &[
+                        (x + 242. * d, 394.),
+                        (x + 136. * d, 525.),
+                        (x + 242. * d, 525.),
+                    ],
+                    0x331f3c,
+                );
+            }
+            c.line(&[(x - 229., 517.), (x + 229., 517.)], 18., 0xff632a, 255);
+        } else {
+            for j in 0..9 {
+                for k in 0..8 {
+                    if (j + k) % 2 == 0 {
+                        c.fill(
+                            &rounded(
+                                x - 230. + 51. * j as f32,
+                                126. + 50. * k as f32,
+                                51.,
+                                50.,
+                                5.,
+                            ),
+                            0x0d493b,
+                            40,
+                        );
+                    }
+                }
+            }
+            for (u, v) in [(-89., 217.), (97., 463.), (-193., 471.), (181., 184.)] {
+                c.star(x + u, v, 17., PAPER);
+            }
         }
         c.t = t;
-        c.fill(&rounded(x - 78., 462., 156., 139., 18.), INK, 255);
-        c.fill(&rounded(x - 78., 462., 156., 68., 0.), INK, 255);
-        c.text(
-            &f.serif,
+        c.fill(
+            &rounded(x - TILE_W / 2., y + 151., TILE_W, 69., 18.),
+            INK,
+            255,
+        );
+        c.fill(
+            &rounded(x - TILE_W / 2., y + 151., TILE_W, 32., 0.),
+            INK,
+            255,
+        );
+        let title = if i < 7 {
             [
                 "Solitaire",
                 "Pocket Rally",
@@ -324,29 +403,32 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
                 "Puddle Dash",
                 "Sunset GT",
                 "Prism Break",
-            ][i],
-            x,
-            511.,
-            18.5,
-            PAPER,
-            -0.65,
-        );
+            ][i]
+        } else {
+            crate::cabinets::Kind::ALL[i - 7].title()
+        };
+        c.text(&f.serif, title, x, y + 175., 22., PAPER, -0.55);
+        let genre = [
+            "KLONDIKE",
+            "TOY RACING",
+            "SPACE SHOOTER",
+            "PLATFORMER",
+            "CROSSING",
+            "DRIFT RACING",
+            "BRICK BREAKER",
+            "SPACE MINING",
+            "RESCUE FLIGHT",
+            "GARDEN CHASE",
+        ][i];
+        let players = if i == 1 { "1–4 PLAYERS" } else { "1 PLAYER" };
         c.text(
             &f.sans,
-            [
-                "KLONDIKE  /  1 PLAYER",
-                "TOY RACING  /  1–4 PLAYERS",
-                "SPACE SHOOTER  /  1 PLAYER",
-                "PLATFORMER  /  1 PLAYER",
-                "CROSSING  /  1 PLAYER",
-                "DRIFT RACING  /  1 PLAYER",
-                "BRICK BREAKER  /  1 PLAYER",
-            ][i],
+            &format!("{genre}  /  {players}"),
             x,
-            560.,
-            9.,
+            y + 202.,
+            10.,
             edge,
-            0.18,
+            0.32,
         );
         c.stroke(
             &frame,
@@ -354,12 +436,12 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             if hot { edge } else { 0x7c95b6 },
             255,
         );
-        c.dot(x - 55., 294., 16., if hot { edge } else { INK }, 255);
+        c.dot(x - 82., y + 23., 15., if hot { edge } else { INK }, 255);
         c.text(
             &f.sans,
-            &(i + 1).to_string(),
-            x - 55.,
-            294.,
+            ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C"][i],
+            x - 82.,
+            y + 23.,
             16.,
             if hot { INK } else { PAPER },
             0.,
@@ -433,7 +515,8 @@ pub fn starlight(s: &mut Scene, t: f32, garage: bool) {
     for i in 0..48 {
         let u = i as f32;
         let p = vec2(18. + rng.f32() * 1160., 15. + rng.f32() * 193.);
-        if (p.x - 600.).abs() < 225.
+        if (!garage && p.y > 143.)
+            || (p.x - 600.).abs() < 225.
             || garage
                 && (hit(p, HOME.0.x, HOME.0.y, 68., 68.)
                     || hit(p, 1060., 68., 152., 65.)
@@ -455,7 +538,7 @@ fn night_sky(s: &mut Scene, t: f32) {
     for (start, offset) in [(vec2(378., 40.), 0.), (vec2(1150., 55.), 6.)] {
         let u = (t + offset) % 12. / 1.55;
         if u < 1. {
-            let p = start + vec2(-266., 126.) * u;
+            let p = start + vec2(-266., 88.) * u;
             let glow = (u * std::f32::consts::PI).sin();
             for j in 0..24 {
                 let v = j as f32 / 24.;
@@ -478,20 +561,31 @@ fn night_sky(s: &mut Scene, t: f32) {
 pub fn scene(w: u32, h: u32, t: f32) -> Scene {
     let mut scene = Scene::arcade(w, h, false);
     night_sky(&mut scene, t);
-    models::vehicle(
-        &mut scene,
-        0,
-        0,
-        vec2(CENTRES[1], 406.),
-        0.54 + 0.09 * (1.4 * t).sin(),
-        6.35 * SCALE,
-        t,
-    );
-    crate::shooter::attract(&mut scene, CENTRES[2], t);
-    crate::climb::attract(&mut scene, CENTRES[3], t);
-    crate::crossing::attract(&mut scene, CENTRES[4], t);
-    crate::gt::attract(&mut scene, CENTRES[5], t);
-    crate::prism::attract(&mut scene, CENTRES[6], t);
+    for i in 1..crate::Arcade::GAMES.len() {
+        let Vec2 { x, y } = tile(i);
+        let scale = match i {
+            2 => 0.81,
+            3..=4 | 6 | 7 => 0.92,
+            _ => 1.,
+        };
+        scene.thumbnail(vec2(x, y + 76.), scale, |s| match i {
+            1 => models::vehicle(
+                s,
+                0,
+                0,
+                vec2(x, 406.),
+                0.54 + 0.09 * (1.4 * t).sin(),
+                5.8 * SCALE,
+                t,
+            ),
+            2 => crate::shooter::attract(s, x, t),
+            3 => crate::climb::attract(s, x, t),
+            4 => crate::crossing::attract(s, x, t),
+            5 => crate::gt::attract(s, x, t),
+            6 => crate::prism::attract(s, x, t),
+            _ => crate::cabinets::attract(s, crate::cabinets::Kind::ALL[i - 7], x, t),
+        });
+    }
     scene
 }
 
@@ -501,6 +595,23 @@ mod tests {
     use glam::vec2;
     use winit::keyboard::KeyCode;
 
+    #[test]
+    fn all_tiles_are_distinct_and_fit_the_launcher() {
+        for i in 0..crate::Arcade::GAMES.len() {
+            let tile = super::tile(i);
+            for x in [-103., 0., 103.] {
+                for y in [3., 110., 217.] {
+                    let p = tile + vec2(x, y);
+                    assert_eq!(super::choice(p), Some(i));
+                    assert!(super::music_button(p).is_none());
+                }
+            }
+        }
+        assert_eq!(super::choice(vec2(595., 670.)), None);
+        for t in [0., 1., 3., 12.] {
+            assert!(super::scene(1200, 800, t).fits_vertex_buffer());
+        }
+    }
     #[test]
     fn home_pauses_play_and_respects_modal_input() {
         let home = vec2(36., 48.);

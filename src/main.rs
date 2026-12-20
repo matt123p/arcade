@@ -1,5 +1,6 @@
 mod about;
 mod audio;
+mod cabinets;
 mod canvas;
 mod climb;
 mod crossing;
@@ -47,6 +48,7 @@ enum Screen {
     Crossing,
     Prism,
     Tour,
+    Cabinet(cabinets::Kind),
 }
 
 struct Arcade {
@@ -61,6 +63,7 @@ struct Arcade {
     crossing: crossing::Crossing,
     prism: prism::Prism,
     tour: gt::Tour,
+    cabinets: [cabinets::Cabinet; 3],
     about: about::About,
     choice: usize,
     clicked: Option<usize>,
@@ -108,6 +111,7 @@ impl Arcade {
             crossing: crossing::Crossing::load(),
             prism: prism::Prism::load(),
             tour: gt::Tour::load(),
+            cabinets: cabinets::Kind::ALL.map(cabinets::Cabinet::load),
             about: Default::default(),
             choice: 0,
             clicked: None,
@@ -140,10 +144,13 @@ impl Arcade {
                 Screen::Racing => self.rally.paused(),
                 Screen::Prism => self.prism.paused(),
                 Screen::Tour => self.tour.paused(),
+                Screen::Cabinet(k) => self.cabinets[k as usize].paused(),
                 _ => false,
             };
             let mut level = self.music.volume();
-            if !self.focus {
+            let finishing = self.screen == Screen::Solitaire
+                && self.cards.as_ref().is_some_and(|cards| cards.auto);
+            if !self.focus || finishing {
                 level = 0;
             } else if quiet {
                 level /= 3;
@@ -158,6 +165,7 @@ impl Arcade {
                 Screen::Crossing => Theme::Puddle,
                 Screen::Prism => Theme::Prism,
                 Screen::Tour => self.tour.music(),
+                Screen::Cabinet(k) => self.cabinets[k as usize].music(),
             };
             audio.music.set(theme, level);
         }
@@ -185,6 +193,10 @@ impl Arcade {
         self.title_timer = 0.;
         self.title = match screen {
             Screen::Launcher => "Moonridge Arcade",
+            Screen::Cabinet(k) => {
+                self.cabinets[k as usize].show(self.mouse);
+                k.title()
+            }
             Screen::Solitaire => {
                 let cards = self.cards.get_or_insert_with(solitaire::load);
                 cards.dirty = true;
@@ -221,7 +233,7 @@ impl Arcade {
         self.sync_music();
         self.window.request_redraw();
     }
-    const GAMES: [Screen; 7] = [
+    const GAMES: [Screen; 10] = [
         Screen::Solitaire,
         Screen::Racing,
         Screen::Shooter,
@@ -229,6 +241,9 @@ impl Arcade {
         Screen::Crossing,
         Screen::Tour,
         Screen::Prism,
+        Screen::Cabinet(cabinets::Kind::Quarry),
+        Screen::Cabinet(cabinets::Kind::Ferry),
+        Screen::Cabinet(cabinets::Kind::Coil),
     ];
     fn launch(&mut self) {
         self.switch(Self::GAMES[self.choice]);
@@ -252,6 +267,7 @@ impl Arcade {
             Screen::Crossing => self.crossing.pointer(p),
             Screen::Prism => self.prism.pointer(p),
             Screen::Tour => self.tour.pointer(p),
+            Screen::Cabinet(k) => self.cabinets[k as usize].pointer(p),
         }
     }
     fn mouse(&mut self, down: bool, right: bool) {
@@ -294,6 +310,9 @@ impl Arcade {
                 if std::mem::take(&mut game.return_to_arcade) {
                     self.switch(Screen::Launcher);
                 }
+            }
+            Screen::Cabinet(k) if !right && down && self.cabinets[k as usize].click() => {
+                self.switch(Screen::Launcher)
             }
             Screen::Prism if !right && down && self.prism.click() => self.switch(Screen::Launcher),
             Screen::Tour if !right && down && self.tour.click() => self.switch(Screen::Launcher),
@@ -343,6 +362,10 @@ impl Arcade {
                     self.music_click = None;
                     self.dirty = true;
                 }
+                ArrowUp | ArrowDown => {
+                    self.choice = (self.choice + 5) % Self::GAMES.len();
+                    self.dirty = true;
+                }
                 ArrowRight | ArrowLeft | Tab => {
                     let count = Self::GAMES.len();
                     self.choice =
@@ -350,7 +373,8 @@ impl Arcade {
                     self.dirty = true;
                 }
                 Enter | Space => self.launch(),
-                Digit1 | Digit2 | Digit3 | Digit4 | Digit5 | Digit6 | Digit7 => {
+                Digit1 | Digit2 | Digit3 | Digit4 | Digit5 | Digit6 | Digit7 | Digit8 | Digit9
+                | KeyC => {
                     self.choice = match code {
                         Digit1 => 0,
                         Digit2 => 1,
@@ -358,7 +382,10 @@ impl Arcade {
                         Digit4 => 3,
                         Digit5 => 4,
                         Digit6 => 5,
-                        _ => 6,
+                        Digit7 => 6,
+                        Digit8 => 7,
+                        Digit9 => 8,
+                        _ => 9,
                     };
                     self.launch();
                 }
@@ -374,6 +401,9 @@ impl Arcade {
                 } else {
                     solitaire::key(cards, logical)
                 }
+            }
+            Screen::Cabinet(k) if self.cabinets[k as usize].key(code, &logical, down) => {
+                self.switch(Screen::Launcher)
             }
             Screen::Prism if self.prism.board.visible() => {
                 if down {
@@ -457,6 +487,10 @@ impl Arcade {
                 }
                 (game.scene(w, h), game.interactive())
             }
+            Screen::Cabinet(k) => {
+                let c = &mut self.cabinets[k as usize];
+                (c.render(&self.gpu, w, h), c.interactive())
+            }
             Screen::Prism => (self.prism.render(&self.gpu, w, h), self.prism.interactive()),
             Screen::Tour => (self.tour.render(&self.gpu, w, h), self.tour.interactive()),
             Screen::Crossing => (
@@ -514,6 +548,7 @@ impl Arcade {
                     },
                 )
             }
+            Screen::Cabinet(k) => (self.cabinets[k as usize].tick(dt, self.audio.as_ref()), 12),
             Screen::Prism => (self.prism.tick(dt, self.audio.as_ref()), 8),
             Screen::Tour => (self.tour.tick(dt, self.audio.as_ref()), 12),
             Screen::Crossing => (self.crossing.tick(dt, self.audio.as_ref()), 12),
@@ -624,6 +659,9 @@ impl ApplicationHandler<Ready> for App {
                 t.focus = focus;
                 t.sync_music();
                 t.last = Instant::now();
+                if !focus && let Screen::Cabinet(k) = t.screen {
+                    t.cabinets[k as usize].pause();
+                }
                 if !focus && t.screen == Screen::Prism {
                     t.prism.focus_lost();
                 }
@@ -700,6 +738,9 @@ impl ApplicationHandler<Ready> for App {
             arcade.crossing.persist();
             arcade.prism.persist();
             arcade.tour.persist();
+            for game in &mut arcade.cabinets {
+                game.persist();
+            }
             if let Some(cards) = &mut arcade.cards {
                 solitaire::persist(cards, true);
             }
@@ -729,6 +770,9 @@ impl ApplicationHandler<Ready> for App {
             t.crossing.persist();
             t.prism.persist();
             t.tour.persist();
+            for game in &mut t.cabinets {
+                game.persist();
+            }
         }
         el.set_control_flow(if t.focus || self.smoke.is_some() {
             ControlFlow::WaitUntil(now + Duration::from_millis(t.tick(dt.min(0.25))))
@@ -751,6 +795,16 @@ fn preview(file: &str, args: &[String]) {
         Some("launcher") => {
             gpu.overlay(&launcher::draw(&gpu.fonts, 0, music::Settings::default()));
             launcher::scene(1200, 800, 1.)
+        }
+        Some(mode @ ("quarry" | "ferry" | "coil")) => {
+            let kind = match mode {
+                "quarry" => cabinets::Kind::Quarry,
+                "ferry" => cabinets::Kind::Ferry,
+                _ => cabinets::Kind::Coil,
+            };
+            let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let seconds = args.get(2).and_then(|s| s.parse().ok());
+            cabinets::Cabinet::preview(kind, stage, seconds).render(&gpu, 1200, 800)
         }
         Some(mode @ ("prism" | "breakout" | "shield")) => {
             let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
@@ -827,6 +881,9 @@ fn main() {
     for arg in args {
         match arg.as_str() {
             "--smoke-test" => app.smoke = Some(Instant::now()),
+            "--quarry" => app.screen = Screen::Cabinet(cabinets::Kind::Quarry),
+            "--ferry" => app.screen = Screen::Cabinet(cabinets::Kind::Ferry),
+            "--coil" => app.screen = Screen::Cabinet(cabinets::Kind::Coil),
             "--solitaire" => app.screen = Screen::Solitaire,
             "--prism" | "--breakout" => app.screen = Screen::Prism,
             "--gt" => app.screen = Screen::Tour,

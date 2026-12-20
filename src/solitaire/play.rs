@@ -373,7 +373,6 @@ impl Play {
             self.win_rank = self
                 .scores
                 .record(self.board.rules.draw_three, self.result());
-            self.auto = false;
             self.modal = Some(Modal::Won);
             self.won_time = 0.;
             self.sounds.push(Sound::Win);
@@ -444,11 +443,13 @@ impl Play {
                 self.dirty = true;
             }
         }
-        if self.auto && self.time >= 0.24 && self.modal.is_none() {
-            if let Some(action) = self.board.foundation_move() {
-                self.play(action);
-            } else {
-                self.auto = false;
+        // Keep the music muted until the last card has landed, even though
+        // the win dialog opens as soon as the final move starts.
+        if self.auto && self.time >= 0.24 {
+            match self.board.foundation_move() {
+                Some(action) if self.modal.is_none() => self.play(action),
+                Some(_) => {} // Scores temporarily suspend the sequence.
+                None => self.auto = false,
             }
         }
         redraw || self.dirty
@@ -1109,7 +1110,7 @@ mod tests {
     }
 
     #[test]
-    fn auto_finish_wins() {
+    fn auto_finish_stays_active_until_cancelled_or_the_last_card_lands() {
         let mut g = Play::with_rules(
             FIRST,
             Rules {
@@ -1126,10 +1127,21 @@ mod tests {
         }
         g.command(Button::Finish);
         assert!(g.auto);
+        g.command(Button::Cancel);
+        assert!(!g.auto);
+        g.command(Button::Finish);
         for _ in 0..52 {
+            assert!(g.auto);
             g.tick(0.25);
+            if g.modal == Some(Modal::Won) {
+                break;
+            }
         }
         assert_eq!(g.modal, Some(Modal::Won));
+        g.tick(0.2);
+        assert!(g.auto);
+        g.tick(0.05);
+        assert!(!g.auto);
         assert_eq!(g.scores.entries(true), &[g.result()]);
         assert!(g.scores.entries(false).is_empty());
     }

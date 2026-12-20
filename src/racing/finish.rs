@@ -279,5 +279,5 @@ pub fn scene(s: &mut Scene, r: &Rally) {
         draw(s, 425. + rank as f32 * 52., 52., 0.69 + rank as f32 * 0.14);
     }
     draw(s, 634., 47., 1.26);
-    draw(s, 684., 80., READY - PODIUM - 0.30);
+    draw(s, 684., 90., READY - PODIUM - 0.30);
 }

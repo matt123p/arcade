@@ -143,6 +143,12 @@ impl Patrol {
         }
         self.button().is_some()
     }
+    fn start(&mut self) {
+        if self.game.phase == Phase::Over {
+            self.lights.shuffle();
+        }
+        self.game.start();
+    }
     pub fn mouse(&mut self, down: bool) -> bool {
         if !down {
             self.game.controls.target = None;
@@ -163,7 +169,7 @@ impl Patrol {
             }
             Some(Button::Mute) => self.muted = !self.muted,
             Some(Button::Pause) => self.game.pause(),
-            Some(Button::Start) => self.game.start(),
+            Some(Button::Start) => self.start(),
             None if self.game.phase == Phase::Playing
                 && hit(self.mouse, 600., 440., 1200., 712.) =>
             {
@@ -183,6 +189,7 @@ impl Patrol {
             }
             KeyR if down && g.phase == Phase::Paused => {
                 *g = Game::new();
+                self.lights.shuffle();
                 g.start();
             }
             KeyL if down => {
@@ -197,8 +204,8 @@ impl Patrol {
                 _ => {}
             },
             Space | Enter if down && g.phase != Phase::Playing => {
-                g.start();
-                g.controls.fire = key == Space;
+                self.start();
+                self.game.controls.fire = key == Space;
             }
             ArrowLeft | KeyA => g.controls.left = down,
             ArrowRight | KeyD => g.controls.right = down,
@@ -213,6 +220,7 @@ impl Patrol {
             self.lights.advance(dt);
         }
         let playing = self.game.phase == Phase::Playing;
+        let wave = self.game.wave;
         if playing && self.game.score == 0 {
             self.new_record = false;
         }
@@ -220,6 +228,9 @@ impl Patrol {
         while self.elapsed >= STEP {
             self.game.step(STEP);
             self.elapsed -= STEP;
+        }
+        if self.game.wave != wave {
+            self.lights.shuffle();
         }
         for sound in self.game.sounds.drain(..) {
             if let Some(a) = audio
@@ -264,7 +275,7 @@ impl Patrol {
             gpu.overlay(&visuals::overlay(&gpu.fonts, &hud, self.best, &self.board));
             self.hud = Some(hud);
         }
-        let mut s = self.lights.nova(w, h, g.wave);
+        let mut s = self.lights.nova(w, h);
         visuals::field(&mut s, g);
         s.controls(true);
         s
@@ -307,7 +318,7 @@ impl Patrol {
         } else {
             p.tick(t, None);
         }
-        p.lights.preview(t);
+        p.lights.preview(p.game.wave, t);
         p
     }
 }
@@ -317,6 +328,37 @@ mod tests {
     use super::*;
     use crate::music::Theme;
     use glam::vec2;
+
+    #[test]
+    fn lights_change_on_deployment_and_restart_but_not_pause_or_launch() {
+        use KeyCode::*;
+        let mut p = Patrol::new(0);
+        let first = p.lights.selection();
+        p.key(Enter, true);
+        p.game.bots.clear();
+        p.game.cleared = 0.3;
+        p.tick(0.2, None);
+        p.key(KeyP, true);
+        p.show(Vec2::ZERO);
+        p.tick(0.25, None);
+        p.key(KeyP, true);
+        assert_eq!(p.lights.selection(), first);
+        p.tick(0.25, None);
+        assert_eq!(p.game.wave, 2);
+        let second = p.lights.selection();
+        assert_ne!(first.0, second.0);
+        assert_ne!(first.1, second.1);
+        p.tick(0.25, None);
+        assert_eq!(p.lights.selection(), second);
+        p.key(KeyP, true);
+        p.key(KeyR, true);
+        assert_ne!(p.lights.selection(), second);
+        let restart = p.lights.selection();
+        p.game.phase = Phase::Over;
+        p.pointer(vec2(600., 505.));
+        p.mouse(true);
+        assert_ne!(p.lights.selection(), restart);
+    }
 
     #[test]
     fn music_moves_with_waves_and_personal_best() {

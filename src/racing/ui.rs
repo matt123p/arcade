@@ -6,6 +6,15 @@ use glam::Vec2;
 use tiny_skia::Pixmap;
 
 struct Button(Action, f32, f32, f32, String);
+
+fn podium_visible(r: &Rally) -> bool {
+    r.stage == Stage::Results || r.stage == Stage::Finish && r.time >= finish::PODIUM
+}
+
+fn button_height(r: &Rally) -> f32 {
+    if podium_visible(r) { 72. } else { 46. }
+}
+
 fn buttons(r: &Rally) -> Vec<Button> {
     let mut out = Vec::new();
     let mut add = |action, x, y, w, text: &str| out.push(Button(action, x, y, w, text.into()));
@@ -58,8 +67,9 @@ fn buttons(r: &Rally) -> Vec<Button> {
         }
         Stage::Finish if r.time < finish::PODIUM => add(Skip, 1120., 39., 116., "Skip"),
         Stage::Finish | Stage::Results => {
-            add(Garage, 478., 723., 220., "Garage");
-            add(Start, 722., 723., 220., "Race again");
+            add(Garage, 344., 727., 220., "Exit to garage");
+            add(Start, 574., 727., 212., "Replay race");
+            add(NextRace, 832., 727., 268., "Next race");
         }
     }
     out
@@ -73,7 +83,7 @@ pub(super) fn at(r: &Rally, p: Vec2) -> Option<Action> {
     }
     buttons(r)
         .into_iter()
-        .find(|b| hit(p, b.1, b.2, b.3, 46.))
+        .find(|b| hit(p, b.1, b.2, b.3, button_height(r)))
         .map(|b| b.0)
 }
 
@@ -309,7 +319,7 @@ pub(super) fn draw(r: &Rally, f: &Fonts) -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
     if r.stage == Stage::Garage {
         garage(&mut c, r, f)
-    } else if r.stage == Stage::Results || r.stage == Stage::Finish && r.time >= finish::PODIUM {
+    } else if podium_visible(r) {
         finish::podium(&mut c, r, f);
     } else {
         racing(&mut c, r, f)
@@ -317,9 +327,12 @@ pub(super) fn draw(r: &Rally, f: &Fonts) -> Pixmap {
     for Button(action, x, y, w, text) in buttons(r) {
         let hot = r.hover == Some(action);
         let selected = action == Count(r.players) || action == Auto && r.auto;
-        let main = action == Start && r.stage != Stage::Pause
-            || action == Pause && r.stage == Stage::Pause;
-        let shape = rounded(x - w / 2., y - 23., w, 46., 13.);
+        let main = matches!(
+            (r.stage, action),
+            (Stage::Garage, Start) | (Stage::Pause, Pause) | (_, NextRace)
+        );
+        let h = button_height(r);
+        let shape = rounded(x - w / 2., y - h / 2., w, h, 13.);
         c.fill(
             &shape,
             if main {
@@ -343,7 +356,7 @@ pub(super) fn draw(r: &Rally, f: &Fonts) -> Pixmap {
             &f.sans,
             &text,
             x,
-            y,
+            if podium_visible(r) { y - 11. } else { y },
             if matches!(action, Vehicle(..) | Track(_)) {
                 30.
             } else if main {
@@ -354,6 +367,23 @@ pub(super) fn draw(r: &Rally, f: &Fonts) -> Pixmap {
             if main || selected { INK } else { PAPER },
             0.,
         );
+        if podium_visible(r) {
+            let hint = match action {
+                Garage => "Esc".to_owned(),
+                Start => "R".to_owned(),
+                NextRace => format!("Return   ·   {}", TRACKS[r.next_course()].name),
+                _ => unreachable!(),
+            };
+            c.text(
+                &f.sans,
+                &hint,
+                x,
+                y + 15.,
+                15.,
+                if main { INK } else { MUTED },
+                0.3,
+            );
+        }
     }
     c.img
 }

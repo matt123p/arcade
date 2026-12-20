@@ -7,6 +7,17 @@ use crate::{
 use glam::Vec2;
 use tiny_skia::Pixmap;
 pub enum Style {
+    Cabinet {
+        bg: u32,
+        name: &'static str,
+        desc: &'static str,
+        tip: &'static str,
+        controls: &'static str,
+        stat: &'static str,
+        count: usize,
+        track: &'static str,
+        selector: i8,
+    },
     Climb(&'static str),
     Crossing(&'static str, &'static str),
 }
@@ -52,8 +63,24 @@ pub fn button(p: Vec2, phase: Phase) -> Option<Button> {
         None
     }
 }
+const TRACK_ARROWS: [(f32, i8); 2] = [(866., -1), (1166., 1)];
+pub fn track_button(p: Vec2) -> i8 {
+    TRACK_ARROWS
+        .into_iter()
+        .find(|&(x, _)| hit(p, x, 775., 44., 44.))
+        .map_or(0, |(_, dir)| dir)
+}
+
 pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
     let (bg, name, desc, tip, controls) = match style {
+        Style::Cabinet {
+            bg,
+            name,
+            desc,
+            tip,
+            controls,
+            ..
+        } => (bg, name, desc, tip, controls),
         Style::Climb(_) => (
             0x123a40,
             "Acorn Ascent",
@@ -127,6 +154,42 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         c.poly(&[(x - 11.5, 54.), (x + 11.5, 54.), (x, 67.)], color);
     }
     let center = match style {
+        Style::Cabinet {
+            stat,
+            count,
+            track,
+            selector,
+            ..
+        } => {
+            c.text(font, stat, 124., 24., 12., MINT, 1.5);
+            c.text(font, &count.to_string(), 124., 55., 25., PAPER, 0.);
+            c.text(
+                font,
+                "MUSIC     [  PREV     ]  NEXT",
+                1016.,
+                763.,
+                10.,
+                GOLD,
+                0.8,
+            );
+            c.text(font, track, 1016., 784., 16., PAPER, 0.);
+            for (x, dir) in TRACK_ARROWS {
+                let hot = selector == dir;
+                c.fill(
+                    &rounded(x - 20., 756., 40., 38., 10.),
+                    MINT,
+                    if hot { 100 } else { 32 },
+                );
+                let dx = dir as f32 * 4.;
+                c.line(
+                    &[(x - dx, 767.), (x + dx, 775.), (x - dx, 783.)],
+                    2.5,
+                    PAPER,
+                    255,
+                );
+            }
+            420.
+        }
         Style::Climb(level) => {
             c.text(font, level, 130., 775., 17., GOLD, 0.);
             710.
@@ -140,6 +203,9 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
     c.text(
         font,
         &match style {
+            Style::Cabinet { .. } => {
+                format!("{controls}     ·     P Pause    L Scores    Esc Arcade")
+            }
             Style::Crossing(..) => {
                 format!("{controls}   ·   P Pause   ·   L Scores   ·   Esc Arcade")
             }
@@ -169,7 +235,12 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
             Phase::Playing => unreachable!(),
         };
         c.text(&f.serif, title, 600., 354., 41., PAPER, -1.);
-        c.text(font, desc, 600., 406., 17., MUTED, 0.);
+        if matches!(style, Style::Cabinet { .. }) && h.phase == Phase::Ready {
+            c.text(font, desc, 600., 393., 17., PAPER, 0.);
+            c.text(font, tip, 600., 417., 15., MUTED, 0.);
+        } else {
+            c.text(font, desc, 600., 406., 17., MUTED, 0.);
+        }
         c.fill(
             &rounded(484., 437., 232., 50., 16.),
             if h.hover == Some(Button::Start) {

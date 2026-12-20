@@ -156,7 +156,7 @@ impl Scene {
         s
     }
 
-    pub fn neon(w: u32, h: u32, min: Vec2, max: Vec2, index: u32, time: f32) -> Self {
+    pub fn neon(w: u32, h: u32, min: Vec2, max: Vec2, index: u32, palette: u32, time: f32) -> Self {
         let mut s = Self::arcade(w, h, true);
         // Screen-space layers behind the playfield, independent of table tilt.
         for v in &mut s.vertices {
@@ -168,7 +168,7 @@ impl Scene {
             Vertex {
                 position: [ndc.x, ndc.y, 0.65],
                 uv: uv.into(),
-                tint: [time, 0., 0., 0.],
+                tint: [time, palette as f32, 0., 0.],
                 kind: -11 - index as i32,
             }
         }));
@@ -235,6 +235,19 @@ impl Scene {
             }
         });
         self.vertices.extend(verts);
+    }
+
+    // Reposition launcher thumbnails authored on the same logical baseline.
+    pub fn thumbnail(&mut self, center: Vec2, scale: f32, draw: impl FnOnce(&mut Self)) {
+        let first = self.vertices.len();
+        draw(self);
+        let shift = vec2(2., -2.) / self.extent;
+        let origin = (vec2(center.x, 380.) - vec2(600., 400.)) * shift;
+        let dest = (center - vec2(600., 400.)) * shift;
+        for v in &mut self.vertices[first..] {
+            v.position[0] = dest.x + (v.position[0] - origin.x) * scale;
+            v.position[1] = dest.y + (v.position[1] - origin.y) * scale;
+        }
     }
 
     // Hide objects entering or leaving the 1200-unit playfield on wide screens.
@@ -897,11 +910,11 @@ mod tests {
             futures_lite::future::block_on(Gpu::new(&gpu::Instance::default(), None, 360, 240));
         let mut frames = Vec::new();
         for id in 0..20 {
-            let frame = |time| {
-                let scene = Scene::neon(360, 240, Vec2::ZERO, vec2(1200., 800.), id, time);
+            let frame = |time, palette| {
+                let scene = Scene::neon(360, 240, Vec2::ZERO, vec2(1200., 800.), id, palette, time);
                 gpu.screenshot(scene, 360, 240)
             };
-            let still = frame(1.);
+            let still = frame(1., 0);
             let changed = |other: &tiny_skia::Pixmap| {
                 still
                     .pixels()
@@ -910,7 +923,13 @@ mod tests {
                     .filter(|(a, b)| a != b)
                     .count()
             };
-            assert!(changed(&frame(2.)) > 1000, "static scene {id}");
+            assert!(changed(&frame(2., 0)) > 1000, "static scene {id}");
+            for palette in 1..crate::neon::PALETTES {
+                assert!(
+                    changed(&frame(1., palette)) > 10000,
+                    "unchanged scene {id}, palette {palette}"
+                );
+            }
             assert!(
                 frames.iter().all(|prior| changed(prior) > 10000),
                 "duplicate scene {id}"
