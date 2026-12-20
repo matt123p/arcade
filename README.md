@@ -1,6 +1,6 @@
 # Moonridge Arcade
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the arrow keys and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash, **6** for Sunset GT, **7** for Prism Break, **8** for Comet Quarry, **9** for Ember Ferry or **C** for Orchard Coil.
+Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the arrow keys and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash, **6** for Sunset GT, **7** for Prism Break, **8** for Comet Quarry, **9** for Ember Ferry or **C** for Cargo Cove.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
 
@@ -45,7 +45,7 @@ Click **Music** in the launcher or press **0** anywhere to mute or restore the m
 
 Tracks crossfade as you switch games and resume where you left them. Music gets quieter when you pause a race or an action game and fades out when you switch to another app.
 
-In **Comet Quarry**, **Ember Ferry** and **Orchard Coil**, click the music arrows at the bottom right or press **[** and **]**. Each game remembers its own choice of 14 tracks or **No music**. You can change the track before starting, while playing or during a pause.
+In **Comet Quarry**, **Ember Ferry** and **Cargo Cove**, click the music arrows at the bottom right or press **[** and **]**. Each game remembers its own choice of 14 tracks or **No music**. You can change the track before starting, while playing or during a pause.
 
 The [soundtrack guide](docs/music.md) links to the recordings and explains the music for each game, lap and wave.
 
@@ -67,13 +67,13 @@ Press **9** and **Space** to start. Tilt with **← / →**, then tap **↑** to
 - Avoid the bright orange edges of the cavern and the red sentries. You can fly across the faint mountain outlines in the distance. Destroy a sentry for 200 points.
 - Once everyone is aboard, follow the green arrows. Brake and level out until both landing lights are green. Touch down on the striped pad for 500 points plus up to 500 more for spare fuel. Landing early refuels the ship.
 
-## Orchard Coil
+## Cargo Cove
 
-![Orchard Coil in the first garden](docs/OrchardCoil.png)
+![A tugboat towing container barges around a pier in Cargo Cove](docs/CargoCove.png)
 
-Press **C** and **Space** to start. Use **arrow keys**, **WASD** or click in the direction you want to turn. Hold **Space** for a burst of speed. You can queue two corners, but you cannot reverse into your neck.
+Press **C** in the arcade and **Space** to cast off. Steer the tug with the **arrow keys**, **WASD** or a click in the direction you want to turn. Hold **Space** for a burst of speed. You can queue two turns. The tug cannot reverse into its tow.
 
-Grow by eating eight fruits worth 100 points each to reach the next garden. A golden pear appears for five seconds after the third and sixth fruits. It adds 400 points and an extra segment. Avoid the fence, stones and your own tail. Five garden layouts cycle as you speed up.
+Pick up eight floating crates to clear the harbour. Each crate earns 100 points and adds a barge to your tow. A gold star appears for five seconds after the third and sixth crates. Collect it for 400 points and an extra barge. Avoid the docks, piers and your own barges. Five harbour layouts cycle as you speed up.
 
 All three games start with three lives and pay 500 points per remaining life for clearing a stage. **P** pauses or resumes, **R** restarts while paused, **L** opens the scores, and **Esc** returns to the launcher.
 
@@ -159,7 +159,7 @@ Rescue the chick at the red flag across eight woodland stages. The route changes
 
 ## Arcade high scores
 
-Nova Patrol, Acorn Ascent, Puddle Dash, Prism Break, Comet Quarry, Ember Ferry and Orchard Coil each keep a local top ten. Sunset GT keeps one per circuit. Press **L** to open the table, or click **Best** where available. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
+Nova Patrol, Acorn Ascent, Puddle Dash, Prism Break, Comet Quarry, Ember Ferry and Cargo Cove each keep a local top ten. Sunset GT keeps one per circuit. Press **L** to open the table, or click **Best** where available. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
 
 At game over, a qualifying score brings up three letters. Type your initials, or use **← / →** to choose a letter and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip. The table highlights your entry and shows your finishing place, wave or stage. Earlier scores win ties.
 
@@ -182,7 +182,9 @@ A run ends when the fleet reaches the line or you lose your last ship. Press **S
 
 ## Pocket Rally
 
-Race four toy vehicles around ten miniature worlds on one screen. Each race lasts three laps. Pick **1–4 players**, use the arrows beside each vehicle to swap toys, then use the course arrows to preview **10 tracks**. Computer drivers fill the remaining seats. They chase pickups and steer into nearby rivals when they see an opening.
+Race four toy vehicles around ten miniature worlds on one screen. Each race lasts three laps. Pick **1–4 players**, use the arrows beside each vehicle to swap toys, then use the course arrows to preview **10 tracks**. Computer drivers fill the remaining seats.
+
+Rivals get a fresh mix of driving styles each race, including rematches. Some launch quickly, others turn in earlier or take a wider line. Watch for drivers who go out of their way for a power pad. You can often slip past while they chase it.
 
 ![Pocket Rally garage with Sport rivals selected](docs/Garage.png)
 
@@ -216,7 +218,7 @@ The roadster has the highest top speed. The tank turns quickly and holds its gro
 
 Each course has three animal crossings. Watch for a cat lighting up the keyboard on Desktop Dash, a mole popping out of a snooker pocket or a crab scuttling around a starfish on Beach Break. On its next trip, each animal takes the same path back to its hiding place.
 
-![A crab returning to its burrow as four toy vehicles race around Beach Break](docs/Racing.png)
+![Four toy vehicles race past a crab on Beach Break](docs/Racing.png)
 
 ### At the finish
 
@@ -225,10 +227,10 @@ The last human driver across the line locks in the results. The toys coast past 
 Click **Skip** on the finish banner or press **Return**, **Space** or **Esc** during the celebration to see the results straight away. Once the standings settle, choose what to do next.
 
 - **Next race** (**Return** or **Space**) starts the course named on the button. Star Circuit leads back to Desktop Dash.
-- **Replay race** (**R**) restarts the same course. Both racing options keep your players, toys, rivals and throttle settings.
+- **Replay race** (**R**) restarts the same course. Both racing options keep your players, toys, difficulty and throttle settings.
 - **Exit to garage** (**Esc**) returns to setup with the course you just raced selected.
 
-![Beach Break podium with P1 in first place and P3 earning the pinball star](docs/RallyPodium.png)
+![Beach Break podium with P1 taking gold and the pinball star](docs/RallyPodium.png)
 
 ### Pinball scoring
 
@@ -355,10 +357,10 @@ cargo run --release --locked -- --gt
 cargo run --release --locked -- --prism
 cargo run --release --locked -- --quarry
 cargo run --release --locked -- --ferry
-cargo run --release --locked -- --coil
+cargo run --release --locked -- --cargo
 cargo run --release --locked -- --preview target/quarry.png quarry 1 5.5
 cargo run --release --locked -- --preview target/ferry.png ferry 1 3.53
-cargo run --release --locked -- --preview target/coil.png coil 1 2.82
+cargo run --release --locked -- --preview target/cargo.png cargo 1 2.82
 cargo run --release --locked -- --preview target/prism.png breakout 8 3.5
 cargo run --release --locked -- --preview target/drive.png drive 3 10.04
 cargo run --release --locked -- --preview target/front.png skid 1 8.92
@@ -377,7 +379,7 @@ The macOS script builds for the local CPU, generates the icon, and ad-hoc signs 
 The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, menus, animation, life loss, scoring, sound and integration for new and existing games. Invoke it in Codex with `$moonridge-arcade`.
 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
-- `src/cabinets/` contains Comet Quarry, Ember Ferry and Orchard Coil. They share stage controls, the music picker, scoring and life-loss timing.
+- `src/cabinets/` contains Comet Quarry, Ember Ferry and Cargo Cove. They share stage controls, the music picker, scoring and life-loss timing.
 - `src/neon.rs` and `src/neon.wgsl` animate the backgrounds for Nova Patrol and Prism Break.
 - `src/prism/` contains Prism Break physics, court layouts, paddle controls and graphics.
 - `src/gt/` contains Sunset GT circuit geometry, vehicle simulation, perspective meshes and race instruments.
@@ -390,6 +392,6 @@ The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, 
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
 - `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
-The preview command renders an isolated scene without updating saved games. For `quarry`, `ferry` and `coil`, pass a stage number and optionally elapsed seconds. Omit seconds to see the start panel. For `battle`, `patrol`, `prism` and `breakout`, add a wave or court number and elapsed seconds (up to 30) to preview the animated scenery. Previews keep a fixed order so you can reproduce a screenshot. Levels 1–10 use the original colours, followed by ten each in Sunset, Lagoon, Electric Violet and Citrus. Try `battle 5 3.35` for the black hole or `breakout 8 3.5` for the mirrorball.
+The preview command renders an isolated scene without updating saved games. For `quarry`, `ferry` and `cargo`, pass a stage number and optionally elapsed seconds. Omit seconds to see the start panel. For `battle`, `patrol`, `prism` and `breakout`, add a wave or court number and elapsed seconds (up to 30) to preview the animated scenery. Previews keep a fixed order so you can reproduce a screenshot. Levels 1–10 use the original colours, followed by ten each in Sunset, Lagoon, Electric Violet and Citrus. Try `battle 5 3.35` for the black hole or `breakout 8 3.5` for the mirrorball.
 
 Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Use `gt` for the Sunset GT menu, `drive` for a simulated race or `skid` to see the effects of running at full throttle. All three take a circuit number from 1 to 3. For `drive` and `skid`, an optional second number sets the elapsed seconds. Use `prism` for a ready serve or `breakout` for a rally in progress. Try `shield 1 0.50` to see the wide paddle and a threatened force field, then `shield 1 0.86` to see it break. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. For `race`, pass the elapsed race time in seconds after the course number. For `results`, the time starts when the last player finishes. Try `results 7 0.86` for the finish banner or `results 7 4.2` for the podium. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

@@ -208,14 +208,47 @@ impl Difficulty {
             Self::Expert => Self::Relaxed,
         }
     }
+}
 
-    // Cruising throttle and lane error. Every driver steers at 120 Hz.
-    fn profile(self, i: usize) -> (f32, f32) {
-        match self {
-            Self::Relaxed => ([0.80, 0.84, 0.79, 0.81][i], 17.),
-            Self::Sport => ([0.88, 0.92, 0.87, 0.89][i], 12.),
-            Self::Expert => ([0.97, 1., 0.99, 0.96][i], 4.),
+// Draw a field once at the grid. Separate shuffles keep a fast driver from
+// always having the inside lane, even when everyone chooses the same toy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Rival {
+    pace: f32,
+    lane: f32,
+    reaction: f32,
+    rhythm: f32,
+    phase: f32,
+    turn_in: f32,
+    pickups: f32,
+    aggression: f32,
+}
+
+impl Rival {
+    fn grid(seed: u64, players: usize) -> [Self; 4] {
+        let mut rng = fastrand::Rng::with_seed(seed);
+        let mut ranks = [0.; 4];
+        let count = 4 - players;
+        for (i, rank) in ranks[players..].iter_mut().enumerate() {
+            *rank = if count == 1 {
+                0.
+            } else {
+                2. * i as f32 / (count - 1) as f32 - 1.
+            };
         }
+        let mut lanes = ranks;
+        rng.shuffle(&mut ranks[players..]);
+        rng.shuffle(&mut lanes[players..]);
+        std::array::from_fn(|i| Self {
+            pace: ranks[i] + 0.6 * rng.f32() - 0.3,
+            lane: 22. * lanes[i] + 14. * rng.f32() - 7.,
+            reaction: 0.06 + 0.5 * rng.f32() - 0.055 * ranks[i],
+            rhythm: 0.006 + 0.005 * rng.f32(),
+            phase: 2. * PI * rng.f32(),
+            turn_in: rng.f32() * 18. - 9.,
+            pickups: rng.f32(),
+            aggression: rng.f32(),
+        })
     }
 }
 
@@ -321,32 +354,44 @@ impl Driver {
         false
     }
 
-    fn ai(&self, track: &Track, i: usize, grid: &[Driver; 4], difficulty: Difficulty) -> Controls {
+    fn ai(
+        &self,
+        track: &Track,
+        i: usize,
+        grid: &[Driver; 4],
+        difficulty: Difficulty,
+        style: Rival,
+    ) -> Controls {
         let (here, tangent) = track.sample(self.progress);
-        let (mut pace, error) = difficulty.profile(i);
+        let (cruise, spread, error) = match difficulty {
+            Difficulty::Relaxed => (0.77, 0.065, 17.),
+            Difficulty::Sport => (0.878, 0.084, 12.),
+            Difficulty::Expert => (0.978, 0.082, 4.),
+        };
         // A rival can misjudge its line over a stretch of road. Tie the
         // error to progress so that it varies smoothly, including across laps.
-        let phase = self.progress * (0.008 + i as f32 * 0.0007) + i as f32 * 2.3;
+        let phase = self.progress * style.rhythm + style.phase;
+        let mut pace = cruise + spread * style.pace + 0.045 * (phase * 0.47).sin();
         let wander = phase.sin();
         let late = (((phase * 0.59).sin() - 0.45) * 2.).clamp(0., 1.);
-        let lookahead = self.progress + 66. - error * late;
+        let lookahead = self.progress + 66. + style.turn_in - error * late;
         let ahead = track.sample(lookahead).0;
         // Average the tangent across several track segments, including at
         // the lap seam, so the lane offset moves continuously around a bend.
         let dir =
             (track.sample(lookahead + 14.).0 - track.sample(lookahead - 14.).0).normalize_or_zero();
         let bend = ((1. - tangent.dot(dir)) * 12.).clamp(0., 1.);
-        pace -= late * bend * error * 0.006;
-        let mut lane = [-10., 14., -17., 8.][i];
+        pace -= bend * error * (0.002 + late * 0.007);
+        let mut lane = style.lane;
         for pad in &track.pads {
             let gap = (pad.s - self.progress).rem_euclid(track.length);
             if gap < 200. {
                 // Ease onto the pickup line, then back towards the usual lane.
                 let weight = ((200. - gap) / 90.).min(gap / 55.).clamp(0., 1.);
-                let attention = if difficulty == Difficulty::Expert {
-                    1.
-                } else {
-                    1. - late
+                let attention = match difficulty {
+                    Difficulty::Relaxed => (0.35 + 0.65 * style.pickups) * (1. - late),
+                    Difficulty::Sport => (0.55 + 0.45 * style.pickups) * (1. - 0.8 * late),
+                    Difficulty::Expert => 0.85 + 0.15 * style.pickups,
                 };
                 lane += (pad.lane - lane) * weight * attention;
                 break;
@@ -355,22 +400,15 @@ impl Driver {
         lane += wander * error;
         // Choose nearby targets equally, with fewer attacks on easier settings.
         let attack = match difficulty {
-            Difficulty::Relaxed => wander > 0.64,
-            Difficulty::Sport => wander > 0.,
-            Difficulty::Expert => true,
+            Difficulty::Relaxed => wander > 1.15 - style.aggression * 0.45,
+            Difficulty::Sport => wander > 0.95 - style.aggression * 0.85,
+            Difficulty::Expert => wander > -0.25 - style.aggression,
         };
-        if attack
-            && self.attack_delay <= 0.
-            && self.velocity.length() > 85.
-            && tangent.dot(dir) > 0.78
-        {
+        let attack = attack && self.attack_delay <= 0.;
+        if self.velocity.length() > 85. && tangent.dot(dir) > 0.78 {
             let mut best = f32::INFINITY;
             for (j, rival) in grid.iter().enumerate() {
-                if i == j
-                    || (self.height - rival.height).abs() > 18.
-                    || rival.finish.is_some()
-                    || rival.power == Some(Power::Shield)
-                {
+                if i == j || (self.height - rival.height).abs() > 18. || rival.finish.is_some() {
                     continue;
                 }
                 let delta = rival.pos - self.pos;
@@ -384,6 +422,23 @@ impl Driver {
                 }
                 let priority = delta.length_squared();
                 if priority >= best {
+                    continue;
+                }
+                if !attack || rival.power == Some(Power::Shield) {
+                    if along <= 0. || side.abs() >= 40. {
+                        continue;
+                    }
+                    // Pick the wider gap, keeping our current side if both fit.
+                    let other_lane = (rival.pos - here).dot(tangent.perp());
+                    let pass = if other_lane.abs() > 12. {
+                        -other_lane.signum()
+                    } else if side.abs() > 4. {
+                        -side.signum()
+                    } else {
+                        style.lane.signum()
+                    };
+                    lane = (other_lane + pass * 44.).clamp(-46., 46.);
+                    best = priority;
                     continue;
                 }
                 best = priority;
@@ -405,7 +460,7 @@ impl Driver {
         let steering = self.steering + (desired - self.steering) * STEP * 15.;
         Controls {
             steering,
-            throttle: pace,
+            throttle: pace.min(1.),
         }
     }
 
@@ -564,13 +619,14 @@ pub struct Race {
     pub time: f32,
     pub players: usize,
     pub difficulty: Difficulty,
+    rivals: [Rival; 4],
     pub auto: bool,
     pub cues: Vec<Cue>,
     bump_delay: f32,
     pub marks: std::collections::VecDeque<(f32, [Vec2; 4])>,
 }
 impl Race {
-    pub fn new(course: usize, players: usize, models: [usize; 4], auto: bool) -> Self {
+    pub fn new(course: usize, players: usize, models: [usize; 4], auto: bool, seed: u64) -> Self {
         let track = Track::new(course);
         let drivers = std::array::from_fn(|i| {
             let progress = -34. - (i / 2) as f32 * 62.;
@@ -605,6 +661,7 @@ impl Race {
             time: -3.,
             players,
             difficulty: Difficulty::default(),
+            rivals: Rival::grid(seed, players),
             auto,
             cues: vec![Cue::Tick],
             bump_delay: 0.,
@@ -650,7 +707,15 @@ impl Race {
                 continue;
             }
             let controls = if i >= self.players {
-                d.ai(&self.track, i, &grid, self.difficulty)
+                let style = self.rivals[i];
+                if self.time < style.reaction {
+                    Controls {
+                        steering: 0.,
+                        throttle: 0.,
+                    }
+                } else {
+                    d.ai(&self.track, i, &grid, self.difficulty, style)
+                }
             } else {
                 inputs[i].controls(self.auto, d)
             };
@@ -765,7 +830,7 @@ mod tests {
         let mut jumping = 0;
         for (id, course) in TRACKS.iter().enumerate() {
             assert!(TRACKS[..id].iter().all(|c| c.location != course.location));
-            let mut race = Race::new(id, 1, [0; 4], true);
+            let mut race = Race::new(id, 1, [0; 4], true, 0);
             jumping += usize::from(!race.track.ramps.is_empty());
             race.time = 0.;
             for d in &mut race.drivers[1..] {
@@ -809,7 +874,7 @@ mod tests {
     #[test]
     fn pads_require_accurate_forward_driving_and_reset_each_lap() {
         for course in 0..TRACKS.len() {
-            let race = Race::new(course, 1, [0, 1, 2, 3], true);
+            let race = Race::new(course, 1, [0, 1, 2, 3], true, 0);
             for pad in &race.track.pads {
                 let mut d = race.drivers[0];
                 d.progress = pad.s;
@@ -839,7 +904,7 @@ mod tests {
 
     #[test]
     fn hard_side_impacts_move_the_victim_and_respect_powers() {
-        let race = Race::new(0, 2, [0; 4], false);
+        let race = Race::new(0, 2, [0; 4], false, 0);
         let travel = |attack, defence| {
             let [mut a, mut b, ..] = race.drivers;
             a.power = attack;
@@ -868,7 +933,7 @@ mod tests {
 
     #[test]
     fn computer_steers_into_a_neighbour_but_avoids_shields() {
-        let mut race = Race::new(0, 1, [0, 1, 2, 3], true);
+        let mut race = Race::new(0, 1, [0, 1, 2, 3], true, 0);
         let (pos, dir) = race.track.sample(0.);
         for (i, d) in race.drivers.iter_mut().enumerate().take(2) {
             d.angle = dir.to_angle();
@@ -877,23 +942,24 @@ mod tests {
             d.velocity = dir * 160.;
         }
         let cpu = race.drivers[1];
-        assert!(
-            cpu.ai(&race.track, 1, &race.drivers, Difficulty::Expert)
+        let style = Rival {
+            lane: 18.,
+            aggression: 1.,
+            ..race.rivals[1]
+        };
+        let steer = |grid: &[Driver; 4]| {
+            cpu.ai(&race.track, 1, grid, Difficulty::Expert, style)
                 .steering
-                < 0.
-        );
+        };
+        assert!(steer(&race.drivers) < 0.);
         race.drivers[0].power = Some(Power::Shield);
-        assert!(
-            cpu.ai(&race.track, 1, &race.drivers, Difficulty::Expert)
-                .steering
-                > 0.
-        );
+        assert!(steer(&race.drivers) > 0.);
     }
 
     #[test]
     fn throttle_alone_cannot_beat_the_field() {
         for (course, info) in TRACKS.iter().enumerate() {
-            let mut race = Race::new(course, 1, [0, 1, 2, 3], true);
+            let mut race = Race::new(course, 1, [0, 1, 2, 3], true, 0);
             let mut keys = [Input::default(); 4];
             keys[0].gas = true;
             let mut impacts = 0;
@@ -932,7 +998,7 @@ mod tests {
             let mut frames = 0;
             let mut total = 0.;
             for course in 0..TRACKS.len() {
-                let mut r = Race::new(course, 0, [0, 1, 2, 3], true);
+                let mut r = Race::new(course, 0, [0, 1, 2, 3], true, 0);
                 r.difficulty = difficulty;
                 r.time = 0.;
                 let mut previous = [None; 4];
@@ -975,8 +1041,32 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn race_seed_varies_only_the_rivals() {
+        for players in 0..=4 {
+            let a = Rival::grid(25, players);
+            assert_eq!(a, Rival::grid(25, players));
+            let b = Rival::grid(73, players);
+            for i in players..4 {
+                assert_ne!(a[i], b[i]);
+                for j in i + 1..4 {
+                    assert!((a[i].lane - a[j].lane).abs() > 0.5);
+                    assert!((a[i].pace - a[j].pace).abs() > 0.06);
+                }
+            }
+        }
+        let mut a = Race::new(0, 4, [0, 1, 2, 3], true, 25);
+        let mut b = Race::new(0, 4, [0, 1, 2, 3], true, 73);
+        for _ in 0..600 {
+            a.step(&[Input::default(); 4]);
+            b.step(&[Input::default(); 4]);
+        }
+        assert_eq!(a.drivers.map(|d| d.pos), b.drivers.map(|d| d.pos));
+    }
+
     // The same player checks the centre line eight times per second and
     // occasionally misses a turn-in. The second run adds gas on straights.
+    const RUNS: usize = 4 * TRACKS.len();
     fn benchmark(accelerate: bool) -> [usize; 3] {
         let mut wins = [0; 3];
         for (index, difficulty) in [Difficulty::Relaxed, Difficulty::Sport, Difficulty::Expert]
@@ -984,8 +1074,14 @@ mod tests {
             .enumerate()
         {
             let mut leader = 0.;
-            for course in 0..TRACKS.len() {
-                let mut race = Race::new(course, 1, [0, 1, 2, 3], true);
+            let mut pairs = 0;
+            let mut close = 0;
+            let mut leaders = [0; 4];
+            let mut fastest = [[false; 4]; TRACKS.len()];
+            let mut spread = 0.;
+            for run in 0..RUNS {
+                let course = run % TRACKS.len();
+                let mut race = Race::new(course, 1, [0, 1, 2, 3], true, run as u64);
                 race.difficulty = difficulty;
                 let mut keys = [Input::default(); 4];
                 let mut first = 0.;
@@ -1005,21 +1101,49 @@ mod tests {
                     if first == 0. && race.drivers[1..].iter().any(|d| d.finish.is_some()) {
                         first = race.time;
                     }
-                    if race.complete() && first > 0. {
+                    // Sample pairs within two car lengths every quarter second,
+                    // excluding the standing start and any finished drivers.
+                    if race.time >= 3. && first == 0. && tick % 30 == 0 {
+                        for i in 1..4 {
+                            for j in i + 1..4 {
+                                pairs += 1;
+                                close += usize::from(
+                                    race.drivers[i].pos.distance(race.drivers[j].pos) < 72.,
+                                );
+                            }
+                        }
+                    }
+                    if race.drivers.iter().all(|d| d.finish.is_some()) {
                         break;
                     }
                 }
-                assert!(first > 0. && race.complete());
-                if race.order()[0] == 0 {
-                    wins[index] += 1;
-                }
+                assert!(race.drivers.iter().all(|d| d.finish.is_some()));
+                let order = race.order();
+                wins[index] += usize::from(order[0] == 0);
                 leader += first;
+                let mut ai = order.into_iter().filter(|&id| id != 0);
+                let winner = ai.next().unwrap();
+                leaders[winner] += 1;
+                fastest[course][winner] = true;
+                spread += race.drivers[ai.next_back().unwrap()].finish.unwrap() - first;
             }
+            let nearby = close as f32 / pairs as f32;
+            let varied = fastest
+                .iter()
+                .filter(|ids| ids.iter().filter(|&&v| v).count() > 1)
+                .count();
             println!(
-                "{difficulty:?} wins {} leader {:.2}",
+                "{difficulty:?} wins {}, CPU leaders {leaders:?}, varied {varied}, close {:.1}%, leader {:.2}s, spread {:.2}s",
                 wins[index],
-                leader / TRACKS.len() as f32
+                nearby * 100.,
+                leader / RUNS as f32,
+                spread / RUNS as f32
             );
+            if difficulty == Difficulty::Sport {
+                assert!(leaders[1..].iter().all(|&n| n > 0));
+                assert!(varied >= TRACKS.len() / 2);
+                assert!(nearby < 0.14);
+            }
         }
         wins
     }
@@ -1028,19 +1152,18 @@ mod tests {
     fn sport_rewards_acceleration_and_sits_between_relaxed_and_expert() {
         let auto = benchmark(false);
         let gas = benchmark(true);
-        assert!(auto[0] >= 6 && auto[0] > auto[1], "{auto:?}");
+        assert!(auto[0] >= RUNS * 6 / 10 && auto[0] > auto[1], "{auto:?}");
+        assert!(auto[1] >= RUNS / 5, "{auto:?}");
         assert!(gas[1] > auto[1] && gas[1] > gas[2], "{gas:?} vs {auto:?}");
-        assert!(
-            auto[1] + gas[1] < TRACKS.len() * 3 / 2,
-            "{gas:?} vs {auto:?}"
-        );
+        assert!(auto[1] + gas[1] < RUNS * 3 / 2, "{gas:?} vs {auto:?}");
     }
 
     #[test]
     fn grid_finishes_all_courses() {
         for course in 0..TRACKS.len() {
             for shift in 0..4 {
-                let mut race = Race::new(course, 0, std::array::from_fn(|i| (i + shift) % 4), true);
+                let mut race =
+                    Race::new(course, 0, std::array::from_fn(|i| (i + shift) % 4), true, 0);
                 for _ in 0..120 * 90 {
                     race.step(&[Input::default(); 4]);
                     if race.drivers.iter().all(|d| d.finish.is_some()) {
@@ -1055,7 +1178,7 @@ mod tests {
     }
     #[test]
     fn driving_backwards_over_the_line_never_scores() {
-        let mut r = Race::new(0, 4, [0, 1, 2, 3], false);
+        let mut r = Race::new(0, 4, [0, 1, 2, 3], false, 0);
         let l = r.track.length;
         for (s, previous) in [(-15., 5.), (5., -15.), (l + 5., l - 10.)] {
             let p = r.track.sample(s).0;

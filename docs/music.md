@@ -16,7 +16,7 @@ the original recordings, including alternate arrangements. Times are rounded for
 
 ## Pick a soundtrack
 
-Comet Quarry starts with **Rain of Lasers**, Ember Ferry with **Battle in the Stars** and Orchard Coil with **Flowerbed Fields**. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 14 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
+Comet Quarry starts with **Rain of Lasers**, Ember Ferry with **Battle in the Stars** and Cargo Cove with **Flowerbed Fields**. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 14 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
 
 Selections are saved separately in `quarry-music.txt`, `ferry-music.txt` and `coil-music.txt`. The web version uses the corresponding browser storage keys.
 

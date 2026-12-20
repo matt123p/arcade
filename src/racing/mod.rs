@@ -98,7 +98,7 @@ impl Rally {
             course: 0,
             auto: true,
             difficulty: Difficulty::default(),
-            race: Race::new(0, 1, models, true),
+            race: Race::new(0, 1, models, true, 0),
             inputs: Default::default(),
             remainder: 0.,
             hover: None,
@@ -114,10 +114,10 @@ impl Rally {
         let mut r = Self::new();
         r.course = course;
         if mode != "garage" {
-            r.players = 4;
-            r.act(Action::Start);
+            // Use a reproducible CPU grid for screenshots.
+            r.players = 0;
+            r.start_race(0);
             if mode != "grid" {
-                r.race.players = 0;
                 let steps = if mode == "results" {
                     90 * 120
                 } else {
@@ -131,8 +131,9 @@ impl Rally {
                         break;
                     }
                 }
-                r.race.players = 4;
             }
+            r.players = 4;
+            r.race.players = 4;
             if mode == "results" {
                 r.time = seconds.unwrap_or(6.).clamp(0., 10.);
                 r.stage = if r.time < finish::READY {
@@ -224,6 +225,14 @@ impl Rally {
         }
         false
     }
+    fn start_race(&mut self, seed: u64) {
+        self.race = Race::new(self.course, self.players, self.models, self.auto, seed);
+        self.race.difficulty = self.difficulty;
+        self.inputs = Default::default();
+        self.stage = Stage::Driving;
+        self.remainder = 0.;
+        self.upload_track = true;
+    }
     fn act(&mut self, act: Action) -> bool {
         use Action::*;
         self.dirty = true;
@@ -245,12 +254,7 @@ impl Rally {
                 if act == NextRace {
                     self.course = self.next_course();
                 }
-                self.race = Race::new(self.course, self.players, self.models, self.auto);
-                self.race.difficulty = self.difficulty;
-                self.inputs = Default::default();
-                self.stage = Stage::Driving;
-                self.remainder = 0.;
-                self.upload_track = true;
+                self.start_race(fastrand::u64(..));
             }
             Pause => {
                 self.inputs = Default::default();
@@ -492,7 +496,8 @@ mod tests {
                 r.key(keys[1], false);
                 assert!(!r.inputs[i].left);
             }
-            for _ in 0..16 {
+            // Allow even the slowest starter in the back row to cross the line.
+            for _ in 0..20 {
                 r.tick(0.25, None);
             }
             assert!(r.race.drivers.iter().all(|d| d.progress > 0.));

@@ -243,7 +243,7 @@ impl Arcade {
         Screen::Prism,
         Screen::Cabinet(cabinets::Kind::Quarry),
         Screen::Cabinet(cabinets::Kind::Ferry),
-        Screen::Cabinet(cabinets::Kind::Coil),
+        Screen::Cabinet(cabinets::Kind::Cargo),
     ];
     fn launch(&mut self) {
         self.switch(Self::GAMES[self.choice]);
@@ -796,11 +796,11 @@ fn preview(file: &str, args: &[String]) {
             gpu.overlay(&launcher::draw(&gpu.fonts, 0, music::Settings::default()));
             launcher::scene(1200, 800, 1.)
         }
-        Some(mode @ ("quarry" | "ferry" | "coil")) => {
+        Some(mode @ ("quarry" | "ferry" | "cargo" | "coil")) => {
             let kind = match mode {
                 "quarry" => cabinets::Kind::Quarry,
                 "ferry" => cabinets::Kind::Ferry,
-                _ => cabinets::Kind::Coil,
+                _ => cabinets::Kind::Cargo,
             };
             let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
             let seconds = args.get(2).and_then(|s| s.parse().ok());
@@ -883,7 +883,7 @@ fn main() {
             "--smoke-test" => app.smoke = Some(Instant::now()),
             "--quarry" => app.screen = Screen::Cabinet(cabinets::Kind::Quarry),
             "--ferry" => app.screen = Screen::Cabinet(cabinets::Kind::Ferry),
-            "--coil" => app.screen = Screen::Cabinet(cabinets::Kind::Coil),
+            "--cargo" | "--coil" => app.screen = Screen::Cabinet(cabinets::Kind::Cargo),
             "--solitaire" => app.screen = Screen::Solitaire,
             "--prism" | "--breakout" => app.screen = Screen::Prism,
             "--gt" => app.screen = Screen::Tour,

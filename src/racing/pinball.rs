@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn lamps_flash_and_pay_each_driver_once_per_lap() {
-        let mut r = Race::new(0, 4, [0; 4], true);
+        let mut r = Race::new(0, 4, [0; 4], true, 0);
         let pos = r.pinball.targets[1].pos;
         r.drivers[0].pos = pos;
         r.drivers[1].pos = pos;
@@ -317,7 +317,7 @@ mod tests {
     #[test]
     fn springs_deflect_at_different_angles_and_do_not_continuously_fire() {
         let hit = |t| {
-            let mut r = Race::new(0, 1, [0; 4], false);
+            let mut r = Race::new(0, 1, [0; 4], false, 0);
             let bumper = &r.pinball.targets[0];
             let inward = bumper.inward;
             r.drivers[0].pos = bumper.pos + inward * 24.;
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn animal_hops_and_keeps_crossing_after_a_hit() {
-        let mut r = Race::new(0, 1, [0; 4], true);
+        let mut r = Race::new(0, 1, [0; 4], true, 0);
         r.time = 1.;
         r.drivers[0].progress = r.track.crossings[0] - 225.;
         r.drivers[0].velocity = Vec2::X * 170.;
@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn trails_return_to_their_props_and_stay_off_the_road_until_the_kerb() {
         for course in 0..TRACKS.len() {
-            let r = Race::new(course, 0, [0, 1, 2, 3], true);
+            let r = Race::new(course, 0, [0, 1, 2, 3], true, 0);
             for route in 0..r.track.crossings.len() {
                 let out = Crossing::new(&r.track, route, false);
                 let back = Crossing::new(&r.track, route, true);
@@ -390,7 +390,7 @@ mod tests {
 
     #[test]
     fn animals_at_props_and_airborne_drivers_cannot_trigger_hits() {
-        let mut r = Race::new(0, 1, [0; 4], true);
+        let mut r = Race::new(0, 1, [0; 4], true, 0);
         let mut c = Crossing::new(&r.track, 0, false);
         c.age = EMERGE;
         r.drivers[0].pos = c.pos();
@@ -409,7 +409,7 @@ mod tests {
     #[test]
     fn all_tracks_have_reachable_targets_and_crossings() {
         for course in 0..TRACKS.len() {
-            let mut r = Race::new(course, 0, [0, 1, 2, 3], true);
+            let mut r = Race::new(course, 0, [0, 1, 2, 3], true, 0);
             for target in &r.pinball.targets {
                 assert!(r.track.path.iter().any(|p| p.distance(target.pos) < 50.));
                 assert!(

@@ -224,7 +224,7 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             [0x101936, 0x543589, 0xef6097],
             [0x080c20, 0x141542, 0x342963],
             [0x1c0c2d, 0x4f173d, 0x270c2b],
-            [0x155550, 0x30735b, 0x6bb956],
+            [0x3293bc, 0x31aebb, 0x11618f],
         ][i];
         c.gradient(
             &frame,
@@ -378,25 +378,25 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             }
             c.line(&[(x - 229., 517.), (x + 229., 517.)], 5., 0xff632a, 255);
         } else {
-            for j in 0..9 {
-                for k in 0..8 {
-                    if (j + k) % 2 == 0 {
-                        c.fill(
-                            &rounded(
-                                x - 230. + 51. * j as f32,
-                                126. + 50. * k as f32,
-                                51.,
-                                50.,
-                                5.,
-                            ),
-                            0x0d493b,
-                            40,
-                        );
-                    }
-                }
+            for i in 0..45 {
+                let u = x - 213. + (i * 73 % 405) as f32;
+                let v = 153. + (i * 89 % 365) as f32;
+                c.line(&[(u, v), (u + 25., v)], 3., 0xb3fff7, 116);
             }
-            for (u, v) in [(-89., 217.), (97., 463.), (-193., 471.), (181., 184.)] {
-                c.star(x + u, v, 17., PAPER);
+            for side in [-1., 1.] {
+                let px = x + 202. * side;
+                for j in 0..3 {
+                    let py = 420. + j as f32 * 32.;
+                    c.fill(&rounded(px - 35., py, 70., 30., 3.), 0xd9894c, 255);
+                    c.line(
+                        &[(px - 31., py + 4.), (px + 31., py + 4.)],
+                        3.,
+                        0xffcc82,
+                        255,
+                    );
+                }
+                c.dot(px, 441., 15., 0x67354a, 255);
+                c.dot(px, 436., 12., 0xffd793, 255);
             }
         }
         c.t = t;
@@ -434,7 +434,7 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             "BRICK BREAKER",
             "SPACE MINING",
             "RESCUE FLIGHT",
-            "GARDEN CHASE",
+            "HARBOUR TOW",
         ][i];
         let players = if i == 1 { "1–4 PLAYERS" } else { "1 PLAYER" };
         c.text(

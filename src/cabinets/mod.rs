@@ -1,8 +1,8 @@
 //! Three fixed-screen games with shared arcade controls and separate runs.
 mod art;
+mod cargo;
 mod ferry;
 mod flight;
-mod orchard;
 mod quarry;
 
 use crate::{
@@ -41,37 +41,38 @@ const TRACKS: &[(&str, Theme)] = &[
 pub enum Kind {
     Quarry,
     Ferry,
-    Coil,
+    Cargo,
 }
 
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Quarry, Self::Ferry, Self::Coil];
+    pub const ALL: [Self; 3] = [Self::Quarry, Self::Ferry, Self::Cargo];
     pub fn title(self) -> &'static str {
         match self {
             Self::Quarry => "Comet Quarry",
             Self::Ferry => "Ember Ferry",
-            Self::Coil => "Orchard Coil",
+            Self::Cargo => "Cargo Cove",
         }
     }
+    // Cargo Cove keeps the original coil storage keys for existing saves.
     fn table(self) -> &'static str {
         match self {
             Self::Quarry => "quarry-scores.txt",
             Self::Ferry => "ferry-scores.txt",
-            Self::Coil => "coil-scores.txt",
+            Self::Cargo => "coil-scores.txt",
         }
     }
     fn playlist(self) -> &'static str {
         match self {
             Self::Quarry => "quarry-music.txt",
             Self::Ferry => "ferry-music.txt",
-            Self::Coil => "coil-music.txt",
+            Self::Cargo => "coil-music.txt",
         }
     }
     fn default_track(self) -> Theme {
         match self {
             Self::Quarry => Theme::Lasers,
             Self::Ferry => Theme::Stars,
-            Self::Coil => Theme::Puddle,
+            Self::Cargo => Theme::Puddle,
         }
     }
     fn track(self, saved: Option<&str>) -> usize {
@@ -90,28 +91,28 @@ impl Kind {
 enum World {
     Quarry(quarry::Quarry),
     Ferry(ferry::Ferry),
-    Coil(orchard::Garden),
+    Cargo(cargo::Harbour),
 }
 impl World {
     fn new(k: Kind, stage: u32) -> Self {
         match k {
             Kind::Quarry => Self::Quarry(quarry::Quarry::new(stage)),
             Kind::Ferry => Self::Ferry(ferry::Ferry::new(stage)),
-            Kind::Coil => Self::Coil(orchard::Garden::new(stage)),
+            Kind::Cargo => Self::Cargo(cargo::Harbour::new(stage)),
         }
     }
     fn backdrop(&self, c: &mut Canvas, stage: u32) {
         match self {
             Self::Quarry(_) => quarry::backdrop(c, stage),
             Self::Ferry(f) => f.backdrop(c, stage),
-            Self::Coil(g) => g.backdrop(c, stage),
+            Self::Cargo(g) => g.backdrop(c, stage),
         }
     }
     fn draw(&self, s: &mut Scene, t: f32, hit: Option<Impact<Vec2>>) {
         match self {
             Self::Quarry(q) => q.draw(s, t, hit.is_some()),
             Self::Ferry(f) => f.draw(s, t, hit.is_some()),
-            Self::Coil(g) => g.draw(s, t, hit),
+            Self::Cargo(g) => g.draw(s, t, hit),
         }
         if let Some(i) = hit {
             art::impact(s, i);
@@ -121,7 +122,7 @@ impl World {
         match self {
             Self::Quarry(q) => q.respawn(),
             Self::Ferry(f) => f.respawn(),
-            Self::Coil(g) => g.respawn(),
+            Self::Cargo(g) => g.respawn(),
         }
     }
 }
@@ -235,7 +236,7 @@ impl Cabinet {
     }
     pub fn pause(&mut self) {
         self.input = Input::default();
-        if let World::Coil(g) = &mut self.world {
+        if let World::Cargo(g) = &mut self.world {
             g.clear_input();
         }
         if self.phase == Phase::Playing {
@@ -298,7 +299,7 @@ impl Cabinet {
                 if self.phase == Phase::Playing
                     && self.hit.is_none()
                     && self.clear <= 0.
-                    && let World::Coil(g) = &mut self.world
+                    && let World::Cargo(g) = &mut self.world
                 {
                     g.click(self.mouse);
                 }
@@ -331,10 +332,10 @@ impl Cabinet {
             KeyP if down => self.pause(),
             Enter | NumpadEnter | Space if down && self.phase != Phase::Playing => {
                 self.start();
-                self.input.fire = code == Space && self.kind != Kind::Coil;
+                self.input.fire = code == Space && self.kind != Kind::Cargo;
             }
             _ if self.phase == Phase::Playing && self.clear <= 0. && self.hit.is_none() => {
-                if let World::Coil(g) = &mut self.world
+                if let World::Cargo(g) = &mut self.world
                     && down
                 {
                     g.key(code);
@@ -388,7 +389,7 @@ impl Cabinet {
         let outcome = match &mut self.world {
             World::Quarry(q) => q.step(&self.input, &mut self.events),
             World::Ferry(f) => f.step(&self.input, &mut self.events),
-            World::Coil(g) => g.step(&self.input, &mut self.events),
+            World::Cargo(g) => g.step(&self.input, &mut self.events),
         };
         match outcome {
             Outcome::Play => return,
@@ -447,14 +448,14 @@ impl Cabinet {
                 f.pods.len(),
                 "Crew rescued!",
             ),
-            World::Coil(g) => (
-                0x143f38,
-                "Eat eight fruits. Avoid the fence, stones and your tail.",
-                "Golden pears give bonus points. Grab them before they fade.",
+            World::Cargo(g) => (
+                0x103850,
+                "Tow eight crates. Avoid the docks, piers and your barges.",
+                "Grab a gold star within five seconds for 400 bonus points.",
                 "Arrows / WASD / click    Space Boost",
-                "FRUIT",
-                g.eaten,
-                "Harvest time!",
+                "CRATES",
+                g.loaded,
+                "Cargo secured!",
             ),
         };
         let hud = Hud {
@@ -514,7 +515,7 @@ impl Cabinet {
                         c.input.up = i > 65 && i < 123;
                     }
                     World::Ferry(f) => c.input = f.demo(),
-                    World::Coil(g) => g.demo(i),
+                    World::Cargo(g) => g.demo(i),
                 }
                 c.tick(STEP, None);
             }
@@ -526,7 +527,7 @@ pub fn attract(s: &mut Scene, k: Kind, x: f32, t: f32) {
     match k {
         Kind::Quarry => quarry::attract(s, x, t),
         Kind::Ferry => ferry::attract(s, x, t),
-        Kind::Coil => orchard::attract(s, x, t),
+        Kind::Cargo => cargo::attract(s, x, t),
     }
 }
 
@@ -539,6 +540,12 @@ mod tests {
         c.key(k, &Key::Named(NamedKey::Enter), true);
         c.key(k, &Key::Named(NamedKey::Enter), false);
     }
+    #[test]
+    fn cargo_cove_uses_the_existing_score_and_music_files() {
+        assert_eq!(Kind::Cargo.table(), "coil-scores.txt");
+        assert_eq!(Kind::Cargo.playlist(), "coil-music.txt");
+    }
+
     #[test]
     fn each_music_option_plays_or_explicitly_fades_to_silence() {
         let control = crate::music::Control::default();
@@ -636,7 +643,7 @@ mod tests {
 
     #[test]
     fn terminal_impact_freezes_then_offers_initials_once() {
-        let mut c = Cabinet::new(Kind::Coil, 1);
+        let mut c = Cabinet::new(Kind::Cargo, 1);
         c.start();
         c.lives = 1;
         for _ in 0..650 {
