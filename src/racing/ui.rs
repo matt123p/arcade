@@ -1,5 +1,5 @@
 use super::pinball::{ANIMAL_POINTS, HIT_POINTS, LAMP_POINTS, PAD_POINTS, SPRING_POINTS};
-use super::{Action, Rally, Stage, TRACKS, desk, race::*};
+use super::{Action, Rally, Stage, TRACKS, desk, finish, race::*};
 use crate::{canvas::*, launcher::*};
 use Action::*;
 use glam::Vec2;
@@ -12,7 +12,6 @@ fn buttons(r: &Rally) -> Vec<Button> {
     let sound = if r.muted { "FX off" } else { "FX on" };
     match r.stage {
         Stage::Garage => {
-            add(Home, 140., 68., 136., "Arcade");
             add(Sound, 1060., 68., 136., sound);
             if r.players < 4 {
                 add(
@@ -57,14 +56,21 @@ fn buttons(r: &Rally) -> Vec<Button> {
             add(Garage, 600., 455., 280., "Garage");
             add(Sound, 600., 516., 280., sound);
         }
-        Stage::Results => {
-            add(Garage, 486., 568., 198., "Garage");
-            add(Start, 714., 568., 198., "Race again");
+        Stage::Finish if r.time < finish::PODIUM => add(Skip, 1120., 39., 116., "Skip"),
+        Stage::Finish | Stage::Results => {
+            add(Garage, 478., 723., 220., "Garage");
+            add(Start, 722., 723., 220., "Race again");
         }
     }
     out
 }
 pub(super) fn at(r: &Rally, p: Vec2) -> Option<Action> {
+    if r.stage == Stage::Finish && r.time >= finish::PODIUM {
+        return None;
+    }
+    if r.stage == Stage::Garage && HOME.hit(p) {
+        return Some(Home);
+    }
     buttons(r)
         .into_iter()
         .find(|b| hit(p, b.1, b.2, b.3, 46.))
@@ -73,6 +79,7 @@ pub(super) fn at(r: &Rally, p: Vec2) -> Option<Action> {
 
 fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
     background(c);
+    HOME.draw(c, r.hover == Some(Home));
     for x in [316., 788.] {
         checker(c, x, 50., 8, 3, 12., GOLD);
     }
@@ -134,7 +141,22 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
         255,
     );
     c.text(&f.sans, "THROTTLE", 602., 554., 13., MUTED, 1.8);
-    c.text(&f.sans, "READY?", 940., 554., 13., MUTED, 1.8);
+    let hint = match course.ramps.len() {
+        0 => "READY?",
+        1 => "1 JUMP PER LAP",
+        _ => "2 JUMPS PER LAP",
+    };
+    c.text(&f.sans, hint, 940., 554., 13., GOLD, 1.8);
+    for &ramp in &course.ramps {
+        let (p, _) = course.sample(ramp);
+        c.dot(
+            267. + (p.x - 600.) * 0.112,
+            619. + (p.y - 415.) * 0.112,
+            4.,
+            0xff8547,
+            255,
+        );
+    }
     let gas = if r.auto {
         "Auto gas is on. Steer left or right, hold up for more speed and down to brake or reverse."
     } else {
@@ -172,7 +194,7 @@ pub(super) fn hud(r: &Race) -> Hud {
         scores: r.drivers.map(|d| d.score),
     }
 }
-fn driver(i: usize, r: &Race) -> String {
+pub(super) fn driver(i: usize, r: &Race) -> String {
     format!("{}{}", if i < r.players { "P" } else { "CPU " }, i + 1)
 }
 fn racing(c: &mut Canvas, r: &Rally, f: &Fonts) {
@@ -228,8 +250,9 @@ fn racing(c: &mut Canvas, r: &Rally, f: &Fonts) {
         0.,
     );
     c.fill(&rounded(0., 754., 1200., 46., 0.), INK, 255);
+    c.label(&f.sans, TRACKS[r.course].name, 16., 777., 15., GOLD);
     for i in 0..r.players {
-        let x = 600. + (i as f32 - (r.players - 1) as f32 / 2.) * 245.;
+        let x = 666. + (i as f32 - (r.players - 1) as f32 / 2.) * 232.;
         c.dot(x - 79., 777., 7., PAINT[i], 255);
         c.text(
             &f.sans,
@@ -259,15 +282,15 @@ fn racing(c: &mut Canvas, r: &Rally, f: &Fonts) {
                 0.,
             );
         }
-        Stage::Pause | Stage::Results => {
+        Stage::Finish => finish::banner(c, r, f),
+        Stage::Pause => {
             c.fill(&rounded(0., 0., 1200., 800., 0.), 0x040b1e, 167);
             let panel = rounded(280., 168., 640., 464., 28.);
             c.fill(&panel, INK, 255);
             c.stroke(&panel, 2., GOLD, 220);
             checker(c, 555., 199., 10, 2, 9., GOLD);
-            if r.stage == Stage::Pause {
-                c.text(&f.serif, "Race paused", 600., 263., 34., PAPER, 0.);
-                c.text(
+            c.text(&f.serif, "Race paused", 600., 263., 34., PAPER, 0.);
+            c.text(
                     &f.sans,
                     &format!("Lights +{LAMP_POINTS}  ·  Hits +{HIT_POINTS}  ·  Pads +{PAD_POINTS}  ·  Bumpers +{SPRING_POINTS}  ·  Animals +{ANIMAL_POINTS}"),
                     600.,
@@ -276,43 +299,7 @@ fn racing(c: &mut Canvas, r: &Rally, f: &Fonts) {
                     GOLD,
                     0.,
                 );
-                c.text(&f.sans, "Esc to resume", 600., 603., 14., MUTED, 0.);
-            } else {
-                c.text(
-                    &f.serif,
-                    &format!("{} wins!", driver(order[0], race)),
-                    600.,
-                    261.,
-                    34.,
-                    PAPER,
-                    0.,
-                );
-                let best = scores.into_iter().max().unwrap();
-                for (x, title) in [
-                    (386., "DRIVER"),
-                    (525., "TOY"),
-                    (680., "TIME"),
-                    (808., "POINTS"),
-                ] {
-                    c.text(&f.sans, title, x, 305., 12., MUTED, 1.3);
-                }
-                for (j, &i) in order.iter().enumerate() {
-                    let y = 345. + j as f32 * 48.;
-                    c.dot(337., y, 14., PAINT[i], 255);
-                    c.text(&f.sans, &(j + 1).to_string(), 337., y, 16., INK, 0.);
-                    c.label(&f.sans, &driver(i, race), 369., y, 18., PAPER);
-                    c.label(&f.sans, NAMES[r.models[i]], 482., y, 18., MUTED);
-                    let status = match race.drivers[i].finish {
-                        Some(t) => format!("{:.2} s", t),
-                        None => format!("Lap {}", laps[i]),
-                    };
-                    c.text(&f.sans, &status, 680., y, 18., PAPER, 0.);
-                    c.text(&f.sans, &scores[i].to_string(), 808., y, 19., GOLD, 0.);
-                    if scores[i] == best && best > 0 {
-                        c.star(858., y, 11., GOLD);
-                    }
-                }
-            }
+            c.text(&f.sans, "Esc to resume", 600., 603., 14., MUTED, 0.);
         }
         _ => {}
     }
@@ -322,6 +309,8 @@ pub(super) fn draw(r: &Rally, f: &Fonts) -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
     if r.stage == Stage::Garage {
         garage(&mut c, r, f)
+    } else if r.stage == Stage::Results || r.stage == Stage::Finish && r.time >= finish::PODIUM {
+        finish::podium(&mut c, r, f);
     } else {
         racing(&mut c, r, f)
     }

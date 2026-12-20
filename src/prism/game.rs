@@ -131,7 +131,7 @@ impl Game {
     pub fn court(&self) -> usize {
         (self.stage as usize - 1) % COURTS.len()
     }
-    fn layout(&mut self) {
+    pub(super) fn layout(&mut self) {
         let court = self.court();
         self.bricks.clear();
         for row in 0..9_i32 {

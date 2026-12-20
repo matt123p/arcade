@@ -1,8 +1,11 @@
 mod desk;
+mod finish;
 pub mod models;
 mod pinball;
 mod race;
+mod scenery;
 mod tracks;
+mod trails;
 mod ui;
 pub use tracks::TRACKS;
 
@@ -22,6 +25,7 @@ enum Stage {
     Garage,
     Driving,
     Pause,
+    Finish,
     Results,
 }
 #[derive(Clone, Copy, PartialEq)]
@@ -33,6 +37,7 @@ enum Action {
     Auto,
     Rivals,
     Start,
+    Skip,
     Pause,
     Garage,
     Sound,
@@ -60,11 +65,13 @@ impl Rally {
         use crate::music::Theme;
         match self.stage {
             Stage::Garage => Theme::Garage,
-            Stage::Results => match self.race.order().iter().position(|&id| id < self.players) {
-                Some(0) => Theme::Best,
-                Some(1 | 2) => Theme::Good,
-                _ => Theme::Bad,
-            },
+            Stage::Finish | Stage::Results => {
+                match self.race.order().iter().position(|&id| id < self.players) {
+                    Some(0) => Theme::Best,
+                    Some(1 | 2) => Theme::Good,
+                    _ => Theme::Bad,
+                }
+            }
             _ if self.race.time < 0. => Theme::Grid,
             _ if self.race.drivers[..self.players]
                 .iter()
@@ -123,7 +130,12 @@ impl Rally {
                 r.race.players = 4;
             }
             if mode == "results" {
-                r.stage = Stage::Results;
+                r.time = seconds.unwrap_or(6.).clamp(0., 10.);
+                r.stage = if r.time < finish::READY {
+                    Stage::Finish
+                } else {
+                    Stage::Results
+                };
             }
             if mode == "pause" {
                 r.stage = Stage::Pause;
@@ -164,6 +176,7 @@ impl Rally {
         use Action::*;
         let action = match (self.stage, key) {
             (_, KeyM) => Sound,
+            (Stage::Finish, Enter | Space | Escape) => Skip,
             (Stage::Garage, Escape) => Home,
             (Stage::Garage, ArrowLeft) => Track(TRACKS.len() - 1),
             (Stage::Garage, ArrowRight) => Track(1),
@@ -213,6 +226,10 @@ impl Rally {
         self.pressed = None;
         match act {
             Home => return true,
+            Skip => {
+                self.stage = Stage::Results;
+                self.time = finish::READY;
+            }
             Count(n) => self.players = n,
             Vehicle(i, change) => self.models[i] = (self.models[i] + change) % NAMES.len(),
             Track(change) => self.course = (self.course + change) % TRACKS.len(),
@@ -241,7 +258,21 @@ impl Rally {
     }
 
     pub fn tick(&mut self, dt: f32, audio: Option<&crate::audio::Audio>) -> bool {
+        let last = self.time;
         self.time += dt;
+        if self.stage == Stage::Finish {
+            if last < finish::PODIUM && self.time >= finish::PODIUM {
+                self.dirty = true;
+                self.hover = None;
+                self.pressed = None;
+            }
+            if self.time >= finish::READY {
+                self.stage = Stage::Results;
+                self.dirty = true;
+                self.hover = None;
+                self.pressed = None;
+            }
+        }
         if self.stage == Stage::Driving {
             let before = ui::hud(&self.race);
             self.remainder += dt;
@@ -249,7 +280,9 @@ impl Rally {
                 self.race.step(&self.inputs);
                 self.remainder -= STEP;
                 if self.race.complete() {
-                    self.stage = Stage::Results;
+                    self.stage = Stage::Finish;
+                    self.inputs = Default::default();
+                    self.pressed = None;
                     self.hover = None;
                     self.dirty = true;
                     self.time = 0.;
@@ -276,10 +309,15 @@ impl Rally {
                 0.
             };
             out.engine(speed);
+            out.crowd(if self.stage == Stage::Finish && !self.muted {
+                finish::cheers(self.time)
+            } else {
+                0.
+            });
         }
         self.dirty
-            || matches!(self.stage, Stage::Driving | Stage::Garage)
-            || self.stage == Stage::Results && self.time < 5.
+            || matches!(self.stage, Stage::Driving | Stage::Garage | Stage::Finish)
+            || self.stage == Stage::Results && self.time < 6.
     }
     pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
         let track = self.stage != Stage::Garage;
@@ -293,6 +331,7 @@ impl Rally {
         }
         let mut s = Scene::arcade(w, h, track);
         if !track {
+            crate::launcher::starlight(&mut s, self.time, true);
             for i in 0..4 {
                 models::vehicle(
                     &mut s,
@@ -305,47 +344,53 @@ impl Rally {
                 );
             }
         } else {
+            let ending = matches!(self.stage, Stage::Finish | Stage::Results);
+            let elapsed = if ending {
+                self.time.min(finish::PODIUM)
+            } else {
+                0.
+            };
+            scenery::animate(
+                &mut s,
+                TRACKS[self.course].location,
+                self.race.time + elapsed,
+            );
             models::trackside(&mut s, &self.race);
             for (i, d) in self.race.drivers.iter().enumerate() {
-                if d.finish.is_some() {
+                if ending || d.finish.is_some() {
+                    finish::coast(&mut s, &self.race, i, elapsed);
                     continue;
                 }
                 models::effect(&mut s, d);
+                let pos = d.pos - Vec2::Y * d.height * 0.64;
                 if d.power() == Some(race::Power::Turbo) {
                     let f = Vec2::from_angle(d.angle);
                     for v in [-1., 1.] {
-                        let tip = d.pos + f.perp() * v * 9. - f * 17.;
+                        let tip = pos + f.perp() * v * 9. - f * 17.;
                         let length = 24. + 9. * (self.time * 41.).sin();
                         s.triangle(
                             [tip - f.perp() * 4., tip + f.perp() * 4., tip - f * length]
-                                .map(|p| p.extend((d.pos.y - 400.) * 0.43)),
+                                .map(|p| p.extend((d.pos.y - 400.) * 0.43 + d.height)),
                             [0.31, 1., 0.92, 1.],
                         );
                     }
                 }
-                models::vehicle(
-                    &mut s,
-                    d.model,
-                    i,
-                    d.pos,
-                    d.angle + d.spin / pinball::SPIN_TIME * std::f32::consts::TAU,
-                    0.91,
-                    d.progress / 7.,
-                );
+                models::racing_toy(&mut s, d, i, 1.);
                 if i < self.players {
-                    let above = d.pos - glam::vec2(0., 36.);
-                    let below = d.pos.y < 132.
+                    let above = pos - glam::vec2(0., 36.);
+                    let below = pos.y < 132.
                         || (d.pos.y < 690.
                             && self.race.drivers.iter().any(|other| {
                                 other.finish.is_none() && other.pos.distance(above) < 31.
                             }));
-                    models::pointer(&mut s, d.pos, i, below);
+                    models::pointer(&mut s, pos, i, below);
                     models::bonus(&mut s, d, d.pos.y < 161. || (d.pos.y < 673. && !below));
                 }
             }
-            s.controls(true);
-            if self.stage == Stage::Results {
-                s.celebrate(self.time);
+            if ending {
+                finish::scene(&mut s, self);
+            } else {
+                s.controls(true);
             }
         }
         s
@@ -368,6 +413,8 @@ mod tests {
         assert_eq!(r.music(), Theme::Pocket);
         r.race.drivers[0].progress = 2.2 * r.race.track.length;
         assert_eq!(r.music(), Theme::FinalLap);
+        r.stage = Stage::Finish;
+        assert_eq!(r.music(), Theme::Best);
         r.stage = Stage::Results;
         assert_eq!(r.music(), Theme::Best);
         r.race.drivers[1].finish = Some(4.);
@@ -452,7 +499,8 @@ mod tests {
             click(&mut r, 1120., 39.);
             click(&mut r, 600., 455.);
             assert_eq!(r.stage, Stage::Garage);
-            assert!(click(&mut r, 140., 68.));
+            assert!(!click(&mut r, 140., 68.));
+            assert!(click(&mut r, 36., 48.));
         }
     }
 
@@ -473,12 +521,46 @@ mod tests {
         d.angle = dir.to_angle();
         d.progress = last - 1.;
         rally.tick(0.1, None);
-        assert_eq!(rally.stage, Stage::Results);
+        assert_eq!(rally.stage, Stage::Finish);
         assert_eq!(rally.race.order()[..2], [0, 1]);
+        let time = rally.race.time;
+        let locked = rally.race.drivers.map(|d| (d.progress, d.score, d.finish));
+        for _ in 0..16 {
+            rally.tick(0.25, None);
+        }
+        assert_eq!(rally.stage, Stage::Results);
+        assert_eq!(time, rally.race.time);
+        assert_eq!(
+            locked,
+            rally.race.drivers.map(|d| (d.progress, d.score, d.finish))
+        );
         rally.key(Enter, true);
         assert_eq!(rally.stage, Stage::Driving);
         assert!(rally.race.drivers.iter().all(|d| d.finish.is_none()));
         assert_eq!(rally.race.time, -3.);
         assert!(rally.race.drivers.iter().all(|d| d.score == 0));
+    }
+
+    #[test]
+    fn skipping_the_presentation_cannot_trigger_a_rematch() {
+        let mut r = Rally::preview("results", 6, Some(0.75));
+        assert_eq!(r.stage, Stage::Finish);
+        r.key(KeyR, true);
+        assert_eq!(r.stage, Stage::Finish);
+        click(&mut r, 1120., 39.);
+        assert_eq!(r.stage, Stage::Results);
+        click(&mut r, 478., 723.);
+        assert_eq!(r.stage, Stage::Garage);
+
+        for key in [Space, Enter, Escape] {
+            let mut r = Rally::preview("results", 0, Some(finish::PODIUM + 0.3));
+            r.key(key, true);
+            r.key(key, false);
+            assert_eq!(r.stage, Stage::Results);
+            assert!(r.race.complete());
+            click(&mut r, 722., 723.);
+            assert_eq!(r.stage, Stage::Driving);
+            assert_eq!(r.race.time, -3.);
+        }
     }
 }

@@ -2,7 +2,7 @@
 //! so reversing over the stripe cannot award laps.
 use super::{
     pinball::{BONUS_TIME, HIT_POINTS, PAD_POINTS, Pinball},
-    tracks::TRACKS,
+    tracks::{Location, TRACKS},
 };
 use glam::{Vec2, vec2};
 use std::f32::consts::PI;
@@ -60,10 +60,13 @@ pub struct Pad {
 }
 
 pub struct Track {
+    pub location: Location,
+    pub crossings: [f32; 3],
     pub path: Vec<Vec2>,
     distance: Vec<f32>,
     pub length: f32,
     pub pads: Vec<Pad>,
+    pub ramps: Vec<f32>,
 }
 impl Track {
     pub fn new(id: usize) -> Self {
@@ -93,10 +96,13 @@ impl Track {
         let length = distance.last().unwrap() + path[path.len() - 2].distance(path[0]);
         distance.push(length);
         let mut track = Self {
+            location: TRACKS[id].location,
+            crossings: [0.; 3],
             path,
             distance,
             length,
             pads: Vec::new(),
+            ramps: Vec::new(),
         };
         // Prefer straight approaches so the outside edge of a pad stays on the road.
         for (i, fraction) in [0.09, 0.34, 0.59, 0.84].into_iter().enumerate() {
@@ -129,6 +135,20 @@ impl Track {
                 lane,
                 power: Power::ALL[(i + id) % Power::ALL.len()],
             });
+        }
+        // Leave room for animals on the inside of the tighter hairpins.
+        for (i, s) in track.crossings.iter_mut().enumerate() {
+            let start = track.pads[i].s;
+            let offset = match (track.location, i) {
+                (Location::Blackboard, 2) => -70.,
+                (Location::Candy, 2) => 40.,
+                (Location::Space, 2) => -25.,
+                _ => 0.,
+            };
+            *s = start + (track.pads[i + 1].s - start) * 0.53 + offset;
+        }
+        for &i in TRACKS[id].jumps {
+            track.ramps.push(track.crossings[i] - 55.);
         }
         track
     }
@@ -234,6 +254,8 @@ pub struct Driver {
     pub remaining: f32,
     collected: [usize; 4],
     pub slide: f32,
+    pub height: f32,
+    pub vertical_speed: f32,
     pub score: u32,
     pub spin: f32,
     pub bonus: u32,
@@ -281,6 +303,9 @@ impl Driver {
 
     fn collect(&mut self, track: &Track) -> bool {
         let lap = self.lap(track);
+        if self.height > 0. {
+            return false;
+        }
         for (index, pad) in track.pads.iter().enumerate() {
             if self.collected[index] < lap
                 && self.pos.distance_squared(pad.center) <= PAD_RADIUS * PAD_RADIUS
@@ -341,7 +366,11 @@ impl Driver {
         {
             let mut best = f32::INFINITY;
             for (j, rival) in grid.iter().enumerate() {
-                if i == j || rival.finish.is_some() || rival.power == Some(Power::Shield) {
+                if i == j
+                    || (self.height - rival.height).abs() > 18.
+                    || rival.finish.is_some()
+                    || rival.power == Some(Power::Shield)
+                {
                     continue;
                 }
                 let delta = rival.pos - self.pos;
@@ -385,7 +414,7 @@ impl Driver {
     fn bump(&mut self, other: &mut Self) -> bool {
         let offset = self.pos - other.pos;
         let depth = 36. - offset.length();
-        if depth <= 0. {
+        if depth <= 0. || (self.height - other.height).abs() > 18. {
             return false;
         }
         let n = offset.try_normalize().unwrap_or(Vec2::X);
@@ -439,6 +468,24 @@ impl Driver {
         hard
     }
 
+    fn take_off(&mut self, track: &Track, previous: f32) -> bool {
+        if self.height > 0. || self.progress <= previous {
+            return false;
+        }
+        for &ramp in &track.ramps {
+            let since = (self.progress - ramp).rem_euclid(track.length);
+            if since >= self.progress - previous {
+                continue;
+            }
+            let speed = self.velocity.dot(track.sample(ramp).1);
+            if speed > 65. {
+                self.vertical_speed = 180. + speed.min(300.) * 0.32;
+                return true;
+            }
+        }
+        false
+    }
+
     fn steer(&mut self, controls: Controls) {
         self.steering = controls.steering;
         self.remaining = (self.remaining - STEP).max(0.);
@@ -449,6 +496,20 @@ impl Driver {
         self.spin = (self.spin - STEP).max(0.);
         self.bonus_time = (self.bonus_time - STEP).max(0.);
         self.attack_delay = (self.attack_delay - STEP).max(0.);
+        if self.height > 0. || self.vertical_speed > 0. {
+            // Momentum carries the car off the lip. Allow a small amount of
+            // air steering, but no braking or acceleration until touchdown.
+            self.vertical_speed -= 840. * STEP;
+            self.height = (self.height + self.vertical_speed * STEP).max(0.);
+            if self.height == 0. {
+                self.vertical_speed = 0.;
+            }
+            let turn = self.steering * 1.6 * STEP;
+            self.angle += turn;
+            self.velocity = Vec2::from_angle(turn).rotate(self.velocity);
+            self.pos += self.velocity * STEP;
+            return;
+        }
         let [top, mut handling, mut grip] = [
             [240., 3.55, 8.5],
             [211., 4.4, 15.],
@@ -485,6 +546,7 @@ impl Driver {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cue {
     Tick,
+    Jump,
     Go,
     Boost,
     Lap,
@@ -522,6 +584,8 @@ impl Race {
                 remaining: 0.,
                 collected: [0; 4],
                 slide: 0.,
+                height: 0.,
+                vertical_speed: 0.,
                 spin: 0.,
                 score: 0,
                 bonus: 0,
@@ -535,7 +599,7 @@ impl Race {
             }
         });
         Self {
-            pinball: Pinball::new(&track, course),
+            pinball: Pinball::new(&track),
             track,
             drivers,
             time: -3.,
@@ -595,7 +659,9 @@ impl Race {
             let prev = Vec2::from_angle(d.angle);
             d.steer(controls);
             let dir = Vec2::from_angle(d.angle);
-            if dir.perp_dot(d.velocity).abs() > 36. || (braking && d.velocity.length() > 110.) {
+            if grid[i].height == 0.
+                && (dir.perp_dot(d.velocity).abs() > 36. || (braking && d.velocity.length() > 110.))
+            {
                 for offset in [-10., 10.] {
                     let wheel =
                         |p: Vec2, f: Vec2, edge: f32| p - f * 12. + f.perp() * (offset + edge);
@@ -647,6 +713,9 @@ impl Race {
                     d.angle += f.angle_to(if f.dot(dir) > 0. { dir } else { -dir }) * STEP * 5.;
                 }
             }
+            if d.take_off(&self.track, grid[i].progress) && i < self.players {
+                self.cues.push(Cue::Jump);
+            }
             if d.collect(&self.track) && i < self.players {
                 self.cues.push(Cue::Boost);
             }
@@ -691,6 +760,52 @@ impl Race {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ramps_launch_once_per_forward_pass_and_land_on_the_road() {
+        let mut jumping = 0;
+        for (id, course) in TRACKS.iter().enumerate() {
+            assert!(TRACKS[..id].iter().all(|c| c.location != course.location));
+            let mut race = Race::new(id, 1, [0; 4], true);
+            jumping += usize::from(!race.track.ramps.is_empty());
+            race.time = 0.;
+            for d in &mut race.drivers[1..] {
+                d.finish = Some(0.);
+            }
+            for ramp in race.track.ramps.clone() {
+                let d = &mut race.drivers[0];
+                let s = ramp + race.track.length;
+                let (pos, dir) = race.track.sample(s - 1.);
+                d.progress = s + 1.;
+                d.velocity = -dir * 190.;
+                assert!(!d.take_off(&race.track, s - 1.));
+                d.velocity = dir * 190.;
+                assert!(!d.take_off(&race.track, s + 2.));
+                d.progress = s - 1.;
+                d.pos = pos;
+                d.angle = dir.to_angle();
+                race.cues.clear();
+                let mut peak = 0.0_f32;
+                for _ in 0..95 {
+                    race.step(&[Input::default(); 4]);
+                    let d = &race.drivers[0];
+                    peak = peak.max(d.height);
+                    if d.height > 18. {
+                        let mut air = *d;
+                        let mut ground = *d;
+                        ground.height = 0.;
+                        assert!(!air.bump(&mut ground));
+                        assert_eq!(air.pos, ground.pos);
+                    }
+                }
+                assert!(peak > 28., "{}", course.name);
+                assert_eq!(race.cues.iter().filter(|&&c| c == Cue::Jump).count(), 1);
+                assert_eq!(race.drivers[0].height, 0.);
+                assert!(race.drivers[0].progress > s + 65.);
+            }
+        }
+        assert!((2..TRACKS.len()).contains(&jumping));
+    }
+
     #[test]
     fn pads_require_accurate_forward_driving_and_reset_each_lap() {
         for course in 0..TRACKS.len() {

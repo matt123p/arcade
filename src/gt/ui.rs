@@ -62,6 +62,10 @@ fn clock(time: f32) -> String {
         centis % 100
     )
 }
+pub(super) fn mute_x(racing: bool) -> f32 {
+    if racing { 976. } else { 1110. }
+}
+
 pub(super) fn overlay(f: &Fonts, r: &Race, h: &Hud, board: &Board) -> Pixmap {
     use Action::*;
     let mut c = Canvas::new(1200, 800, 2);
@@ -90,28 +94,21 @@ pub(super) fn overlay(f: &Fonts, r: &Race, h: &Hud, board: &Board) -> Pixmap {
     if matches!(r.phase, Phase::Result | Phase::Paused) {
         c.fill(&rounded(0., 0., 1200., 800., 0.), INK, 101);
     }
+    if racing {
+        button(&mut c, 1118., 47., 116., Pause, "Pause  ·  P");
+    } else {
+        crate::launcher::HOME.draw(&mut c, h.hover == Some(Arcade));
+    }
     button(
         &mut c,
-        1118.,
-        47.,
-        116.,
-        if racing { Pause } else { Arcade },
-        if racing {
-            "Pause  ·  P"
-        } else {
-            "‹  Arcade"
-        },
-    );
-    button(
-        &mut c,
-        976.,
+        mute_x(racing),
         47.,
         132.,
         Mute,
         if h.muted { "FX off" } else { "FX on" },
     );
     if r.phase == Phase::Menu {
-        c.fill(&rounded(38., 72., 450., 538., 22.), INK, 238);
+        c.fill(&rounded(38., 82., 450., 528., 22.), INK, 238);
         let t = c.t;
         c.t = t
             .pre_translate(261., 148.)

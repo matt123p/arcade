@@ -43,6 +43,8 @@ struct Vertex {
     kind: i32,
 }
 
+const VERTEX_BUFFER_BYTES: u64 = 12_000_000;
+
 pub struct Scene {
     vertices: Vec<Vertex>,
     extent: Vec2,
@@ -79,6 +81,9 @@ impl Scene {
             ],
             -2,
         );
+        if let Some(t) = back_time {
+            s.forest_lights(t);
+        }
         s
     }
 
@@ -149,6 +154,30 @@ impl Scene {
             s.controls(false);
         }
         s
+    }
+
+    pub fn neon(w: u32, h: u32, min: Vec2, max: Vec2, index: u32, params: [f32; 4]) -> Self {
+        let mut s = Self::arcade(w, h, true);
+        // Screen-space layers behind the playfield, independent of table tilt.
+        for v in &mut s.vertices {
+            v.position[2] = 0.8;
+        }
+        s.quad([Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|uv| {
+            let p = min + (max - min) * uv;
+            let ndc = (p - vec2(600., 400.)) * vec2(2., -2.) / s.extent;
+            Vertex {
+                position: [ndc.x, ndc.y, 0.65],
+                uv: uv.into(),
+                tint: params,
+                kind: -11 - index as i32,
+            }
+        }));
+        s
+    }
+
+    #[cfg(test)]
+    pub fn fits_vertex_buffer(&self) -> bool {
+        std::mem::size_of_val(self.vertices.as_slice()) as u64 <= VERTEX_BUFFER_BYTES
     }
 
     pub fn drive(w: u32, h: u32) -> Self {
@@ -238,6 +267,36 @@ impl Scene {
         );
     }
 
+    // Animate pieces of a cached HUD independently in screen coordinates.
+    pub fn overlay_piece(&mut self, rect: [f32; 4], shift: Vec2, scale: f32, alpha: f32) {
+        if alpha <= 0. || scale <= 0. {
+            return;
+        }
+        let [x, y, w, h] = rect;
+        let center = vec2(x + w * 0.5, y + h * 0.5);
+        self.quad(
+            [
+                vec2(x, y),
+                vec2(x + w, y),
+                vec2(x + w, y + h),
+                vec2(x, y + h),
+            ]
+            .map(|p| {
+                let xy = center + (p - center) * scale + shift - vec2(600., 400.);
+                Vertex {
+                    position: [
+                        (2. * xy.x) / self.extent.x,
+                        (-2. * xy.y) / self.extent.y,
+                        0.26,
+                    ],
+                    uv: (p / vec2(1200., 800.)).into(),
+                    tint: [alpha; 4],
+                    kind: -3,
+                }
+            }),
+        );
+    }
+
     // Shared shader inputs for the printed deck and the selected thumbnail.
     fn back_params(theme: Theme, light: f32, time: f32) -> [f32; 4] {
         [light, theme.index() as f32, 0., time]
@@ -255,6 +314,50 @@ impl Scene {
             self.vertex(pos, uv, params, -6)
         });
         self.quad(points);
+    }
+
+    // These lights share the plane of the painted background. Later layers
+    // (cards, cars and controls) occlude them normally.
+    pub fn light(&mut self, p: Vec2, radius: f32, z: f32, rgb: u32, strength: f32) {
+        self.flat(
+            p,
+            Vec2::splat(2. * radius),
+            z,
+            -Vec2::ONE,
+            Vec2::ONE,
+            crate::model::color(rgb, strength),
+            -9,
+        );
+    }
+
+    pub fn aurora(&mut self, t: f32) {
+        self.flat(
+            vec2(600., 130.),
+            vec2(1200., 260.),
+            -98.,
+            Vec2::ZERO,
+            Vec2::ONE,
+            [t, 0., 0., 0.],
+            -10,
+        );
+    }
+
+    fn forest_lights(&mut self, t: f32) {
+        let mut rng = fastrand::Rng::with_seed(151);
+        for i in 0..54 {
+            let u = i as f32;
+            let phase = u * 2.4 + t * (1. + (i % 3) as f32);
+            let glow = (0.5 + 0.5 * phase.cos()).powi(3);
+            let mut uv = vec2(rng.f32(), 0.15 + rng.f32() * 0.61);
+            let low = uv.y > 0.49;
+            if low {
+                uv += vec2((t + u).sin(), (t - u).cos()) * 0.009;
+            }
+            let p = vec2(600., 400.) + (uv - 0.5) * self.extent;
+            let hue = if low { 0xffec93 } else { 0xd4faff };
+            self.light(p, 9., -155., hue, 0.11 * glow);
+            self.light(p, 2.4, -154., hue, 0.44 * glow);
+        }
     }
 
     pub fn glow(&mut self, xy: Vec2, z: f32, color: [f32; 4]) {
@@ -478,6 +581,7 @@ impl Gpu {
             ));
         }
         code.push_str(include_str!("solitaire/table.wgsl"));
+        code.push_str(include_str!("neon.wgsl"));
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Table"),
             source: ShaderSource::Wgsl(code.into()),
@@ -527,7 +631,7 @@ impl Gpu {
         });
         let buffer = device.create_buffer(&BufferDescriptor {
             label: None,
-            size: 12_000_000,
+            size: VERTEX_BUFFER_BYTES,
             usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -756,6 +860,119 @@ mod tests {
     use crate::solitaire::play::{FIRST, Play, slot};
 
     #[test]
+    fn rounded_character_and_acorn_caps_stay_closed_as_they_rotate() {
+        for (size, bevel) in [
+            ([36., 29., 26.], 12.), // rabbit
+            ([58., 42., 38.], 17.), // squirrel
+            ([36., 34., 30.], 15.), // chick
+            ([30., 29., 28.], 13.), // acorn
+            ([37., 14., 36.], 6.),  // acorn cap
+        ] {
+            for angle in 0..16 {
+                let mut s = Scene::arcade(1200, 800, true);
+                s.vertices.clear();
+                crate::model::Model {
+                    scene: &mut s,
+                    origin: vec3(600., 400., 150.),
+                    matrix: Mat3::from_rotation_z(angle as f32 * 0.4) * Mat3::from_rotation_y(0.24),
+                }
+                .body([0.; 3], size, bevel, 0xffffff);
+                // The projected body centre must be inside an opaque triangle.
+                let covered = s.vertices.as_chunks::<3>().0.iter().any(|tri| {
+                    let [a, b, c] = [0, 1, 2].map(|i| Vec3::from_array(tri[i].position).truncate());
+                    tri[0].tint[3] == 1.
+                        && a.perp_dot(b) <= 0.
+                        && b.perp_dot(c) <= 0.
+                        && c.perp_dot(a) <= 0.
+                });
+                assert!(covered, "hole in {size:?} at rotation {angle}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a graphics adapter"]
+    fn neon_scenes_move_in_silence_and_respond_to_music() {
+        let gpu =
+            futures_lite::future::block_on(Gpu::new(&gpu::Instance::default(), None, 360, 240));
+        let mut frames = Vec::new();
+        for id in 0..20 {
+            let frame = |params| {
+                let scene = Scene::neon(360, 240, Vec2::ZERO, vec2(1200., 800.), id, params);
+                gpu.screenshot(scene, 360, 240)
+            };
+            let still = frame([1., 0., 0., 0.]);
+            let changed = |other: &tiny_skia::Pixmap| {
+                still
+                    .pixels()
+                    .iter()
+                    .zip(other.pixels())
+                    .filter(|(a, b)| a != b)
+                    .count()
+            };
+            assert!(
+                changed(&frame([2., 0., 0., 0.])) > 1000,
+                "static scene {id}"
+            );
+            assert!(
+                changed(&frame([1., 0.6, 0.5, 0.])) > 1000,
+                "no spectrum response {id}"
+            );
+            assert!(
+                changed(&frame([1., 0., 0., 1.])) > 1000,
+                "no beat response {id}"
+            );
+            assert!(
+                frames.iter().all(|prior| changed(prior) > 10000),
+                "duplicate scene {id}"
+            );
+            frames.push(still);
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a graphics adapter"]
+    fn neon_controls_change_only_the_lights_and_pause_freezes_them() {
+        use winit::keyboard::KeyCode::{KeyB, KeyP};
+        let gpu =
+            futures_lite::future::block_on(Gpu::new(&gpu::Instance::default(), None, 1200, 800));
+        let layer = |s: &Scene| {
+            let v = s.vertices.iter().find(|v| v.kind <= -11).unwrap();
+            (v.kind, v.tint)
+        };
+        let outside = |mut s: Scene| {
+            s.vertices.retain(|v| v.kind > -11);
+            s.vertices
+        };
+        let check = |before: Scene, after: Scene, paused: Scene, later: Scene| {
+            assert_eq!(layer(&before).0 - 1, layer(&after).0);
+            let a = outside(before);
+            let b = outside(after);
+            assert!(bytemuck::cast_slice::<_, u8>(&a) == bytemuck::cast_slice::<_, u8>(&b));
+            assert_eq!(layer(&paused), layer(&later));
+        };
+        let mut patrol = crate::shooter::Patrol::preview("battle", 1, None);
+        let before = patrol.render(&gpu, 1200, 800);
+        patrol.key(KeyB, true);
+        patrol.key(KeyB, false);
+        let after = patrol.render(&gpu, 1200, 800);
+        patrol.key(KeyP, true);
+        let paused = patrol.render(&gpu, 1200, 800);
+        patrol.tick(0.5, None);
+        check(before, after, paused, patrol.render(&gpu, 1200, 800));
+
+        let mut prism = crate::prism::Prism::preview(true, 1, Some(3.));
+        let before = prism.render(&gpu, 1200, 800);
+        prism.key(KeyB, true);
+        prism.key(KeyB, false);
+        let after = prism.render(&gpu, 1200, 800);
+        prism.key(KeyP, true);
+        let paused = prism.render(&gpu, 1200, 800);
+        prism.tick(0.5, None);
+        check(before, after, paused, prism.render(&gpu, 1200, 800));
+    }
+
+    #[test]
     #[ignore = "needs a graphics adapter"]
     fn only_card_backs_shimmer() {
         let mut gpu =
@@ -766,10 +983,30 @@ mod tests {
             p.tick(2.);
             p.look.theme = mode;
             gpu.ui(&crate::solitaire::ui::draw(&p, &gpu.fonts), mode);
-            let shot = |p: &Play| gpu.screenshot(p.scene(1200, 800), 1200, 800);
-            let first = shot(&p);
+            // Check that the forest moves, then isolate the card layer for
+            // the strict pixel bounds below.
+            let shot = |p: &Play, lights: bool| {
+                let mut scene = p.scene(1200, 800);
+                if !lights {
+                    scene.vertices.retain(|v| v.kind != -9);
+                }
+                gpu.screenshot(scene, 1200, 800)
+            };
+            let first = shot(&p, false);
+            let forest = shot(&p, true);
             p.tick(std::f32::consts::FRAC_PI_2);
-            let second = shot(&p);
+            let second = shot(&p, false);
+            let later = shot(&p, true);
+            let sky_changes = (96..735)
+                .flat_map(|y| {
+                    [0..60, 1140..1200]
+                        .into_iter()
+                        .flatten()
+                        .map(move |x| y * 1200 + x)
+                })
+                .filter(|&i: &usize| forest.pixels()[i] != later.pixels()[i])
+                .count();
+            assert!(sky_changes > 0, "no motion in the forest");
             let mut count = 0;
             let mut stock = 0;
             let mut visible = 0;
@@ -809,12 +1046,12 @@ mod tests {
             // of high-contrast motion to ten percent of a 124 x 168 card.
             assert!(visible < 2084, "{mode:?} effect too broad");
             p.look.animate = false;
-            let still = shot(&p);
+            let still = shot(&p, true);
             p.tick(1.75);
-            assert!(still.data() == shot(&p).data());
+            assert!(still.data() == shot(&p, true).data());
             p.look.animate = true;
             p.command(crate::solitaire::play::Button::Modes);
-            assert!(p.animating_backs());
+            assert!(p.animating_table());
             gpu.ui(&crate::solitaire::ui::draw(&p, &gpu.fonts), mode);
             let shot = |p: &Play| gpu.screenshot(p.scene(1200, 800), 1200, 800);
             let start = shot(&p);
@@ -834,7 +1071,7 @@ mod tests {
             }
             assert!(changes > 0);
             p.command(crate::solitaire::play::Button::Motion);
-            assert!(!p.animating_backs());
+            assert!(!p.animating_table());
             p.command(crate::solitaire::play::Button::Cancel);
         }
     }

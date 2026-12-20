@@ -26,6 +26,7 @@ pub struct Acorn {
     pub angle: f32,
     deck: usize,
     fall: f32,
+    toss: f32,
     jumped: bool,
     pub golden: bool,
 }
@@ -36,9 +37,21 @@ impl Acorn {
             angle: x / RADIUS,
             deck,
             fall: 0.,
+            toss: 0.,
             jumped: false,
             golden,
         }
+    }
+    pub fn thrown(level: &Level, golden: bool) -> Self {
+        let mut nut = Self::new(level, level.top(), level.release(), golden);
+        nut.angle = 0.;
+        nut.toss = 0.30;
+        nut.pos.y -= nut.lift();
+        nut
+    }
+    // Ballistic height above the sloping branch, measured backwards from landing.
+    fn lift(&self) -> f32 {
+        self.toss * (330. - 0.5 * GRAVITY * self.toss)
     }
     fn step(&mut self, dt: f32, speed: f32, level: &Level) -> bool {
         let row = level.rows[self.deck];
@@ -63,7 +76,10 @@ impl Acorn {
         } else {
             self.pos.x += travel;
             self.pos.y = row.height(self.pos.x) - RADIUS;
-            if self.golden
+            if self.toss > 0. {
+                self.toss = (self.toss - dt).max(0.);
+                self.pos.y -= self.lift();
+            } else if self.golden
                 && let Some((a, b)) = row.gap
                 && (a..b).contains(&self.pos.x)
             {
@@ -103,6 +119,7 @@ pub struct Game {
     pub immune: f32,
     pub hit: Option<Impact<Vec2>>,
     pub next_nut: f32,
+    pub since_throw: f32,
     pub clear: f32,
     pub sounds: Vec<Cue>,
     motion: Motion,
@@ -131,6 +148,7 @@ impl Game {
             immune: 0.,
             hit: None,
             next_nut: 0.,
+            since_throw: 0.,
             clear: 0.,
             sounds: vec![],
             motion: Motion::Ground,
@@ -155,6 +173,7 @@ impl Game {
         self.immune = 0.;
         self.elapsed = 0.;
         self.next_nut = 1.25;
+        self.since_throw = 1.;
         self.nuts.clear();
         self.carrots.clear();
         for (deck, row) in level.rows.iter().enumerate() {
@@ -305,14 +324,11 @@ impl Game {
     fn hazards(&mut self, dt: f32) {
         let level = self.level;
         let speed = self.speed();
+        self.since_throw += dt;
         self.next_nut -= dt;
         if self.next_nut <= 0. {
-            self.nuts.push(Acorn::new(
-                level,
-                level.top(),
-                level.release(),
-                self.next_golden(),
-            ));
+            self.nuts.push(Acorn::thrown(level, self.next_golden()));
+            self.since_throw = 0.;
             let cadence = 2.35 - (self.stage - 1).min(10) as f32 * 0.09;
             self.next_nut = cadence * [1., 0.83, 1.14, 0.94][self.wave as usize % 4];
             self.wave += 1;
@@ -332,6 +348,7 @@ impl Game {
                 && self.immune <= 0.
                 && nut.deck == self.deck
                 && nut.fall == 0.
+                && nut.toss == 0.
                 && matches!(self.motion, Motion::Air(_))
                 && delta.x.abs() < 6.
                 && delta.y > 12.
@@ -483,6 +500,39 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn throws_leave_the_paw_then_land_on_the_top_branch_in_both_directions() {
+        for stage in 1..=8 {
+            let mut g = Game::new();
+            g.stage = stage;
+            g.setup();
+            g.start();
+            g.nuts.clear();
+            g.wave = 1;
+            g.next_nut = STEP;
+            let release = Acorn::thrown(g.level, g.next_golden());
+            let roof = g.level.rows[g.level.top()];
+            g.step(STEP);
+            assert_eq!(g.nuts.len(), 1);
+            assert_eq!(g.nuts[0].golden, stage >= 2);
+            assert!(g.nuts[0].pos.distance(release.pos) < 4.);
+            assert!(g.nuts[0].pos.y < release.pos.y);
+            g.pause();
+            let pos = g.nuts[0].pos;
+            g.step(0.5);
+            assert_eq!(g.nuts[0].pos, pos);
+            assert_eq!(g.since_throw, 0.);
+            g.start();
+            for _ in 0..40 {
+                g.step(STEP);
+            }
+            let a = &g.nuts[0];
+            assert!((a.pos.x - release.pos.x) * roof.direction() > 60.);
+            assert_eq!(a.pos.y, roof.height(a.pos.x) - RADIUS);
+            assert_eq!(a.toss, 0.);
         }
     }
 

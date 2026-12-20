@@ -1,5 +1,9 @@
 //! Shared pinball targets. Each toy can light each target once per lap.
-use super::race::{Cue, Driver, STEP, Track};
+use super::{
+    race::{Cue, Driver, STEP, Track},
+    tracks::Location,
+    trails::Trail,
+};
 use glam::Vec2;
 
 pub const SPRING_POINTS: u32 = 250;
@@ -43,41 +47,90 @@ impl Target {
     }
 }
 
-#[derive(Clone, Copy)]
-pub enum Animal {
-    Rabbit,
-    Duck,
-    Frog,
-}
+// The scenic part is reversible. Only the span between kerbs is a target.
+const WALK: f32 = 1.35;
+const EMERGE: f32 = 0.24;
+const DURATION: f32 = CROSS_TIME + WALK + EMERGE;
 
 pub struct Crossing {
-    pub animal: Animal,
-    pub dir: Vec2,
+    pub location: Location,
+    pub trail: Trail,
     pub age: f32,
     pub hop: f32,
     center: Vec2,
+    kerb: Vec2,
+    returning: bool,
     hit: [bool; 4],
 }
 impl Crossing {
+    fn new(track: &Track, route: usize, returning: bool) -> Self {
+        let location = track.location;
+        let trail = location.trails()[route];
+        let (center, tangent) = track.sample(track.crossings[route]);
+        Self {
+            location,
+            trail,
+            age: 0.,
+            hop: 0.,
+            center,
+            kerb: trail.kerb(center, tangent.perp()),
+            returning,
+            hit: [false; 4],
+        }
+    }
+
+    // Time relative to the kerb nearest the prop, in the outbound direction.
+    fn road_time(&self, age: f32) -> f32 {
+        if self.returning {
+            CROSS_TIME - age
+        } else {
+            age - WALK - EMERGE
+        }
+    }
+
+    pub fn active(&self) -> bool {
+        (0. ..=CROSS_TIME).contains(&self.road_time(self.age))
+    }
+
+    pub fn position_at(&self, age: f32) -> Vec2 {
+        let t = self.road_time(age);
+        if t < 0. {
+            self.trail.point(self.kerb, (1. + t / WALK).max(0.))
+        } else {
+            self.kerb.lerp(self.center, 2. * t / CROSS_TIME)
+        }
+    }
+
     pub fn pos(&self) -> Vec2 {
-        self.center + self.dir * (self.age / CROSS_TIME - 0.5) * 176.
+        self.position_at(self.age)
+    }
+
+    pub fn emergence(&self) -> f32 {
+        (self.landmark_time() / EMERGE).clamp(0., 1.)
+    }
+
+    pub fn landmark_time(&self) -> f32 {
+        self.road_time(self.age) + WALK + EMERGE
+    }
+
+    pub fn scale(&self) -> f32 {
+        self.emergence()
+            .min(((CROSS_TIME - self.road_time(self.age)) / 0.17).clamp(0., 1.))
     }
 }
 
 pub struct Pinball {
     pub targets: Vec<Target>,
     pub crossing: Option<Crossing>,
-    routes: [f32; 3],
     ready_at: f32,
-    next: usize,
+    returning: [bool; 3],
 }
 
 impl Pinball {
-    pub fn new(track: &Track, course: usize) -> Self {
+    pub fn new(track: &Track) -> Self {
         let mut targets = Vec::new();
-        let mut routes = [0.; 3];
         // Reserve the gaps between power pads. Leave the starting grid clear.
-        for (i, slot) in routes.iter_mut().enumerate() {
+        for i in 0..track.crossings.len() {
             let pad = track.pads[i];
             let gap = track.pads[i + 1].s - pad.s;
             targets.push(Target::new(
@@ -86,7 +139,6 @@ impl Pinball {
                 -pad.lane,
                 Kind::Spring,
             ));
-            *slot = pad.s + gap * 0.53;
             for j in -1..=1 {
                 targets.push(Target::new(
                     track,
@@ -108,9 +160,8 @@ impl Pinball {
         Self {
             targets,
             crossing: None,
-            routes,
             ready_at: 0.,
-            next: course,
+            returning: [false; 3],
         }
     }
 
@@ -118,7 +169,7 @@ impl Pinball {
         if let Some(c) = &mut self.crossing {
             c.age += STEP;
             c.hop = (c.hop - STEP).max(0.);
-            if c.age >= CROSS_TIME {
+            if c.age >= DURATION {
                 self.crossing = None;
             }
             return;
@@ -126,30 +177,24 @@ impl Pinball {
         if time < self.ready_at {
             return;
         }
-        for s in self.routes {
-            // Start the crossing as the pack approaches so there is time to steer.
+        for (route, s) in track.crossings.into_iter().enumerate() {
+            // Allow for the walk from the scenery before crossing the road.
+            let returning = self.returning[route];
+            let approach = if returning {
+                0.
+            } else {
+                (WALK + EMERGE) * 175.
+            };
             if !drivers.iter().any(|d| {
                 d.finish.is_none()
                     && d.velocity.length_squared() > 40. * 40.
-                    && (190.0..255.0).contains(&(s - d.progress).rem_euclid(track.length))
+                    && (190.0..255.0 + approach)
+                        .contains(&(s - d.progress).rem_euclid(track.length))
             }) {
                 continue;
             }
-            let (center, tangent) = track.sample(s);
-            let dir = if self.next.is_multiple_of(2) {
-                tangent.perp()
-            } else {
-                -tangent.perp()
-            };
-            self.crossing = Some(Crossing {
-                animal: [Animal::Rabbit, Animal::Duck, Animal::Frog][self.next % 3],
-                center,
-                dir,
-                age: 0.,
-                hop: 0.,
-                hit: [false; 4],
-            });
-            self.next += 1;
+            self.crossing = Some(Crossing::new(track, route, returning));
+            self.returning[route] = !returning;
             self.ready_at = time + 4.5;
             break;
         }
@@ -168,7 +213,7 @@ impl Pinball {
             target.flash = (target.flash - STEP / FLASH).max(0.);
         }
         for (i, d) in drivers.iter_mut().enumerate() {
-            if d.finish.is_some() {
+            if d.finish.is_some() || d.height > 0. {
                 continue;
             }
             let lap = d.lap(track);
@@ -210,6 +255,7 @@ impl Pinball {
                 }
             }
             if let Some(c) = &mut self.crossing
+                && c.active()
                 && !c.hit[i]
                 && d.pos.distance_squared(c.pos()) < 30. * 30.
             {
@@ -237,6 +283,7 @@ impl Pinball {
 mod tests {
     use super::*;
     use crate::racing::race::{Input, Race};
+    use crate::racing::tracks::TRACKS;
 
     fn targets(r: &mut Race) {
         r.time += STEP;
@@ -291,14 +338,14 @@ mod tests {
     fn animal_hops_and_keeps_crossing_after_a_hit() {
         let mut r = Race::new(0, 1, [0; 4], true);
         r.time = 1.;
-        r.drivers[0].progress = r.pinball.routes[0] - 225.;
+        r.drivers[0].progress = r.track.crossings[0] - 225.;
         r.drivers[0].velocity = Vec2::X * 170.;
         targets(&mut r);
         let c = r.pinball.crossing.as_mut().unwrap();
         let start = c.pos();
-        c.age = CROSS_TIME / 2.;
+        c.age = WALK + EMERGE + CROSS_TIME / 2.;
         r.drivers[0].pos = c.pos();
-        r.drivers[0].progress = r.pinball.routes[0];
+        r.drivers[0].progress = r.track.crossings[0];
         targets(&mut r);
         assert!(r.drivers[0].velocity.length() > 300.);
         assert_eq!(r.drivers[0].spin, SPIN_TIME);
@@ -315,8 +362,53 @@ mod tests {
     }
 
     #[test]
+    fn trails_return_to_their_props_and_stay_off_the_road_until_the_kerb() {
+        for course in 0..TRACKS.len() {
+            let r = Race::new(course, 0, [0, 1, 2, 3], true);
+            for route in 0..r.track.crossings.len() {
+                let out = Crossing::new(&r.track, route, false);
+                let back = Crossing::new(&r.track, route, true);
+                assert_eq!(out.pos(), out.trail.anchor);
+                assert_eq!(back.position_at(DURATION), out.trail.anchor);
+                for frame in 0..=120 {
+                    let age = DURATION * frame as f32 / 120.;
+                    let p = out.position_at(age);
+                    assert!(p.distance(back.position_at(DURATION - age)) < 0.001);
+                    if age < WALK + EMERGE {
+                        assert!(
+                            r.track
+                                .path
+                                .iter()
+                                .all(|q| q.distance(p) > crate::racing::race::WIDTH),
+                            "course {course}, route {route} cuts across the road at {p}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn animals_at_props_and_airborne_drivers_cannot_trigger_hits() {
+        let mut r = Race::new(0, 1, [0; 4], true);
+        let mut c = Crossing::new(&r.track, 0, false);
+        c.age = EMERGE;
+        r.drivers[0].pos = c.pos();
+        r.pinball.crossing = Some(c);
+        targets(&mut r);
+        assert_eq!(r.drivers[0].score, 0);
+        let c = r.pinball.crossing.as_mut().unwrap();
+        c.age = EMERGE + WALK + CROSS_TIME / 2.;
+        r.drivers[0].pos = c.pos();
+        r.drivers[0].height = 12.;
+        targets(&mut r);
+        assert_eq!(r.drivers[0].score, 0);
+        assert_eq!(r.drivers[0].spin, 0.);
+    }
+
+    #[test]
     fn all_tracks_have_reachable_targets_and_crossings() {
-        for course in 0..super::super::TRACKS.len() {
+        for course in 0..TRACKS.len() {
             let mut r = Race::new(course, 0, [0, 1, 2, 3], true);
             for target in &r.pinball.targets {
                 assert!(r.track.path.iter().any(|p| p.distance(target.pos) < 50.));
@@ -327,17 +419,20 @@ mod tests {
                         .all(|pad| pad.center.distance(target.pos) > 40.)
                 );
             }
-            let mut seen = [false; 3];
+            let mut seen = Vec::new();
             for _ in 0..120 * 60 {
                 r.step(&[Input::default(); 4]);
-                if let Some(c) = &r.pinball.crossing {
-                    seen[c.animal as usize] = true;
+                if let Some(c) = &r.pinball.crossing
+                    && c.active()
+                    && !seen.contains(&c.trail.animal)
+                {
+                    seen.push(c.trail.animal);
                 }
                 if r.drivers.iter().all(|d| d.finish.is_some()) {
                     break;
                 }
             }
-            assert!(seen.into_iter().all(|v| v), "course {course}");
+            assert_eq!(seen.len(), 3, "course {course}");
             assert!(r.drivers.iter().all(|d| d.score > 0));
         }
     }

@@ -49,6 +49,7 @@ pub struct Patrol {
     muted: bool,
     upload: bool,
     hud: Option<Hud>,
+    lights: crate::neon::Lights,
     elapsed: f32,
 }
 
@@ -82,6 +83,7 @@ impl Patrol {
             muted: false,
             upload: true,
             hud: None,
+            lights: Default::default(),
             elapsed: 0.,
         }
     }
@@ -121,7 +123,7 @@ impl Patrol {
     }
     fn button(&self) -> Option<Button> {
         let p = self.mouse;
-        if hit(p, 91., 45., 128., 42.) {
+        if crate::launcher::HOME.hit(p) {
             Some(Button::Arcade)
         } else if hit(p, 446., 43., 158., 70.) {
             Some(Button::Scores)
@@ -187,6 +189,7 @@ impl Patrol {
                 g.pause();
                 self.board.open();
             }
+            KeyB if down => self.lights.next(),
             KeyM if down => self.muted = !self.muted,
             KeyP if down => match g.phase {
                 Phase::Playing => g.pause(),
@@ -205,6 +208,10 @@ impl Patrol {
         false
     }
     pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
+        let animate = !self.paused() && !self.board.visible();
+        if animate {
+            self.lights.advance(dt, audio);
+        }
         let playing = self.game.phase == Phase::Playing;
         if playing && self.game.score == 0 {
             self.new_record = false;
@@ -236,7 +243,7 @@ impl Patrol {
             self.best = self.game.score;
             self.pending_save = true;
         }
-        self.game.phase != Phase::Paused
+        animate || playing
     }
     pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
         if std::mem::take(&mut self.upload) {
@@ -257,14 +264,20 @@ impl Patrol {
             gpu.overlay(&visuals::overlay(&gpu.fonts, &hud, self.best, &self.board));
             self.hud = Some(hud);
         }
-        let mut s = Scene::arcade(w, h, true);
+        let mut s = self.lights.nova(w, h, g.wave);
         visuals::field(&mut s, g);
         s.controls(true);
         s
     }
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn preview(mode: &str) -> Self {
+    pub fn preview(mode: &str, stage: u32, seconds: Option<f32>) -> Self {
         let mut p = Self::new(0);
+        let t = seconds
+            .unwrap_or(if mode == "battle" { 455. * STEP } else { 1. })
+            .clamp(0., 30.);
+        p.game.wave = stage.clamp(1, 100);
+        p.game.bots.clear();
+        p.game.deploy();
         if matches!(mode, "initials" | "patrol-scores") {
             p.game.phase = Phase::Over;
             p.game.score = 3725;
@@ -286,14 +299,15 @@ impl Patrol {
         } else if mode == "battle" {
             p.game.start();
             p.game.controls.fire = true;
-            for i in 0..455 {
+            for i in 0..(t / STEP).round() as usize {
                 p.game.controls.left = i < 78;
                 p.game.controls.right = (106..248).contains(&i);
                 p.tick(STEP, None);
             }
         } else {
-            p.tick(1., None);
+            p.tick(t, None);
         }
+        p.lights.preview(p.music(), t);
         p
     }
 }
@@ -355,7 +369,7 @@ mod tests {
 
     #[test]
     fn restart_keeps_record_and_clears_score() {
-        let mut p = Patrol::preview("battle");
+        let mut p = Patrol::preview("battle", 1, None);
         let best = p.best;
         assert!(best > 0 && p.pending_save);
         p.key(KeyCode::KeyP, true);

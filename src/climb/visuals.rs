@@ -5,7 +5,7 @@ use super::{
 use crate::{
     canvas::*,
     launcher::{GOLD, PAPER},
-    model::Model,
+    model::{Model, color, streak},
     render::Scene,
 };
 use glam::{Mat3, Vec2, Vec3, vec2};
@@ -296,7 +296,17 @@ fn rabbit(s: &mut Scene, p: Vec2, k: f32, face: f32, step: f32, air: bool) {
     }
     m.body([0., -36., 14.], [5., 4., 4.], 2., 0xfd7370);
 }
-fn squirrel(s: &mut Scene, p: Vec2, t: f32, dir: f32) {
+fn squirrel(s: &mut Scene, p: Vec2, g: &Game, dir: f32) {
+    let t = g.time;
+    let ease = |v: f32| {
+        let u = v.clamp(0., 1.);
+        u * u * (3. - 2. * u)
+    };
+    let lift = ease((0.8 - g.next_nut) / 0.58);
+    let swing = ease((0.22 - g.next_nut) / 0.22);
+    let follow = 1. - ease(g.since_throw / 0.38);
+    let lean = dir * (-0.10 * lift + 0.22 * swing + 0.12 * follow);
+
     let mut m = Model {
         scene: s,
         origin: p.extend(137.),
@@ -306,6 +316,7 @@ fn squirrel(s: &mut Scene, p: Vec2, t: f32, dir: f32) {
     let tip = (t * 4.).sin() * 5.;
     m.body([-dir * 32., -35., -12.], [39., 65., 35.], 17., 0xb74536);
     m.body([-dir * (38. + tip), -57., -6.], [36., 34., 37.], 15., fur);
+    m.matrix = Mat3::from_rotation_z(lean) * m.matrix;
     m.body([0., -24., 0.], [41., 48., 32.], 18., fur);
     m.body([0., -19., 15.], [25., 30., 9.], 11., 0xffcc88);
     m.body([0., -56., 0.], [58., 42., 38.], 17., fur);
@@ -315,10 +326,35 @@ fn squirrel(s: &mut Scene, p: Vec2, t: f32, dir: f32) {
         m.body([d * 14., -60., 22.], [3., 3., 2.], 1., PAPER);
         m.body([d * 9., -47., 18.], [20., 16., 9.], 7., 0xffcf85);
         m.body([d * 15., -6., 5.], [23., 12., 26.], 5., 0xb74536);
-        m.body([d * 22., -28. + tip, 11.], [15., 19., 17.], 7., fur);
+        if d != dir {
+            m.body([d * 22., -28. + tip, 11.], [15., 19., 17.], 7., fur);
+        }
     }
     m.body([0., -50., 23.], [9., 6., 6.], 3., EYE);
     m.body([0., -40., 21.], [8., 9., 5.], 2., PAPER);
+
+    // The paw carries the next actual acorn up and forward. End the
+    // swing at the simulation's release point, then let the arm settle.
+    let nut = Acorn::thrown(g.level, g.next_golden());
+    let ready = p + vec2(dir * 34., -17.);
+    let high = p + vec2(dir * 42., -62.);
+    let held = ready.lerp(high, lift).lerp(nut.pos, swing);
+    let cradle = vec2(-dir * 9., 10.);
+    let rest = p + vec2(dir * 23., -25. + tip);
+    let reach = ease((0.88 - g.next_nut) / 0.19);
+    let paw = rest
+        .lerp(held + cradle, reach)
+        .lerp(nut.pos + cradle, follow);
+    let shoulder = p + vec2(dir * 17., -27.);
+    let arm = paw - shoulder;
+    m.origin = ((paw + shoulder) * 0.5).extend(149.);
+    m.matrix = Mat3::from_rotation_z(arm.to_angle());
+    m.body([0.; 3], [arm.length() + 10., 13., 14.], 6., 0xba4928);
+    m.origin = paw.extend(156.);
+    m.body([0.; 3], [17., 17., 16.], 7., fur);
+    if reach > 0. {
+        draw_nut(s, held, reach, -dir * 0.78 * (lift - swing), nut.golden);
+    }
 }
 fn chick(s: &mut Scene, p: Vec2, t: f32) {
     let mut m = Model {
@@ -340,10 +376,10 @@ fn chick(s: &mut Scene, p: Vec2, t: f32) {
     }
     m.body([0., -16., 16.], [10., 6., 5.], 2., 0xf7771e);
 }
-fn nut(s: &mut Scene, p: Vec2, k: f32, a: f32, golden: bool) {
+fn draw_nut(s: &mut Scene, p: Vec2, k: f32, a: f32, golden: bool) {
     let mut m = Model {
         scene: s,
-        origin: p.extend(140.),
+        origin: p.extend(160.),
         matrix: Mat3::from_rotation_z(a) * Mat3::from_rotation_y(0.24) * k,
     };
     m.body(
@@ -402,7 +438,7 @@ pub fn field(s: &mut Scene, g: &Game) {
     let level = g.level;
     let roof = level.rows[level.top()];
     let x = level.squirrel();
-    squirrel(s, vec2(x, roof.height(x) - 3.), t, roof.direction());
+    squirrel(s, vec2(x, roof.height(x) - 3.), g, roof.direction());
     chick(
         s,
         vec2(
@@ -411,19 +447,45 @@ pub fn field(s: &mut Scene, g: &Game) {
         ),
         t,
     );
-    if g.next_nut < 0.75 {
-        let x = level.release();
-        nut(s, vec2(x, roof.height(x) - 31.), 1., t, g.next_golden());
-    }
     for row in level.rows {
         if let Some(x) = row.spring {
             mushroom(s, vec2(x, row.height(x)), t);
         }
     }
     let index = stage_index(g.stage);
-    if matches!(index, 5 | 6) {
+    if !matches!(index, 3 | 5 | 6) {
+        // A distant flock crosses the open sky between the trees.
+        for (dx, dy, scale) in [(0., 0., 1.), (-25., -8., 0.8), (-41., 4., 0.65)] {
+            let x = (t * 25. + 194.) % 1280. + dx;
+            let y = 127. + dy + (x * 0.011).sin() * 10.;
+            let fade = ((x - 70.).min(1130. - x) / 100.).clamp(0., 1.);
+            for side in [-1., 1.] {
+                let pt = vec2(x, y);
+                let wing = vec2(side * 7., -2. + 3. * (t * 5. + dx).sin()) * scale;
+                streak(
+                    s,
+                    pt,
+                    pt + wing,
+                    1.6 * scale,
+                    -24.,
+                    color(PINE, 0.46 * fade),
+                );
+            }
+        }
+    }
+    if index == 2 {
+        for x in [193., 712., 990.] {
+            for i in 0..6 {
+                let y = 378. + (i as f32 * 38. + t * 61.) % 96.;
+                let p = vec2(x + 5. + 13. * i as f32, y);
+                let fade = ((y - 378.) / 96. * std::f32::consts::PI).sin();
+                streak(s, p, p + vec2(0., 16.), 2., 52., color(PAPER, 0.44 * fade));
+            }
+        }
+    }
+    if matches!(index, 3 | 5 | 6) {
         let snow = index == 5;
-        for i in 0..68 {
+        for i in 0..if index == 3 { 20 } else { 68 } {
             let u = i as f32;
             let x = 74. + (u * 149.) % 1040. + (t + u).sin() * 20.;
             let y = 92.
@@ -434,7 +496,7 @@ pub fn field(s: &mut Scene, g: &Game) {
                 };
             let mut m = Model {
                 scene: s,
-                origin: vec2(x, y).extend(-18.),
+                origin: vec2(x, y).extend(52.),
                 matrix: Mat3::IDENTITY,
             };
             m.drum(
@@ -450,7 +512,7 @@ pub fn field(s: &mut Scene, g: &Game) {
         carrot(s, *p + vec2(0., (t * 4. + p.x).sin() * 4.), t);
     }
     for a in &g.nuts {
-        nut(s, a.pos, 1., a.angle, a.golden);
+        draw_nut(s, a.pos, 1., a.angle, a.golden);
     }
     if let Some(hit) = g.hit {
         let u = hit.progress;
@@ -537,5 +599,5 @@ pub fn attract(s: &mut Scene, x: f32, t: f32) {
         (t * 4.).sin(),
         true,
     );
-    nut(s, vec2(x + 47., 413.), 1.0, t * 2., false);
+    draw_nut(s, vec2(x + 47., 413.), 1.0, t * 2., false);
 }

@@ -9,6 +9,7 @@ mod launcher;
 mod leaderboard;
 mod model;
 mod music;
+mod neon;
 mod prism;
 mod racing;
 mod render;
@@ -175,6 +176,7 @@ impl Arcade {
     fn switch(&mut self, screen: Screen) {
         if let Some(audio) = &self.audio {
             audio.engine(0.);
+            audio.crowd(0.);
         }
         self.clicked = None;
         self.dirty = true;
@@ -305,6 +307,7 @@ impl Arcade {
                 }
             }
             Screen::Racing if !right => {
+                self.rally.pointer(self.mouse);
                 if self.rally.mouse(down) {
                     self.switch(Screen::Launcher);
                 } else {
@@ -504,7 +507,7 @@ impl Arcade {
                     active,
                     if active {
                         12
-                    } else if game.animating_backs() {
+                    } else if game.animating_table() {
                         30
                     } else {
                         150
@@ -627,6 +630,7 @@ impl ApplicationHandler<Ready> for App {
                 if !focus && t.screen == Screen::Tour {
                     t.tour.focus_lost();
                     if let Some(audio) = &t.audio {
+                        audio.crowd(0.);
                         audio.engine(0.);
                     }
                 }
@@ -642,6 +646,7 @@ impl ApplicationHandler<Ready> for App {
                 if !focus && t.screen == Screen::Racing {
                     t.rally.focus_lost();
                     if let Some(audio) = &t.audio {
+                        audio.crowd(0.);
                         audio.engine(0.);
                     }
                 }
@@ -748,7 +753,9 @@ fn preview(file: &str, args: &[String]) {
             launcher::scene(1200, 800, 1.)
         }
         Some(mode @ ("prism" | "breakout")) => {
-            prism::Prism::preview(mode == "breakout").render(&gpu, 1200, 800)
+            let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let seconds = args.get(2).and_then(|s| s.parse().ok());
+            prism::Prism::preview(mode == "breakout", stage, seconds).render(&gpu, 1200, 800)
         }
         Some(mode @ ("gt" | "drive" | "skid")) => {
             let id = args
@@ -764,14 +771,19 @@ fn preview(file: &str, args: &[String]) {
             gt::Tour::preview(mode, id, sec).render(&gpu, 1200, 800)
         }
         Some(mode @ ("puddle" | "crossing")) => {
-            crossing::Crossing::preview(mode).render(&gpu, 1200, 800)
+            let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let seconds = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(2.35);
+            crossing::Crossing::preview(mode, stage, seconds).render(&gpu, 1200, 800)
         }
         Some(mode @ ("climb" | "ascent")) => {
             let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
-            climb::Climb::preview(mode, stage).render(&gpu, 1200, 800)
+            climb::Climb::preview(mode, stage, args.get(2).and_then(|s| s.parse().ok()))
+                .render(&gpu, 1200, 800)
         }
         Some(mode @ ("patrol" | "battle" | "initials" | "patrol-scores")) => {
-            shooter::Patrol::preview(mode).render(&gpu, 1200, 800)
+            let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let seconds = args.get(2).and_then(|s| s.parse().ok());
+            shooter::Patrol::preview(mode, stage, seconds).render(&gpu, 1200, 800)
         }
         Some(mode @ ("race" | "garage" | "pause" | "results" | "grid")) => {
             let course = args

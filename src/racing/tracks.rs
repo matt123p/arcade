@@ -1,16 +1,33 @@
 //! Clockwise control points, starting on the grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Location {
+    Desktop,
+    Dining,
+    Bedroom,
+    Snooker,
+    Vinyl,
+    Backseat,
+    Beach,
+    Blackboard,
+    Candy,
+    Space,
+}
+
 pub struct Course {
     pub name: &'static str,
     pub palette: [u32; 2],
-    pub note: (f32, f32),
+    pub location: Location,
+    /// Which of the three animal crossings have a launch ramp on approach.
+    pub jumps: &'static [usize],
     pub corners: &'static [(i32, i32)],
 }
 
 pub const TRACKS: &[Course] = &[
     Course {
-        name: "Pencil Park",
-        palette: [0xeeb571, 0xd58451],
-        note: (548., 402.),
+        name: "Desktop Dash",
+        palette: [0xf1ba7a, 0xcc7545],
+        location: Location::Desktop,
+        jumps: &[],
         corners: &[
             (570, 176),
             (820, 176),
@@ -29,9 +46,10 @@ pub const TRACKS: &[Course] = &[
         ],
     },
     Course {
-        name: "Jelly Junction",
-        palette: [0x88ddcf, 0x438ba0],
-        note: (544., 323.),
+        name: "Dinner Dash",
+        palette: [0xfff3d9, 0xf7cda6],
+        location: Location::Dining,
+        jumps: &[1],
         corners: &[
             (570, 176),
             (801, 176),
@@ -52,9 +70,10 @@ pub const TRACKS: &[Course] = &[
         ],
     },
     Course {
-        name: "Rocket Run",
-        palette: [0xbfa4eb, 0x735ca0],
-        note: (322., 409.),
+        name: "Bedroom Floor",
+        palette: [0xe7b386, 0xb67758],
+        location: Location::Bedroom,
+        jumps: &[0],
         corners: &[
             (570, 176),
             (853, 176),
@@ -74,9 +93,10 @@ pub const TRACKS: &[Course] = &[
         ],
     },
     Course {
-        name: "Dice Derby",
-        palette: [0x69bd98, 0x2b756b],
-        note: (580., 414.),
+        name: "Snooker Table",
+        palette: [0x23996e, 0x086250],
+        location: Location::Snooker,
+        jumps: &[],
         corners: &[
             (570, 176),
             (864, 176),
@@ -95,8 +115,9 @@ pub const TRACKS: &[Course] = &[
     },
     Course {
         name: "Vinyl Valley",
-        palette: [0xfa92a1, 0x86416a],
-        note: (600., 495.),
+        palette: [0xa75895, 0x4a285f],
+        location: Location::Vinyl,
+        jumps: &[],
         corners: &[
             (570, 200),
             (727, 330),
@@ -114,9 +135,10 @@ pub const TRACKS: &[Course] = &[
         ],
     },
     Course {
-        name: "Brick Bend",
-        palette: [0xffda81, 0xd0753d],
-        note: (338., 362.),
+        name: "Backseat Rally",
+        palette: [0x456487, 0x182939],
+        location: Location::Backseat,
+        jumps: &[1],
         corners: &[
             (570, 178),
             (742, 180),
@@ -134,9 +156,10 @@ pub const TRACKS: &[Course] = &[
         ],
     },
     Course {
-        name: "Button Bay",
-        palette: [0x97d6ff, 0x3e76af],
-        note: (804., 369.),
+        name: "Beach Break",
+        palette: [0xffebaf, 0xefaf61],
+        location: Location::Beach,
+        jumps: &[1, 2],
         corners: &[
             (570, 179),
             (886, 175),
@@ -154,8 +177,9 @@ pub const TRACKS: &[Course] = &[
     },
     Course {
         name: "Chalk Chase",
-        palette: [0x608687, 0x24464c],
-        note: (585., 329.),
+        palette: [0x417674, 0x163c42],
+        location: Location::Blackboard,
+        jumps: &[],
         corners: &[
             (570, 179),
             (898, 185),
@@ -175,8 +199,9 @@ pub const TRACKS: &[Course] = &[
     },
     Course {
         name: "Candy Curl",
-        palette: [0xffc3da, 0xcd629b],
-        note: (557., 431.),
+        palette: [0xffbfda, 0xd76197],
+        location: Location::Candy,
+        jumps: &[1],
         corners: &[
             (570, 183),
             (765, 184),
@@ -194,8 +219,9 @@ pub const TRACKS: &[Course] = &[
     },
     Course {
         name: "Star Circuit",
-        palette: [0x5878ac, 0x273764],
-        note: (572., 328.),
+        palette: [0x34336d, 0x0f1839],
+        location: Location::Space,
+        jumps: &[],
         corners: &[
             (570, 176),
             (710, 183),

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Moonridge Arcade"
+  short_description: "Build and refine games for Moonridge Arcade"
+  default_prompt: "Use $moonridge-arcade to make this game fit the existing Moonridge Arcade collection."

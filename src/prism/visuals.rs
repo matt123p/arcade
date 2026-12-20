@@ -24,88 +24,9 @@ pub fn power_color(p: Power) -> u32 {
     }
 }
 
-pub fn backdrop(court: usize) -> Pixmap {
+pub fn backdrop() -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
     c.fill(&rounded(0., 0., 1200., 800., 0.), INK, 255);
-    let field = rounded(LEFT, TOP, RIGHT - LEFT, FLOOR - TOP, 0.);
-    let (sky, sun, grid) = [
-        (0x67357b, 0xff627f, 0xc26aff),
-        (0x124e72, 0x3cd6d9, 0x58f7ed),
-        (0x77315b, 0xff9c5a, 0xff687d),
-        (0x343d85, 0xab86ff, 0x62afff),
-    ][court % 4];
-    c.gradient(
-        &field,
-        TOP,
-        FLOOR,
-        &[
-            (0., 0x121633),
-            (0.4, 0x201b4b),
-            (0.68, sky),
-            (0.69, 0x271b47),
-            (1., 0x0b1028),
-        ],
-    );
-    let mut rng = fastrand::Rng::with_seed(83 + court as u64);
-    for _ in 0..240 {
-        let x = rng.f32() * (RIGHT - LEFT - 16.) + LEFT + 8.;
-        let y = TOP + 8. + rng.f32() * 427.;
-        c.dot(x, y, 0.45 + rng.f32() * 0.95, WHITE, rng.u8(45..178));
-    }
-    for (x, y) in [
-        (98., 358.),
-        (710., 378.),
-        (851., 108.),
-        (224., 414.),
-        (604., 328.),
-        (365., 369.),
-    ] {
-        c.star(x, y, 4., 0xb89cd9);
-    }
-    let sx = MID + [0., -96., 76., 0.][court % 4];
-    for r in (95..231).step_by(9) {
-        c.dot(sx, 470., r as f32, sun, 4);
-    }
-    // The sunset is cut into increasingly narrow horizontal bands.
-    for y in -91..66 {
-        if y > -25 && (y + 25) % 13 < (y + 45) / 15 {
-            continue;
-        }
-        let dx = (92_f32.powi(2) - (y * y) as f32).sqrt();
-        let v = 466. + y as f32;
-        c.line(&[(sx - dx, v), (sx + dx, v)], 1.3, sun, 184);
-        if y < 0 {
-            c.line(&[(sx - dx, v), (sx + dx, v)], 1.3, 0xffdb85, (-y * 2) as u8);
-        }
-    }
-    for layer in 0..2 {
-        let color = [0x342454, 0x171833][layer];
-        let mut last = (LEFT, 411. + layer as f32 * 45.);
-        for i in 1..=24 {
-            let x = LEFT + i as f32 * 36.;
-            let slope = ((x - sx) / 480.).abs().min(1.);
-            let y = 526. - (rng.f32() * 80. + 80. - layer as f32 * 56.) * slope;
-            let next = (x, y);
-            c.poly(&[last, next, (x, 532.), (last.0, 532.)], color);
-            c.line(&[last, next], 1.35, grid, 144);
-            c.line(&[last, (x, 530.)], 0.9, grid, 62);
-            last = next;
-        }
-    }
-    c.line(&[(LEFT, 532.), (RIGHT, 532.)], 2., grid, 200);
-    for i in -18..=18 {
-        let dx = i as f32 * 24.;
-        let k = (432. / dx.abs()).min(5.);
-        c.line(
-            &[(MID + dx, 532.), (MID + dx * k, 532. + (k - 1.) * 55.)],
-            1.4,
-            grid,
-            74,
-        );
-    }
-    for dy in [5., 12., 22., 36., 56., 83., 120., 168., 220.] {
-        c.line(&[(LEFT, 532. + dy), (RIGHT, 532. + dy)], 1.4, grid, 74);
-    }
     let rim = rounded(
         LEFT - 6.,
         TOP - 6.,
@@ -182,7 +103,7 @@ fn paddle(s: &mut Scene, x: f32, y: f32, width: f32) {
 }
 fn orb(s: &mut Scene, p: Vec2) {
     let mut m = model(s, p, 67.);
-    m.drum([0.; 3], R + 1., 1., Vec3::Z, INK);
+    m.drum([0.; 3], R + 2., 1., Vec3::Z, INK);
     // Build the visible hemisphere from the rim toward the camera.
     let mut ring = [Vec3::ZERO; 20];
     for j in 0..=5 {

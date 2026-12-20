@@ -4,6 +4,8 @@ Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
 
+Click the **four gold squares** to return to the launcher. Look at the top left, or at the bottom of the side panel in Prism Break. In Pocket Rally, return to the garage first. In Sunset GT, pause the race to reveal the button.
+
 When you lose a life in Prism Break, Acorn Ascent, Puddle Dash or Nova Patrol, the action pauses briefly to show what happened. The last hit stays visible a little longer before the game shows your result or asks for initials.
 
 ## Play in a browser
@@ -43,6 +45,8 @@ Click **Music** in the launcher or press **0** anywhere to mute or restore the m
 
 Tracks crossfade as you switch games and resume where you left them. Music gets quieter when you pause a race or an action game and fades out when you switch to another app.
 
+Nova Patrol and Prism Break each have ten animated neon backgrounds. The lights follow the music. Bass swells, high notes and strong beats drive the glow, moving rings and spectrum bars. Muting the music leaves the scenery in motion. Pausing freezes the lights.
+
 The [soundtrack guide](docs/music.md) links to the recordings and explains the music for each game, lap and wave.
 
 ## Prism Break
@@ -51,6 +55,7 @@ The [soundtrack guide](docs/music.md) links to the recordings and explains the m
 
 Move the paddle with the **mouse**, **← / →** or **A / D**. Follow the dotted guide and **click** or press **Space** to serve. Hit near the middle of the paddle for a steep return or use either end to send the ball across the court.
 
+- Press **B** to cycle through the [ten neon backgrounds](docs/PrismCourts.jpg). Each new court advances the lights independently of the eight brick layouts.
 - Break bricks without touching the paddle to raise the multiplier up to **×8**. Silver bands take an extra hit.
 - Catch the capsules from diamond bricks. **Pink** adds two balls, up to five. **Blue** widens your paddle for 14 seconds. **Gold** saves one missed ball.
 - You start with three lives. You lose a life when the last ball drops. Clearing a court earns 1,000 points for each life left. Eight different layouts cycle with faster serves.
@@ -61,7 +66,9 @@ Move the paddle with the **mouse**, **← / →** or **A / D**. Follow the dotte
 
 Race six rivals over two laps from a 3D chase camera. Use **← / →** on the starting screen to choose the palm-lined Coral Causeway, the switchbacks of Alpine Pass or the neon streets of Midnight Quay. Press **C** to change paint and **Return** to start the countdown.
 
-![Sunset GT on Coral Causeway](docs/SunsetGT.png)
+Spectators clap, jump and wave flags as you pass the grandstands. Listen for louder cheers on the starting straight and when you drift or boost past the crowd. Press **M** to mute the crowd and other race effects while keeping the music on.
+
+![Spectators cheering on the starting straight at Coral Causeway](docs/SunsetGT.png)
 
 | Control | Action |
 | --- | --- |
@@ -83,13 +90,27 @@ Each circuit has its own local top ten. First place earns 14,000 points, with 2,
 
 ## Puddle Dash
 
-Guide three frogs home in the rain. Cross the road, wait on the grass while the railway lights flash red, then ride moving logs across the river. Hop up between the arrows at an empty lily pad to claim it. Each frog needs a different pad.
+Guide three frogs home through seven kinds of weather. Cross the road, wait on the verge while the railway lights flash red, then ride moving logs and rafts across the river. Hop up between the arrows at an empty lily pad to claim it. Each frog needs a different pad.
 
-![Puddle Dash with passing train, rain and river logs](docs/PuddleDash.png)
+![Spring Showers with a passing train and a crocodile in the middle current](docs/PuddleDash.png)
+
+**Watch for yellow eyes and teeth.** One of the logs is a crocodile. You can ride its back, but landing on its head costs a life, even when the jaws are closed.
+
+| Stage | What to watch for |
+| --- | --- |
+| 1 · Spring Showers | The middle current speeds up and slows down. |
+| 2 · Summer Heat | Open-top cars travel in pairs. Wait for the gap after the second car. |
+| 3 · Autumn Gusts | Blowing leaves show which way the wind will push a forward or backward hop. |
+| 4 · Cold Snap | A second train follows the first through the mist. Wait for green. |
+| 5 · Snow Day | Snow piles up on your hat and slows your next hop. Hop again to shake it off. |
+| 6 · Frozen Crossing | Sideways hops end in a skid. Leave room to stop on the log. |
+| 7 · Thunder Bay | Yellow stripes warn of a lightning strike. Leave that stretch of water before it turns blue. |
+
+The frog changes clothes for each stage. Watch it tap a foot, yawn, shiver, wipe away sweat or flinch when danger gets close.
 
 - Press **Space** to start. Tap an arrow key or **WASD** to hop one space. Hold to keep hopping, or click in the direction you want to go.
 - A vehicle hit, a missed log or drifting off the river costs a life. You have three lives. The pads you already filled stay occupied after a miss.
-- Earn 25 points for each new row on the way to a pad, 500 for arriving and up to 500 more for speed. Fill all three pads for another 1,000 points. The next stage reverses road traffic and currents. Speeds increase through stage 10.
+- Earn 25 points for each new row on the way to a pad, 500 for arriving and up to 500 more for speed. Fill all three pads for another 1,000 points. The weather cycles after stage 7. Traffic spacing keeps changing and speeds increase through stage 10.
 - **P** pauses or resumes. Press **R** while paused to restart. **M** toggles effects, **L** shows scores and **Esc** returns to the arcade.
 
 ## Acorn Ascent
@@ -100,7 +121,7 @@ Rescue the chick at the red flag across eight woodland stages. The route changes
 
 - Press **Space** to start and jump. Use **← / →** to run and **↑ / ↓** to climb. **WASD** also works.
 - Jump across gaps marked with gold stripes. On a red mushroom, press **Space** or **↑** to bounce to the branch above.
-- Watch the squirrel. Brown acorns fall through gaps and can land on you. From stage 2, faster golden acorns hop across the gaps.
+- Watch the squirrel lift an acorn and swing its paw. The acorn arcs down to the top branch before it rolls. Brown acorns fall through gaps and can land on you. From stage 2, faster golden acorns hop across the gaps.
 - Earn 75 points for jumping over an acorn, 100 for reaching a new platform and 200 for collecting a carrot. A rescue earns 500 points plus a speed bonus that starts at 1,000 and drops by 20 each second.
 - Each rescue starts a new stage. After stage 8 the layouts repeat. Acorns get faster and the time between throws gets shorter up to stage 11.
 - **P** pauses or resumes. **R** restarts a paused run, **M** toggles effects and **Esc** returns to the arcade.
@@ -109,13 +130,13 @@ Rescue the chick at the red flag across eight woodland stages. The route changes
 
 ## Arcade high scores
 
-Nova Patrol, Acorn Ascent and Puddle Dash each keep a local top ten. Sunset GT keeps one per circuit. Press **L** to open the table, or click **Best** where available. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
+Nova Patrol, Acorn Ascent, Puddle Dash and Prism Break each keep a local top ten. Sunset GT keeps one per circuit. Press **L** to open the table, or click **Best** where available. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
 
 At game over, a qualifying score brings up three letters. Type your initials, or use **← / →** to choose a letter and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip. The table highlights your entry and shows your finishing place, wave or stage. Earlier scores win ties.
 
 ![Three-letter arcade initials entry](docs/Initials.png)
 
-The tables start empty. Moonridge stores confirmed entries in `nova-scores.txt`, `acorn-scores.txt` and `puddle-scores.txt` in the same folder as the Solitaire saves. Sunset GT uses `gt-coral.txt`, `gt-alpine.txt` and `gt-quay.txt` in that folder. Nova Patrol keeps its existing personal best separately.
+The tables start empty. Moonridge stores confirmed entries in `nova-scores.txt`, `acorn-scores.txt`, `puddle-scores.txt` and `prism-scores.txt` in the same folder as the Solitaire saves. Sunset GT uses `gt-coral.txt`, `gt-alpine.txt` and `gt-quay.txt` in that folder. Nova Patrol keeps its existing personal best separately.
 
 ## Nova Patrol
 
@@ -124,6 +145,7 @@ Defend the pink line with three ships. The robots sweep across the sky, drop at 
 ![Nova Patrol in play with a gold triple-shot pickup](docs/NovaPatrol.png)
 
 - Press **Space** to launch. Steer with **← / →** or **A / D** and hold **Space** to fire. With a mouse, click **Launch**, then hold the left button and drag to steer and fire.
+- Each wave brings a new sky. Press **B** to cycle through [all ten skies](docs/NovaWaves.jpg) while you play.
 - Catch a gold diamond for six seconds of triple fire and 150 points. The robots are worth 25, 50, 75 and 100 points from bottom to top. Clearing a wave adds 500 times the wave number.
 - **M** toggles effects. **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the launcher and keeps the run paused until you come back. Switching to another app pauses the run too.
 
@@ -131,13 +153,26 @@ A run ends when the fleet reaches the line or you lose your last ship. Press **S
 
 ## Pocket Rally
 
-Race four toy vehicles around a tabletop on one screen. Each race lasts three laps. Pick **1–4 players**, use the arrows beside each vehicle to swap toys, then use the course arrows to preview **10 tracks**. Computer drivers fill the remaining seats. They chase pickups and steer into nearby rivals when they see an opening.
+Race four toy vehicles around ten miniature worlds on one screen. Each race lasts three laps. Pick **1–4 players**, use the arrows beside each vehicle to swap toys, then use the course arrows to preview **10 tracks**. Computer drivers fill the remaining seats. They chase pickups and steer into nearby rivals when they see an opening.
 
 ![Pocket Rally garage with Sport rivals selected](docs/Garage.png)
 
 Click **Rivals** or press **D** in the garage to change the computer drivers. **Sport** is the default. Use extra throttle on the straights to get ahead. **Relaxed** rivals take corners more cautiously, miss more power pads and attempt fewer shoves. **Expert** gives you the quickest, most aggressive field. Rivals can bump each other just as readily as human players. The setting lasts for the session and is hidden with four local players.
 
-The courses are Pencil Park, Jelly Junction, Rocket Run, Dice Derby, Vinyl Valley, Brick Bend, Button Bay, Chalk Chase, Candy Curl and Star Circuit.
+Drive over **orange ramps** at speed to jump automatically. Line up before takeoff. You can steer a little in the air, but braking and acceleration resume when you land. A jump can clear a rival or an animal crossing. Watch your shadow to see where you’ll land.
+
+| Course | Setting | Jumps per lap |
+| --- | --- | ---: |
+| 1 · Desktop Dash | Computer, keyboard, mouse and stationery | 0 |
+| 2 · Dinner Dash | Pizza and coffee on a checkered tablecloth | 1 |
+| 3 · Bedroom Floor | A teddy bear and ticking alarm clock on a rug | 1 |
+| 4 · Snooker Table | Green baize, cue and a triangle of reds | 0 |
+| 5 · Vinyl Valley | A spinning record between two speakers | 0 |
+| 6 · Backseat Rally | Seat belts, sunglasses and a road map | 1 |
+| 7 · Beach Break | A parasol and towel by the surf | 2 |
+| 8 · Chalk Chase | Blackboard with chalk and geometry sketches | 0 |
+| 9 · Candy Curl | Wrapped sweets on candy stripes | 1 |
+| 10 · Star Circuit | A rocket among planets and stars | 0 |
 
 The roadster has the highest top speed. The tank turns quickly and holds its ground in a collision. The buggy is light and nimble. The pickup balances speed and grip. Players keep their colour when they change vehicles.
 
@@ -150,7 +185,17 @@ The roadster has the highest top speed. The tank turns quickly and holds its gro
 
 **Auto gas** starts the toys moving at the green light. Hold accelerate for extra speed. Turn off Auto gas in the garage for manual throttle. Some keyboards limit simultaneous key presses, so Auto gas helps when sharing a keyboard.
 
-![Four toy vehicles racing on Pencil Park](docs/Racing.png)
+Each course has three animal crossings. Watch for a cat lighting up the keyboard on Desktop Dash, a mole popping out of a snooker pocket or a crab scuttling around a starfish on Beach Break. On its next trip, each animal takes the same path back to its hiding place.
+
+![A crab returning to its burrow as four toy vehicles race around Beach Break](docs/Racing.png)
+
+### At the finish
+
+The last human driver across the line locks in the results. The toys coast past the chequered stripe as the crowd cheers. The finish banner shows each local player’s place, then the top three toys take the podium and the full standings appear.
+
+Click **Skip** on the finish banner or press **Return**, **Space** or **Esc** during the celebration to see the results straight away. Once the standings are in place, use **Return** for another race or **Esc** for the garage.
+
+![Beach Break podium with P1 in first place and P3 earning the pinball star](docs/RallyPodium.png)
 
 ### Pinball scoring
 
@@ -162,7 +207,7 @@ Your finish time decides the race. A gold star on the results screen marks the h
 | Rival | 75 | Land a hard hit. The driver moving into the collision earns the points after a short cooldown. |
 | Power pad | 100 | Pick up the power shown on the pad. |
 | Pink star bumper | 250 | The spring kicks your toy across the road. The angle depends on where and when you hit it. |
-| Animal crossing | 500 | A rabbit, duck or frog hops away and sends your vehicle spinning. |
+| Animal crossing | 500 | Meet an animal on the road and it hops up, sending your vehicle spinning. Jumping over it avoids the spin and earns no points. |
 
 Each driver can score once per light, bumper and pad per lap, and once per animal crossing. The floating numbers add up quick combinations. A shield softens the kick from bumpers and animals.
 
@@ -180,7 +225,7 @@ Aim the centre of your toy at a coloured pad while moving forward. The four pads
 - Follow the white arrows clockwise. The matching coloured triangle marks each human driver's toy. After a few seconds without forward progress, the game straightens a stuck vehicle.
 - Hit a rival's side or rear corner to knock it off line. A heavy vehicle has the advantage. Scraping the rails slows you down.
 - The leaderboard shows the running order and lap number. The race ends when all human players finish. Any remaining computer drivers are ranked by distance.
-- **Esc** or **P** pauses and resumes. **M** toggles effects. From pause, choose **Restart race** or **Garage**. Use **Arcade** or **Esc** in the garage to return to the launcher.
+- **Esc** or **P** pauses and resumes. **M** toggles effects. From pause, choose **Restart race** or **Garage**. Use the **four gold squares** or **Esc** in the garage to return to the launcher.
 - In the garage, **1–4** sets the number of players, **Q / W / E / R** cycles the four toys, **← / →** changes course, **A** toggles Auto gas, **D** changes rival difficulty and **Return** starts the race.
 
 ## Moonridge Solitaire
@@ -205,7 +250,7 @@ The selected card back animates in the gallery. On the table, watch the stock at
 - **Morning** has birds in flight. In **Day**, a hot-air balloon drifts over the hills.
 - In **Cars**, a reflection crosses the side window. In **Planes**, the clouds drift and the wing light flashes.
 
-Click **Animation on** to switch the effects off, or **Animation off** to turn them back on. The setting leaves dealing and flipping intact. Motion pauses while another window has focus.
+The same setting controls the faint stars and drifting lights over the forest. Click **Animation on** to switch the effects off, or **Animation off** to turn them back on. The setting leaves dealing and flipping intact. Motion pauses while another window has focus.
 
 ### Game settings
 
@@ -275,12 +320,12 @@ cargo run --release --locked -- --climb
 cargo run --release --locked -- --crossing
 cargo run --release --locked -- --gt
 cargo run --release --locked -- --prism
-cargo run --release --locked -- --preview target/prism.png breakout
+cargo run --release --locked -- --preview target/prism.png breakout 8 3.5
 cargo run --release --locked -- --preview target/drive.png drive 3 10.04
 cargo run --release --locked -- --preview target/front.png skid 1 8.92
 cargo run --release --locked -- --preview target/puddle.png crossing
 cargo run --release --locked -- --preview target/ascent.png ascent 7
-cargo run --release --locked -- --preview target/battle.png battle
+cargo run --release --locked -- --preview target/battle.png battle 5 3.35
 cargo run --release --locked -- --preview target/launcher.png launcher
 cargo run --release --locked -- --preview target/about.png about
 cargo run --release --locked -- --preview target/race.png race 2
@@ -290,7 +335,10 @@ cargo run --release --locked -- --preview target/boats.png boats
 
 The macOS script builds for the local CPU, generates the icon, and ad-hoc signs the app for local use. It does not notarize the bundle for distribution.
 
+The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, menus, animation, life loss, scoring, sound and integration for new and existing games. Invoke it in Codex with `$moonridge-arcade`.
+
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
+- `src/music/spectrum.rs` runs a 2,048-sample FFT on the soundtrack. The 12 frequency bands and beat detector feed the shared lights in `src/neon.rs` and `src/neon.wgsl`.
 - `src/prism/` contains Prism Break physics, court layouts, paddle controls and graphics.
 - `src/gt/` contains Sunset GT circuit geometry, vehicle simulation, perspective meshes and race instruments.
 - `src/music/` contains the soundtrack cues, streaming Vorbis decoder and playback controls.
@@ -298,8 +346,10 @@ The macOS script builds for the local CPU, generates the icon, and ad-hoc signs 
 - `src/climb/` contains Acorn Ascent movement, collisions, stage layouts, character models and interface.
 - `src/leaderboard.rs` handles the shared initials editor and top-ten tables.
 - `src/shooter/` contains the Nova Patrol simulation, controls, robot and ship models, and interface.
-- `src/racing/` contains the race simulation, toy meshes, tabletop art, garage and race interface.
+- `src/racing/` contains the race simulation, toy meshes, course scenery, garage and race interface.
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
 - `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
-The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Use `puddle` for the Puddle Dash start screen or `crossing` for a passing train. Use `gt` for the Sunset GT menu, `drive` for a simulated race or `skid` to see the effects of running at full throttle. All three take a circuit number from 1 to 3. For `drive` and `skid`, an optional second number sets the elapsed seconds. Use `prism` for a ready serve or `breakout` for a rally in progress. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+The preview command renders an isolated scene without updating saved games. For `battle`, `patrol`, `prism` and `breakout`, add a wave or court number and elapsed seconds (up to 30) to sample the music and lighting. Try `battle 5 3.35` for the black hole or `breakout 8 3.5` for the mirrorball.
+
+Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Use `gt` for the Sunset GT menu, `drive` for a simulated race or `skid` to see the effects of running at full throttle. All three take a circuit number from 1 to 3. For `drive` and `skid`, an optional second number sets the elapsed seconds. Use `prism` for a ready serve or `breakout` for a rally in progress. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. For `race`, pass the elapsed race time in seconds after the course number. For `results`, the time starts when the last player finishes. Try `results 7 0.86` for the finish banner or `results 7 4.2` for the podium. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

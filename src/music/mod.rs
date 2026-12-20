@@ -1,8 +1,11 @@
 //! Each cue keeps a streaming Vorbis decoder. Only audible cues decode packets.
 //! Game switches preserve playheads, while race and wave changes start fresh.
+mod spectrum;
 use crate::storage;
 use lewton::inside_ogg::OggStreamReader;
 use rodio::Source;
+pub use spectrum::Spectrum;
+use spectrum::{Analyzer, Meter};
 use std::io::Cursor;
 use std::{
     sync::{
@@ -164,11 +167,18 @@ impl Settings {
 }
 
 #[derive(Default, Clone)]
-pub struct Control(Arc<AtomicU16>);
+pub struct Control {
+    command: Arc<AtomicU16>,
+    meter: Arc<Meter>,
+}
 impl Control {
+    pub fn spectrum(&self) -> Spectrum {
+        self.meter.read()
+    }
+
     pub fn set(&self, theme: Theme, level: u8) {
         // Publish track and volume together without blocking the audio thread.
-        self.0.store(
+        self.command.store(
             u16::from_le_bytes([theme as u8, level.min(100)]),
             Ordering::Relaxed,
         );
@@ -176,6 +186,7 @@ impl Control {
 }
 pub struct Stream {
     control: Control,
+    analyzer: Analyzer,
     selected: Option<Theme>,
     players: [Player; Theme::ALL.len()],
     gains: [f32; Theme::ALL.len()],
@@ -186,6 +197,7 @@ impl Stream {
     pub fn new(control: Control) -> Self {
         Self {
             control,
+            analyzer: Analyzer::new(),
             selected: None,
             players: std::array::from_fn(|_| Player::default()),
             gains: [0.; Theme::ALL.len()],
@@ -194,7 +206,7 @@ impl Stream {
         }
     }
     fn frame(&mut self) -> [f32; 2] {
-        let [selected, level] = self.control.0.load(Ordering::Relaxed).to_le_bytes();
+        let [selected, level] = self.control.command.load(Ordering::Relaxed).to_le_bytes();
         let theme = Theme::ALL[selected as usize];
         if self.selected != Some(theme) {
             let resume = self.selected == Some(Theme::Launcher) || theme == Theme::Launcher;
@@ -203,10 +215,15 @@ impl Stream {
                 *player = Player::start(theme);
             }
             self.selected = Some(theme);
+            self.analyzer.clear(&self.control.meter);
         }
         let delta = 1. / (RATE as f32 * 0.08);
+        let audible = self.master > 0.;
         self.master += (level as f32 / 100. - self.master).clamp(-delta, delta);
         if self.master == 0. {
+            if audible {
+                self.analyzer.clear(&self.control.meter);
+            }
             return [0.; 2];
         }
         let mut mix = [0.; 2];
@@ -223,9 +240,37 @@ impl Stream {
                 mix[1] += r * *gain;
             }
         }
+        if matches!(
+            theme,
+            Theme::Prism
+                | Theme::Nova
+                | Theme::Heroes
+                | Theme::Stars
+                | Theme::Fear
+                | Theme::Lasers
+                | Theme::Epic
+                | Theme::Victory
+                | Theme::Defeated
+        ) {
+            // Measure the actual crossfade before master gain. Turning down
+            // the volume should not make the kick detector miss quiet beats.
+            self.analyzer
+                .push((mix[0] + mix[1]) * 0.5, &self.control.meter);
+        }
         mix.map(|v| (v * self.master).clamp(-0.52, 0.52))
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
+pub fn preview_spectrum(theme: Theme, seconds: f32) -> Spectrum {
+    let control = Control::default();
+    control.set(theme, 60);
+    let mut stream = Stream::new(control.clone());
+    for _ in 0..(seconds * RATE as f32) as usize {
+        stream.frame();
+    }
+    control.spectrum()
+}
+
 impl Iterator for Stream {
     type Item = f32;
     fn next(&mut self) -> Option<f32> {
@@ -256,6 +301,29 @@ impl Source for Stream {
 mod tests {
     use super::*;
 
+    #[test]
+    fn soundtrack_drives_lights_and_mute_clears_them() {
+        for theme in [Theme::Heroes, Theme::Prism, Theme::Nova] {
+            let control = Control::default();
+            let mut stream = Stream::new(control.clone());
+            control.set(theme, 60);
+            let mut count = 0;
+            for i in 0..RATE * 10 {
+                stream.frame();
+                if (i + 1) % spectrum::HOP as u32 == 0 && control.spectrum().beat == 1. {
+                    count += 1;
+                }
+            }
+            assert!((10..=43).contains(&count), "{theme:?}: {count} onsets");
+            assert!(control.spectrum().bands.iter().any(|&b| b > 0.2));
+            control.set(theme, 0);
+            for _ in 0..RATE / 10 {
+                stream.frame();
+            }
+            assert_eq!(control.spectrum().beat, 0.);
+            assert_eq!(control.spectrum().bands, [0.; 12]);
+        }
+    }
     #[test]
     fn volume_limits_and_mute_restore() {
         let mut settings = Settings::decode("70 true\n").unwrap();

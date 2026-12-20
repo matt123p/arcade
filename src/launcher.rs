@@ -70,6 +70,33 @@ pub fn hit(pos: Vec2, x: f32, y: f32, w: f32, h: f32) -> bool {
     (pos - vec2(x, y)).abs().cmple(vec2(w, h) * 0.5).all()
 }
 
+/// Return to the launcher. Keep drawing and pointer bounds together in logical pixels.
+pub struct HomeButton(pub Vec2);
+pub const HOME: HomeButton = HomeButton(vec2(36., 48.));
+
+impl HomeButton {
+    pub fn hit(&self, p: Vec2) -> bool {
+        hit(p, self.0.x, self.0.y, 44., 44.)
+    }
+
+    pub fn draw(&self, c: &mut Canvas, hot: bool) {
+        let p = self.0;
+        let face = rounded(p.x - 22., p.y - 22., 44., 44., 22.);
+        c.fill(&face, if hot { 0x2b5761 } else { 0x0d2938 }, 244);
+        c.stroke(
+            &face,
+            1.3,
+            if hot { GOLD } else { 0xa7ccc5 },
+            if hot { 255 } else { 136 },
+        );
+        for x in [-9., 1.] {
+            for y in [-9., 1.] {
+                c.fill(&rounded(p.x + x, p.y + y, 8., 8., 1.8), GOLD, 255);
+            }
+        }
+    }
+}
+
 const CENTRES: [f32; 7] = [96., 264., 432., 600., 768., 936., 1104.];
 const SCALE: f32 = 156. / 484.;
 pub fn choice(pos: Vec2) -> Option<usize> {
@@ -401,8 +428,56 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
     c.img
 }
 
+pub fn starlight(s: &mut Scene, t: f32, garage: bool) {
+    let mut rng = fastrand::Rng::with_seed(327);
+    for i in 0..48 {
+        let u = i as f32;
+        let p = vec2(18. + rng.f32() * 1160., 15. + rng.f32() * 193.);
+        if (p.x - 600.).abs() < 225.
+            || garage
+                && (hit(p, HOME.0.x, HOME.0.y, 68., 68.)
+                    || hit(p, 1060., 68., 152., 65.)
+                    || hit(p, 969., 169., 240., 65.)
+                    || hit(p, 367., 169., 190., 48.)
+                    || hit(p, 600., 68., 780., 54.))
+        {
+            continue;
+        }
+        let pulse = (0.5 + 0.5 * (t * (1.2 + (u % 3.) * 0.3) + u).sin()).powi(3);
+        s.light(p, 9., -96., GOLD, pulse * 0.24);
+        s.light(p, 3., -95., PAPER, pulse * 0.93);
+    }
+}
+
+fn night_sky(s: &mut Scene, t: f32) {
+    s.aurora(t);
+    starlight(s, t, false);
+    for (start, offset) in [(vec2(378., 40.), 0.), (vec2(1150., 55.), 6.)] {
+        let u = (t + offset) % 12. / 1.55;
+        if u < 1. {
+            let p = start + vec2(-266., 126.) * u;
+            let glow = (u * std::f32::consts::PI).sin();
+            for j in 0..24 {
+                let v = j as f32 / 24.;
+                let a = p + vec2(85., -40.) * v;
+                crate::model::streak(
+                    s,
+                    a,
+                    a + vec2(3.6, -1.7),
+                    2. * (1. - v),
+                    -60.,
+                    crate::model::color(MINT, glow * (1. - v).powi(2)),
+                );
+            }
+            s.light(p, 12., -90., MINT, 0.29 * glow);
+            s.light(p, 4., -89., PAPER, glow);
+        }
+    }
+}
+
 pub fn scene(w: u32, h: u32, t: f32) -> Scene {
     let mut scene = Scene::arcade(w, h, false);
+    night_sky(&mut scene, t);
     models::vehicle(
         &mut scene,
         0,
@@ -418,4 +493,57 @@ pub fn scene(w: u32, h: u32, t: f32) -> Scene {
     crate::gt::attract(&mut scene, CENTRES[5], t);
     crate::prism::attract(&mut scene, CENTRES[6], t);
     scene
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{climb, crossing, gt, prism, shooter, solitaire};
+    use glam::vec2;
+    use winit::keyboard::KeyCode;
+
+    #[test]
+    fn home_pauses_play_and_respects_modal_input() {
+        let home = vec2(36., 48.);
+        let mut patrol = shooter::Patrol::preview("battle", 1, None);
+        patrol.pointer(vec2(120., 45.));
+        assert!(!patrol.interactive());
+        patrol.pointer(home);
+        assert!(patrol.interactive() && patrol.mouse(true) && patrol.paused());
+
+        let mut climb = climb::Climb::preview("ascent", 1, Some(0.2));
+        climb.pointer(home);
+        assert!(climb.interactive() && climb.click() && climb.paused());
+
+        let mut puddle = crossing::Crossing::preview("crossing", 1, 0.2);
+        puddle.pointer(home);
+        assert!(puddle.interactive() && puddle.click() && puddle.paused());
+
+        let mut prism = prism::Prism::preview(false, 1, None);
+        prism.key(KeyCode::Space, true);
+        prism.pointer(vec2(1120., 719.));
+        assert!(!prism.interactive());
+        prism.pointer(vec2(1055., 719.));
+        assert!(prism.interactive() && prism.click() && prism.paused());
+
+        let mut gt = gt::Tour::preview("gt", 0, 0.);
+        gt.pointer(home);
+        assert!(gt.click());
+        gt.key(KeyCode::Enter, true);
+        assert!(!gt.interactive());
+        gt.pointer(vec2(1118., 47.));
+        assert!(!gt.click() && gt.paused());
+        gt.pointer(home);
+        assert!(gt.click());
+
+        let mut initials = shooter::Patrol::preview("initials", 1, None);
+        initials.pointer(home);
+        assert!(!initials.mouse(true));
+        assert!(initials.board.visible());
+
+        let mut cards = solitaire::preview(&[]);
+        use solitaire::play::Button;
+        assert!(solitaire::ui::button_at(&cards, home) == Some(Button::Arcade));
+        cards.command(Button::Settings);
+        assert!(solitaire::ui::button_at(&cards, home).is_none());
+    }
 }

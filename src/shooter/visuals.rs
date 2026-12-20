@@ -14,14 +14,10 @@ const GOLD: u32 = 0xffd569;
 const WHITE: u32 = 0xf7f9ff;
 const INK: u32 = 0x0a0d28;
 
-fn planet(c: &mut Canvas, x: f32, y: f32, r: f32, bright: bool) {
+fn planet(c: &mut Canvas, x: f32, y: f32, r: f32) {
     let t = c.t;
     c.t = t.pre_translate(x, y).pre_rotate(-21.).pre_scale(r, r);
-    let (top, bottom, ring) = if bright {
-        (0xffcc91, 0xed4b90, 0xf8a3f7)
-    } else {
-        (0x583c95, 0x201e53, 0x7556bb)
-    };
+    let (top, bottom, ring) = (0xffcc91, 0xed4b90, 0xf8a3f7);
     let arc = |start: usize| {
         (start..=start + 64)
             .map(|i| {
@@ -56,7 +52,7 @@ fn stars(c: &mut Canvas, x: f32, y: f32, w: f32, h: f32, count: usize) {
 }
 pub fn marquee(c: &mut Canvas, x: f32) {
     stars(c, x - 229., 170., 458., 345., 110);
-    planet(c, x + 126., 252., 54., true);
+    planet(c, x + 126., 252., 54.);
     for j in 0..5 {
         let dx = j as f32 * 23.;
         c.line(
@@ -80,52 +76,7 @@ pub fn marquee(c: &mut Canvas, x: f32) {
 }
 pub fn sky() -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
-    c.gradient(
-        &rounded(0., 0., 1200., 800., 0.),
-        0.,
-        800.,
-        &[
-            (0., 0x080c27),
-            (0.49, 0x181844),
-            (0.705, 0x47246a),
-            (0.8, 0xbc437e),
-            (1., INK),
-        ],
-    );
-    stars(&mut c, 12., 82., 1176., 535., 428);
-    planet(&mut c, 1062., 421., 92., false);
-    let mut rng = fastrand::Rng::with_seed(41);
-    for (y, color) in [(616., 0x44235f), (649., 0x1b1741)] {
-        let mut hills = vec![(0., 672.)];
-        for i in 0..=32 {
-            let x = i as f32 * 37.5;
-            let v = y - rng.f32() * (52. + (x - 600.).abs() * 0.14);
-            hills.push((x, v));
-        }
-        hills.push((1200., 672.));
-        c.poly(&hills, color);
-        c.line(&hills, 1.6, 0xf97bce, 100);
-    }
-    c.gradient(
-        &rounded(0., LIMIT, 1200., 800. - LIMIT, 0.),
-        LIMIT,
-        800.,
-        &[(0., 0x3a2159), (0.55, 0x171534), (1., INK)],
-    );
-    for i in -24..=24 {
-        let x = i as f32;
-        c.line(
-            &[(600. + x * 25., LIMIT), (600. + x * 99., 800.)],
-            1.,
-            0x8257d5,
-            136,
-        );
-    }
-    for y in [680., 690., 707., 732., 770.] {
-        c.line(&[(0., y), (1200., y)], 1., 0xbd73f9, 95);
-    }
-    c.line(&[(0., LIMIT), (1200., LIMIT)], 2., PINK, 234);
-    c.fill(&rounded(0., 754., 1200., 46., 0.), INK, 245);
+    c.fill(&rounded(0., 0., 1200., 800., 0.), INK, 255);
     c.img
 }
 
@@ -232,6 +183,14 @@ fn diamond(s: &mut Scene, p: Vec2, r: Vec2, c: u32, z: f32, opacity: f32) {
     }
 }
 pub fn field(s: &mut Scene, g: &Game) {
+    streak(
+        s,
+        vec2(0., LIMIT),
+        vec2(1200., LIMIT),
+        2.,
+        -20.,
+        color(PINK, 0.94),
+    );
     let t = g.time;
     for i in 0..85 {
         let p = vec2(
@@ -244,7 +203,7 @@ pub fn field(s: &mut Scene, g: &Game) {
             vec2(1.2, 2.5),
             WHITE,
             52.,
-            0.54 + 0.31 * (t * 3. + i as f32).sin(),
+            0.41 + 0.22 * (t * 3. + i as f32).sin(),
         );
     }
     for b in &g.bots {
@@ -313,6 +272,7 @@ pub fn field(s: &mut Scene, g: &Game) {
             (ICE, vec2(3.5, 14.))
         };
         diamond(s, b.pos, size * 1.8, color, 210., 0.32);
+        diamond(s, b.pos, size + vec2(1.7, 3.), INK, 210.5, 0.88);
         diamond(s, b.pos, size, color, 211., 1.);
         diamond(s, b.pos, size * 0.55, WHITE, 212., 1.);
     }
@@ -391,8 +351,8 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
         c.poly(&[(x, 43.), (x + 14., 67.), (x, 62.), (x - 14., 67.)], color);
         c.poly(&[(x, 49.), (x + 3., 59.), (x - 3., 59.)], INK);
     }
+    crate::launcher::HOME.draw(&mut c, h.hover == Some(Button::Arcade));
     for (button, x, w, text) in [
-        (Button::Arcade, 91., 128., "‹  Arcade"),
         (
             Button::Mute,
             1010.,
@@ -481,7 +441,7 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
     if h.triple && h.phase == Phase::Playing {
         c.text(&f.sans, "TRIPLE SHOT", 500., 779., 15., GOLD, 1.8);
     } else {
-        c.text(&f.sans,"A / D  or  ←  →  to steer      ·      Hold Space to fire      ·      Drag to steer and fire      ·      P to pause      ·      L for scores      ·      Esc for Arcade",600.,776.,15.,0xd4d7ff,0.);
+        c.text(&f.sans,"A / D  or  ←  →  to steer    ·    Hold Space to fire    ·    Drag to steer and fire    ·    B for lights    ·    P to pause    ·    L for scores    ·    Esc for Arcade",600.,776.,15.,0xd4d7ff,0.);
     }
     board.draw(&mut c, f, "NOVA PATROL", "WAVE");
     c.img

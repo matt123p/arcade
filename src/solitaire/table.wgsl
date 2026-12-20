@@ -145,6 +145,7 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
     // Compute derivatives before fragment-dependent branches for portable mip selection.
     let dx=dpdx(i.uv);
     let dy=dpdy(i.uv);
+    if i.kind <= -11 {return vec4f(neon(-11 - i.kind, i.uv, i.tint), 1.);}
     if i.kind == 52 || i.kind == -6 {return card_back(i,dx,dy);}
     if i.kind >= 0 {
         var uv = i.uv;
@@ -156,6 +157,23 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
         let texel = textureSampleGrad(atlas,filtered,uv,i.kind,dx*scale,dy*scale);
         return vec4f(texel.rgb * i.tint.rgb, 1.);
     }
+    if i.kind == -9 {
+        let falloff = max(0., 1.-dot(i.uv,i.uv));
+        return i.tint * falloff * falloff;
+    }
+    if i.kind == -10 {
+        // Curtain folds rise from a slow-moving lower edge. Fade the
+        // curtains behind the title and before the row of game tiles.
+        let x = i.uv.x;
+        let t = i.tint.x * 0.35;
+        let fold = sin(12.*x+t) + 0.42*sin(25.*x-1.3*t);
+        let h = 0.63 + 0.14*fold - i.uv.y;
+        let veil = smoothstep(-0.07,0.05,h)*(1.-smoothstep(0.,0.52,h));
+        let rays = 0.76+0.12*sin(142.*x+fold*4.)+0.12*sin(233.*x-t);
+        let fade = smoothstep(0.09,0.26,abs(x-0.5))*smoothstep(0.,0.18,i.uv.y);
+        let hue = mix(vec3f(0.22,0.93,0.8),vec3f(0.52,0.42,1.),smoothstep(0.,0.36,h));
+        return vec4f(hue,1.)*(0.21*veil*rays*fade);
+    }
     if i.kind == -7 { return textureSampleLevel(circuit,filtered,i.uv,0.); }
     if i.kind == -1 { return i.tint; }
     if i.kind == -2 {
@@ -164,7 +182,7 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
         let tinted = value * (vec3f(0.37) + 2.0*i.tint.rgb);
         return vec4f(mix(sky,tinted,i.tint.a),1.);
     }
-    if i.kind == -3 { return textureSampleLevel(controls,filtered,i.uv,0.); }
+    if i.kind == -3 { return textureSampleLevel(controls,filtered,i.uv,0.) * i.tint; }
     // Signed distance from a rounded card. Shadows widen as the card lifts.
     let d = abs(i.uv) - vec2f(54.,76.);
     let edge = length(max(d,vec2f(0.))) + min(max(d.x,d.y),0.) - 8.;

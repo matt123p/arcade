@@ -71,7 +71,7 @@ impl Level {
         }
     }
     pub fn release(&self) -> f32 {
-        self.squirrel() + self.rows[self.top()].direction() * 49.
+        self.squirrel() + self.rows[self.top()].direction() * 58.
     }
 }
 pub fn stage_index(stage: u32) -> usize {

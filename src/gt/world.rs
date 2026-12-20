@@ -1,5 +1,6 @@
 //! Perspective meshes for the race, in metres. All longitudinal distances
 //! sample the same closed spline as the cars and the course map.
+pub(super) mod crowd;
 use super::race::*;
 use crate::{canvas::*, model::tint, render::Scene};
 use glam::{Vec2, Vec3, vec2, vec3};
@@ -572,13 +573,14 @@ impl World<'_> {
                     );
                 }
             }
+            let [left, right] = self.terraces(r, dist, idx, a, b);
             let size = 0.85 + ((idx * 31) % 11) as f32 * 0.035;
             match id {
                 0 => {
-                    if idx.is_multiple_of(5) {
+                    if !left && idx.is_multiple_of(5) {
                         self.palm(a, -11.7, size);
                     }
-                    if idx.is_multiple_of(4) {
+                    if !right && idx.is_multiple_of(4) {
                         self.palm(a, 11., size * 1.17);
                     }
                     if idx.is_multiple_of(7) {
@@ -587,8 +589,12 @@ impl World<'_> {
                 }
                 1 => {
                     if idx.is_multiple_of(2) {
-                        self.pine(a, 13. + (idx % 5) as f32, size);
-                        self.pine(a, -16. - (idx % 9) as f32, size * 1.15);
+                        if !right {
+                            self.pine(a, 13. + (idx % 5) as f32, size);
+                        }
+                        if !left {
+                            self.pine(a, -16. - (idx % 9) as f32, size * 1.15);
+                        }
                     }
                 }
                 _ => {

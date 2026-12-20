@@ -1,9 +1,9 @@
-//! Meshes for the pinball targets and the little wind-up animals.
+//! Pinball targets and LED scores.
 use super::{CHROME, CREAM, Mat3, Model, RUBBER, Scene, TAU, Vec2, Vec3, tint, vec2, vec3};
-use crate::racing::pinball::{Animal, CROSS_TIME, Crossing, Kind, Target};
+use crate::racing::pinball::{Kind, Target};
 use crate::racing::race::Driver;
 
-fn disc(scene: &mut Scene, center: Vec3, radius: f32, rgb: u32, opacity: f32) {
+pub(super) fn disc(scene: &mut Scene, center: Vec3, radius: f32, rgb: u32, opacity: f32) {
     let mut color = tint(rgb, opacity, 0.);
     color[3] = opacity;
     let at = |i| center + (Vec2::from_angle(i as f32 * TAU / 20.) * radius).extend(0.);
@@ -81,89 +81,6 @@ pub(super) fn target(scene: &mut Scene, t: &Target) {
             [vec3(0., 0., z + 5.), point(i), point(i + 1)].map(tr),
             tint(CREAM, 1., 0.),
         );
-    }
-}
-
-impl Model<'_> {
-    fn ball(&mut self, pos: [f32; 3], size: [f32; 3], color: u32) {
-        let center = self.origin + self.matrix * Vec3::from_array(pos);
-        let mat = self.matrix * Mat3::from_diagonal(Vec3::from_array(size));
-        let ring = |row: usize| {
-            let (z, r) = (row as f32 * TAU / 16.).sin_cos();
-            std::array::from_fn::<_, 16, _>(|i| {
-                let (y, x) = (i as f32 * TAU / 16.).sin_cos();
-                center + mat * vec3(x * r, y * r, z)
-            })
-        };
-        let mut prev = ring(0);
-        for row in 1..=4 {
-            let next = ring(row);
-            for i in 0..16 {
-                let j = (i + 1) % 16;
-                self.face(&[prev[i], prev[j], next[j], next[i]], color);
-            }
-            prev = next;
-        }
-    }
-}
-
-pub(super) fn animal(scene: &mut Scene, c: &Crossing) {
-    use Animal::*;
-    let p = c.pos();
-    let t = c.age;
-    let scale = (t.min(CROSS_TIME - t) * 6.).min(1.);
-    if scale <= 0.01 {
-        return;
-    }
-    let step = (t * TAU * 2.2).sin();
-    let jump = step.abs() * 4. + (c.hop * std::f32::consts::PI / 0.48).sin() * 23.;
-    let floor = p.extend((p.y - 400.) * 0.43);
-    disc(scene, floor, scale * (17. - jump * 0.17), RUBBER, 0.48);
-    let origin = floor + vec3(0., -jump, 32. + jump);
-    let matrix = Mat3::from_rotation_z(step * 0.12 - c.dir.x * 0.18) * scale;
-    let mut m = Model {
-        scene,
-        origin,
-        matrix,
-    };
-    let (fur, feet) = match c.animal {
-        Rabbit => (0xfff6ed, 0xffb9be),
-        Duck => (0xffdd34, 0xff8b23),
-        Frog => (0x7be35d, 0x47bc65),
-    };
-    for side in [-1., 1.] {
-        m.ball([side * 7., 12. + side * step * 3., 0.], [5., 5., 3.], feet);
-        m.ball([side * 13., 6. + step * side, 1.], [4.5, 6., 3.], fur);
-        match c.animal {
-            Rabbit => {
-                m.ball([side * 7., -15., 0.], [4.8, 11., 3.], fur);
-                m.ball([side * 7., -16., 3.], [2.5, 7., 1.], feet);
-            }
-            Frog => m.ball([side * 8., -10., 3.], [7., 7., 5.], fur),
-            Duck => m.ball([side * 2., -13., 2.], [3., 5., 3.], fur),
-        }
-    }
-    m.ball([0., 6., 2.], [12., 8., 4.], fur);
-    m.ball([0., 8., 6.], [8., 5., 2.], CREAM);
-    m.ball([0., -3., 6.], [15., 12., 6.], fur);
-    for side in [-1., 1.] {
-        let y = if matches!(c.animal, Frog) { -9. } else { -5. };
-        m.ball([side * 6.5, y, 12.], [2.5, 3.2, 1.5], 0x241e36);
-        m.ball([side * 6.5 - 0.6, y - 0.9, 13.5], [0.95, 1., 0.4], 0xfffdf3);
-        m.ball([side * 10., 0., 11.], [2.8, 1.7, 1.], 0xff8a95);
-    }
-    match c.animal {
-        Duck => m.ball([0., 0., 12.], [6., 3., 2.2], feet),
-        Rabbit => {
-            for side in [-1., 1.] {
-                m.ball([side * 2., 1., 12.], [3., 2., 1.], CREAM);
-            }
-            m.ball([0., -1., 13.], [2., 1.5, 1.], 0xcc5d76);
-        }
-        Frog => {
-            m.ball([0., 0., 12.], [4., 2., 1.], 0x392947);
-            m.ball([0., 1., 13.], [2.5, 1., 0.6], 0xff91a2);
-        }
     }
 }
 

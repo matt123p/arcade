@@ -33,7 +33,10 @@ impl Model<'_> {
         let [a, b, h] = size.map(|v| v * 0.5);
         let r = bevel.min(a * 0.85).min(b * 0.85);
         let ring = |inset: f32, height: f32| {
-            let (a, b, r) = (a - inset, b - inset, (r - inset * 0.5).max(0.));
+            // Keep the inset ring convex. If the corner passes the midpoint
+            // of an edge the winding flips and face() culls the entire cap.
+            let (a, b) = (a - inset, b - inset);
+            let r = (r - inset * 0.5).min(0.9 * a.min(b));
             [
                 (a, -b + r),
                 (a, b - r),

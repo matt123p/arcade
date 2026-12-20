@@ -1,3 +1,4 @@
+use crate::launcher::HOME;
 use crate::solitaire::{
     art::*,
     game::{Passes, Pile::*, Rules},
@@ -171,7 +172,6 @@ fn buttons(p: &Play) -> Vec<Control> {
             Modal::Settings(r) => settings_buttons(p, r),
             Modal::Help => vec![Control(Confirm, 600., 594., 166., "Got it")],
             Modal::Won => vec![
-                Control(Arcade, 36., 48., 42., ""),
                 Control(scores, 501., 487., 178., "High scores"),
                 Control(Confirm, 699., 487., 178., "Play again"),
             ],
@@ -197,7 +197,6 @@ fn buttons(p: &Play) -> Vec<Control> {
         };
     }
     let mut b = vec![
-        Control(Arcade, 36., 48., 42., ""),
         Control(scores, 783., 48., 42., ""),
         Control(Sound, 837., 48., 42., ""),
         Control(Settings, 891., 48., 42., ""),
@@ -215,7 +214,14 @@ fn buttons(p: &Play) -> Vec<Control> {
     b
 }
 
+fn home_visible(p: &Play) -> bool {
+    matches!(p.modal, None | Some(Modal::Won))
+}
+
 pub fn button_at(p: &Play, xy: Vec2) -> Option<Button> {
+    if home_visible(p) && HOME.hit(xy) {
+        return Some(Arcade);
+    }
     buttons(p).into_iter().find_map(|Control(b, x, y, w, _)| {
         let h = if matches!(b, PickTheme(_)) { 66. } else { 23. };
         ((xy.x - x).abs() < w / 2. && (xy.y - y).abs() < h && p.enabled(b)).then_some(b)
@@ -227,13 +233,6 @@ fn icon(c: &mut Canvas, button: Button, x: f32, y: f32, col: u32, muted: bool) {
     c.t = t.pre_translate(x, y);
     let mut pb = PathBuilder::new();
     match button {
-        Arcade => {
-            for x in [-9., 1.] {
-                for y in [-9., 1.] {
-                    c.fill(&rounded(x, y, 8., 8., 1.8), col, 255);
-                }
-            }
-        }
         Scores(_) => {
             pb.move_to(-6., -9.);
             pb.line_to(6., -9.);
@@ -779,6 +778,9 @@ pub fn draw(p: &Play, f: &Fonts) -> Pixmap {
         if !p.notice.is_empty() {
             c.text(&f.sans, &p.notice, 600., 704., 16., GOLD, 0.);
         }
+    }
+    if home_visible(p) {
+        HOME.draw(&mut c, p.hover == Some(Arcade));
     }
     for ctl in buttons(p) {
         button(&mut c, p, f, ctl);

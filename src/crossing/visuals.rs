@@ -1,4 +1,4 @@
-use super::game::*;
+use super::{frog::Frog, game::*, objects, weather::Weather};
 use crate::{
     canvas::*,
     launcher::{GOLD, MINT, PAPER},
@@ -10,7 +10,6 @@ use std::f32::consts::TAU;
 use tiny_skia::Pixmap;
 
 const INK: u32 = 0x102441;
-const LIME: u32 = 0xadf75f;
 const POND: u32 = 0x103f66;
 const YELLOW: u32 = 0xffbe31;
 
@@ -51,23 +50,23 @@ fn flower(c: &mut Canvas, x: f32, y: f32, k: f32) {
 }
 pub fn landscape(stage: u32) -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
-    let mut rng = fastrand::Rng::with_seed(246);
+    use Weather::*;
+    let weather = Weather::at(stage);
+    let mut rng = fastrand::Rng::with_seed(246 + weather as u64);
+    let (water, deep, bank, grass, road) = match weather {
+        Rain => (0x117699, 0x0c496b, 0x328369, 0x206052, 0x293552),
+        Sun => (0x21cacc, 0x1284b2, 0x98c949, 0x4c9c4f, 0x525161),
+        Wind => (0x42868b, 0x255366, 0xd08234, 0x994739, 0x493641),
+        Cold => (0x538ebc, 0x37508a, 0x7ba4af, 0x466977, 0x394867),
+        Snow => (0x4677aa, 0x2a4977, 0xebf8ff, 0xabcae3, 0x606f92),
+        Ice => (0x3c9cb4, 0x295b8c, 0x99f3ff, 0x699cdf, 0x5276af),
+        Storm => (0x564489, 0x1d244a, 0x435187, 0x283351, 0x211f3d),
+    };
     c.gradient(
         &rounded(0., 0., 1200., 800., 0.),
         85.,
         337.,
-        &[
-            (0., POND),
-            (
-                0.55,
-                if stage.is_multiple_of(2) {
-                    0x245495
-                } else {
-                    0x117699
-                },
-            ),
-            (1., 0x0c496b),
-        ],
+        &[(0., deep), (0.55, water), (1., deep)],
     );
     for _ in 0..210 {
         let x = rng.f32() * 1200.;
@@ -79,19 +78,26 @@ pub fn landscape(stage: u32) -> Pixmap {
             rng.u8(26..89),
         );
     }
-    for (x, col) in [
-        (0., 0x14594f),
-        (316., 0x167162),
-        (716., 0x14594f),
-        (1104., 0x167162),
+    let [a, b, d] = weather.pads();
+    for (x, end, col) in [
+        (0., a - 110., grass),
+        (a + 110., b - 110., bank),
+        (b + 110., d - 110., grass),
+        (d + 110., 1200., bank),
     ] {
-        let w = if x == 0. || x > 1100. { 96. } else { 169. };
+        let w = end - x;
         for i in 0..12 {
             c.dot(x + w * i as f32 / 11., 98., rng.f32() * 14. + 21., col, 255);
         }
-        flower(&mut c, x + w * 0.5, 114., 0.75);
+        if matches!(weather, Snow | Ice | Cold) {
+            for j in 0..6 {
+                c.dot(x + w * j as f32 / 5., 95., 18., PAPER, 211);
+            }
+        } else {
+            flower(&mut c, x + w * 0.5, 114., 0.75);
+        }
     }
-    for x in PADS {
+    for x in weather.pads() {
         c.line(&[(x - 75., 120.), (x + 75., 120.)], 6., 0x4bcdba, 75);
         for d in [-1., 1.] {
             c.line(
@@ -114,25 +120,87 @@ pub fn landscape(stage: u32) -> Pixmap {
             &rounded(0., top, 1200., 60., 0.),
             top,
             top + 60.,
-            &[
-                (0., 0x4ca779),
-                (0.17, 0x328369),
-                (0.92, 0x206052),
-                (1., 0x132f42),
-            ],
+            &[(0., bank), (0.17, bank), (0.92, grass), (1., 0x132f42)],
         );
         for _ in 0..69 {
             let x = rng.f32() * 1200.;
             let v = top + 12. + rng.f32() * 41.;
-            c.line(
-                &[(x - 6., v - 6.), (x, v), (x + 5., v - 8.)],
-                2.,
-                0x86c98c,
-                133,
-            );
+            match weather {
+                Snow => {
+                    c.dot(x, v, 1. + rng.f32() * 4., PAPER, 180);
+                    c.dot(x + 6., v + 1., 2., 0x86add2, 135);
+                }
+                Ice => c.line(
+                    &[(x - 22., v + 6.), (x, v - 8.), (x + 11., v - 6.)],
+                    2.5,
+                    PAPER,
+                    127,
+                ),
+                Wind => {
+                    let hue = if rng.bool() { 0xffba37 } else { 0xb53326 };
+                    c.poly(
+                        &[(x - 9., v), (x, v - 6.), (x + 9., v - 3.), (x, v + 4.)],
+                        hue,
+                    );
+                }
+                _ => c.line(
+                    &[(x - 6., v - 6.), (x, v), (x + 5., v - 8.)],
+                    2.,
+                    if weather == Cold { PAPER } else { 0xa7e182 },
+                    122,
+                ),
+            }
         }
         for x in [55., 242., 777., 1132.] {
-            flower(&mut c, x + row as f32 * 7., top + 21., 0.54);
+            let x = x + row as f32 * 7.;
+            match weather {
+                Rain | Storm => flower(&mut c, x, top + 21., 0.54),
+                Sun => {
+                    for j in 0..10 {
+                        let (dy, dx) = (j as f32 * TAU / 10.).sin_cos();
+                        c.dot(x + dx * 9., top + 28. + dy * 9., 5., 0xffdd4b, 255);
+                    }
+                    c.dot(x, top + 28., 7., 0x8f4828, 255);
+                }
+                Wind => {
+                    c.dot(x, top + 26., 10., 0xff8921, 255);
+                    c.dot(x + 8., top + 26., 10., 0xffab34, 255);
+                    c.line(
+                        &[(x + 4., top + 17.), (x + 7., top + 11.)],
+                        4.,
+                        0x434824,
+                        255,
+                    );
+                }
+                Snow => {
+                    c.dot(x, top + 35., 12., PAPER, 255);
+                    c.dot(x, top + 19., 9., PAPER, 255);
+                    c.line(
+                        &[(x - 9., top + 26.), (x + 8., top + 26.)],
+                        4.,
+                        0xdd4059,
+                        255,
+                    );
+                    for d in [-1., 1.] {
+                        c.dot(x + d * 4., top + 17., 1.5, INK, 255);
+                    }
+                    c.dot(x, top + 20., 2., 0xff7339, 255);
+                }
+                Ice | Cold => {
+                    for j in [0., 1., 2.] {
+                        let (dy, dx) = (j * TAU / 6.).sin_cos();
+                        c.line(
+                            &[
+                                (x - dx * 12., top + 29. - dy * 12.),
+                                (x + dx * 12., top + 29. + dy * 12.),
+                            ],
+                            2.4,
+                            PAPER,
+                            200,
+                        );
+                    }
+                }
+            }
         }
     }
     // Sleepers and reflective rails with a striped crossing edge.
@@ -147,7 +215,7 @@ pub fn landscape(stage: u32) -> Pixmap {
         c.line(&[(0., v), (1200., v)], 7., 0x5e7186, 255);
         c.line(&[(0., v - 2.), (1200., v - 2.)], 2., 0xceebf3, 255);
     }
-    c.fill(&rounded(0., 507., 1200., 180., 0.), 0x293552, 255);
+    c.fill(&rounded(0., 507., 1200., 180., 0.), road, 255);
     for _ in 0..230 {
         let x = rng.f32() * 1200.;
         let v = 507. + rng.f32() * 180.;
@@ -157,6 +225,24 @@ pub fn landscape(stage: u32) -> Pixmap {
             0x9faedf,
             rng.u8(4..32),
         );
+    }
+    if weather == Ice {
+        for _ in 0..26 {
+            let x = rng.f32() * 1280.;
+            let v = 553. + rng.f32() * 127.;
+            c.line(
+                &[(x, v), (x + 69., v - 43.)],
+                rng.f32() * 19. + 2.,
+                PAPER,
+                31,
+            );
+        }
+    } else if weather == Snow {
+        for v in [510., 567., 627., 684.] {
+            for i in 0..117 {
+                c.dot(i as f32 * 10., v, rng.f32() * 6. + 6., 0xeefaff, 209);
+            }
+        }
     }
     for v in [510., 684.] {
         c.line(&[(0., v), (1200., v)], 3., GOLD, 243);
@@ -173,133 +259,6 @@ pub fn landscape(stage: u32) -> Pixmap {
     c.img
 }
 
-fn frog(s: &mut Scene, p: Vec2, k: f32, h: f32, angle: f32, t: f32) {
-    let mut m = Model {
-        scene: s,
-        origin: p.extend(215.),
-        matrix: Mat3::from_rotation_z(angle) * Mat3::from_rotation_x(-0.23) * k,
-    };
-    let blink = if (t + 0.9).rem_euclid(3.6) < 0.085 {
-        1.5
-    } else {
-        10.
-    };
-    for d in [-1., 1.] {
-        m.body([d * 15., 9. + h * 6., 0.], [13., 13., 10.], 5., 0x44ab43);
-        m.body([d * 16., 14. + h * 9., 4.], [13., 7., 6.], 3., LIME);
-        m.body([d * 18., -2. - h * 5., 4.], [10., 10., 8.], 4., LIME);
-    }
-    m.body([0., 6., 5.], [30., 23., 12.], 9., YELLOW);
-    m.body([0., 10., 12.], [19., 8., 4.], 3., 0xffec92);
-    m.body([0., -5., 10.], [37., 23., 13.], 8., 0x85de44);
-    for d in [-1., 1.] {
-        m.body([d * 10., -14., 11.], [16., 16., 11.], 7., 0x57b735);
-        m.body([d * 10., -14., 17.], [12., blink + 2., 6.], 5., PAPER);
-        m.body([d * 10., -14., 21.], [7., blink, 4.], 3., 0x132337);
-        if blink > 2. {
-            m.body([d * 10. - 1., -16., 23.], [2.7, 2.7, 1.], 1., PAPER);
-        }
-        m.body([d * 12., -4., 17.], [6., 3., 2.], 1., 0xff9579);
-        m.body([d * 5., -3., 17.], [2., 3., 2.], 0.8, INK);
-    }
-    m.body([0., -1., 17.], [10., 2., 2.], 0.8, INK);
-}
-fn log(s: &mut Scene, p: Vec2, w: f32) {
-    let mut m = Model {
-        scene: s,
-        origin: p.extend(92.),
-        matrix: Mat3::from_rotation_x(0.2),
-    };
-    m.body([0., 3., -7.], [w + 2., 42., 6.], 7., 0x103b50);
-    m.body([0., 0., 0.], [w, 42., 13.], 8., 0x964427);
-    m.body([0., -3., 7.], [w - 2., 32., 5.], 5., 0xe88b49);
-    for d in [-1., 1.] {
-        m.body([d * (w * 0.5 - 18.), 0., 9.], [7., 43., 7.], 3., 0x663141);
-        m.body([d * (w * 0.5 - 18.), -2., 14.], [3., 37., 3.], 1., 0xffc35b);
-        m.body(
-            [w * 0.16 * d, 7. * d, 11.],
-            [w * 0.34, 3., 1.],
-            1.,
-            0xaf522e,
-        );
-        m.body(
-            [w * 0.09 * d, -11. * d, 11.],
-            [w * 0.18, 2., 1.],
-            1.,
-            0xfec373,
-        );
-    }
-}
-fn vehicle(s: &mut Scene, p: Vec2, w: f32, dir: f32, paint: u32, rail: bool) {
-    let mut m = Model {
-        scene: s,
-        origin: p.extend(125.),
-        matrix: Mat3::from_rotation_x(0.27)
-            * Mat3::from_rotation_z(if dir < 0. { TAU / 2. } else { 0. }),
-    };
-    let half = w / 2.;
-    let glass = 0x162d4f;
-    m.body([0., 3., -9.], [w + 3., 44., 6.], 8., 0x111d38);
-    m.body([0., 0., 0.], [w, 41., 16.], 8., paint);
-    if rail {
-        m.body([0., 0., 8.], [w - 6., 32., 7.], 6., 0xffe3ae);
-        for i in 0..7 {
-            m.body([i as f32 * 20. - 60., 0., 12.], [13., 29., 5.], 3., glass);
-        }
-        m.body([0., 0., 15.], [w - 16., 17., 6.], 3., paint);
-    } else {
-        let truck = w > 100.;
-        let cab = if truck { half - 25. } else { -3. };
-        if truck {
-            m.body([-21., 0., 12.], [w - 48., 40., 15.], 4., 0xd1eaf2);
-            for i in 0..5 {
-                m.body(
-                    [-50. + 14. * i as f32, 0., 20.],
-                    [3., 33., 2.],
-                    1.,
-                    0x8fb5c7,
-                );
-            }
-        }
-        m.body(
-            [cab, 0., 9.],
-            [if truck { 34. } else { 56. }, 35., 9.],
-            7.,
-            glass,
-        );
-        m.body(
-            [cab - 2., 0., 15.],
-            [if truck { 17. } else { 31. }, 31., 7.],
-            5.,
-            paint,
-        );
-        for d in [-1., 1.] {
-            for side in [-1., 1.] {
-                m.body(
-                    [d * half * 0.63, side * 19., -3.],
-                    [16., 7., 7.],
-                    2.,
-                    0x11182e,
-                );
-            }
-        }
-    }
-    for d in [-1., 1.] {
-        m.body([half - 4., d * 12., 9.], [6., 9., 5.], 2., 0xffef9a);
-        m.body([-half + 4., d * 12., 9.], [5., 8., 5.], 2., 0xff375a);
-    }
-    for d in [-1., 1.] {
-        let a = p + vec2(dir * half, d * 12.);
-        s.triangle(
-            [
-                a.extend(88.),
-                (a + vec2(dir * 52., -10.)).extend(88.),
-                (a + vec2(dir * 52., 10.)).extend(88.),
-            ],
-            color(0xffec90, 0.15),
-        );
-    }
-}
 fn signals(s: &mut Scene, g: &Game) {
     if g.warning() {
         let pulse = (g.clock * 10.).sin() * 0.22 + 0.76;
@@ -329,57 +288,33 @@ fn signals(s: &mut Scene, g: &Game) {
     }
 }
 pub fn field(s: &mut Scene, g: &Game) {
-    let t = g.weather;
-    for i in 0..36 {
-        let a = (t * 1.36 + i as f32 * 0.377).fract();
-        let x = (i * 523 % 1180 + 10) as f32;
-        let v = if i < 23 {
-            142. + (i * 197 % 175) as f32
-        } else {
-            530. + (i * 197 % 149) as f32
-        };
-        ring(
-            s,
-            vec2(x, v),
-            vec2(1., 0.48) * (3. + a * 14.),
-            63.,
-            color(0xb7eeff, 0.56 * (1. - a)),
-        );
-    }
-    for lane in g.lanes {
-        for x in lane.centres(g.clock) {
-            let p = vec2(x, y(lane.row));
-            if lane.row >= 7 {
-                log(s, p, lane.length);
+    let t = g.time;
+    if matches!(g.weather(), Weather::Rain | Weather::Storm) {
+        for i in 0..36 {
+            let a = (t * 1.36 + i as f32 * 0.377).fract();
+            let x = (i * 523 % 1180 + 10) as f32;
+            let v = if i < 23 {
+                142. + (i * 197 % 175) as f32
             } else {
-                vehicle(
-                    s,
-                    p,
-                    lane.length,
-                    lane.speed.signum(),
-                    [0xfa525a, 0xffa327, 0x39b3ed][lane.row - 1],
-                    false,
-                );
-            }
-        }
-    }
-    for i in 0..4 {
-        let x = g.train_front() - 80. - 160. * i as f32;
-        if (-90. ..1290.).contains(&x) {
-            vehicle(
+                530. + (i * 197 % 149) as f32
+            };
+            ring(
                 s,
-                vec2(x, y(5)),
-                155.,
-                1.,
-                if i == 0 { 0xfd563b } else { 0xffa723 },
-                true,
+                vec2(x, v),
+                vec2(1., 0.48) * (3. + a * 14.),
+                63.,
+                color(0xb7eeff, 0.56 * (1. - a)),
             );
         }
     }
+    objects::draw(s, g);
+    if let Some((x, live)) = g.lightning() {
+        lightning(s, x, live, g.clock);
+    }
     signals(s, g);
-    for (i, &x) in PADS.iter().enumerate() {
+    for (i, &x) in g.weather().pads().iter().enumerate() {
         if g.homes[i] {
-            frog(s, vec2(x, y(10)), 0.86, 0., 0., t + i as f32);
+            Frog::resting(g.weather(), t + i as f32).draw(s, vec2(x, y(10)), 0.8, 0., 0.);
         }
     }
     if let Some(e) = g.effect {
@@ -389,13 +324,13 @@ pub fn field(s: &mut Scene, g: &Game) {
                 let arc = 4. * a * (1. - a);
                 let dx = if g.pos.x > 600. { -1. } else { 1. };
                 let p = g.pos + vec2(dx * 52. * a, -65. * arc);
-                frog(s, p, 1. - a * a, arc, dx * TAU * a, t);
+                Frog::resting(g.weather(), t).draw(s, p, 1. - a * a, arc, dx * TAU * a);
                 crate::impact::highlight(s, g.pos, 33., GOLD, a);
             }
             Effect::Splash => {
                 let scale = 1. - a * 1.8;
                 if scale > 0. {
-                    frog(s, g.pos + vec2(0., a * 24.), scale, 0., 0., t);
+                    Frog::resting(g.weather(), t).draw(s, g.pos + vec2(0., a * 24.), scale, 0., 0.);
                 }
                 for offset in [0., 0.20, 0.40] {
                     if a >= offset {
@@ -449,22 +384,188 @@ pub fn field(s: &mut Scene, g: &Game) {
             matrix: Mat3::from_diagonal(Vec3::new(1., 0.55, 1.)),
         };
         m.drum([0.; 3], 19. - h * 4., 1., Vec3::Z, 0x12283a);
-        frog(s, g.pos - vec2(0., h * 15.), 1. + h * 0.18, h, angle, t);
+        if g.slide != 0. {
+            for dy in [6., 14.] {
+                let foot = g.pos + vec2(0., dy);
+                streak(
+                    s,
+                    foot,
+                    foot - Vec2::X * g.slide,
+                    2.,
+                    166.,
+                    color(PAPER, 0.8),
+                );
+            }
+        }
+        if let Some((from, u)) = g.snow_burst() {
+            for j in -3..=3 {
+                let p = from + vec2(j as f32 * (4. + u * 12.), -26. + u * (u * 67. - 31.));
+                streak(s, p, p + Vec2::Y * 5., 4., 168., color(PAPER, 1. - u));
+            }
+        }
+        Frog::player(g).draw(s, g.pos - vec2(0., h * 15.), 1. + h * 0.18, h, angle);
     }
-    for i in 0..222 {
-        let a = i as f32;
-        let p = vec2(
-            (a * 157.3 - t * 125.).rem_euclid(1200.),
-            85. + (a * 297.2 + t * (495. + (i % 4) as f32 * 63.)) % 663.,
+    atmosphere(s, g);
+}
+
+fn lightning(s: &mut Scene, x: f32, live: bool, t: f32) {
+    let hue = if live { 0x99ebff } else { 0xffcf44 };
+    let intensity = if live {
+        0.44
+    } else {
+        0.18 + 0.065 * (t * 7.).sin()
+    };
+    for j in 0..8 {
+        let y = 153. + 23. * j as f32;
+        streak(
+            s,
+            vec2(x - 61., y + 12.),
+            vec2(x + 61., y - 2.),
+            11.,
+            149.,
+            color(hue, intensity),
+        );
+    }
+    for d in [-1., 1.] {
+        let edge = x + d * 64.;
+        streak(
+            s,
+            vec2(edge, 147.),
+            vec2(edge, 327.),
+            3.,
+            150.,
+            color(hue, 0.94),
+        );
+    }
+    if live {
+        let mut from = vec2(x, 89.);
+        for i in 1..=11 {
+            let to = vec2(
+                x + 28. * (i as f32 * 2.8 + (t * 9.).floor()).sin(),
+                89. + i as f32 * 21.4,
+            );
+            streak(s, from, to, 12., 151., color(0x72cdff, 0.73));
+            streak(s, from, to, 4., 152., color(PAPER, 1.));
+            from = to;
+        }
+    } else {
+        let p = vec2(x, 232.);
+        streak(
+            s,
+            p - Vec2::Y * 16.,
+            p + Vec2::Y * 6.,
+            8.,
+            152.,
+            color(GOLD, 1.),
         );
         streak(
             s,
-            p,
-            p + vec2(-2., 9. + a % 6.),
-            1.2,
-            277.,
-            color(0xc4f4ff, 0.19 + a % 3. * 0.064),
+            p + Vec2::Y * 12.,
+            p + Vec2::Y * 19.,
+            8.,
+            152.,
+            color(GOLD, 1.),
         );
+    }
+}
+
+fn atmosphere(s: &mut Scene, g: &Game) {
+    use Weather::*;
+    let t = g.time;
+    match g.weather() {
+        Rain | Storm => {
+            let storm = g.weather() == Storm;
+            for i in 0..if storm { 320 } else { 222 } {
+                let a = i as f32;
+                let p = vec2(
+                    (a * 157.3 - t * if storm { 380. } else { 125. }).rem_euclid(1200.),
+                    85. + (a * 297.2 + t * (495. + (i % 4) as f32 * 63.)) % 663.,
+                );
+                let drop = if storm {
+                    vec2(-10., 18.)
+                } else {
+                    vec2(-2., 9. + a % 6.)
+                };
+                streak(
+                    s,
+                    p,
+                    p + drop,
+                    1.2,
+                    277.,
+                    color(0xc4f4ff, 0.19 + a % 3. * 0.064),
+                );
+            }
+        }
+        Snow => {
+            for i in 0..218 {
+                let u = i as f32;
+                let x = (u * 157.3 + 13. * (t + u).sin() - t * 18.).rem_euclid(1200.);
+                let y = 85. + (u * 293.2 + t * (52. + (i % 5) as f32 * 11.)) % 663.;
+                let r = 0.9 + u % 4. * 0.51;
+                let p = vec2(x, y);
+                for d in [-1., 1.] {
+                    s.triangle(
+                        [p - Vec2::X * r, p + Vec2::X * r, p + Vec2::Y * r * d * 1.4]
+                            .map(|q| q.extend(270.)),
+                        color(PAPER, 0.86),
+                    );
+                }
+            }
+        }
+        Wind => {
+            for i in 0..56 {
+                let u = i as f32;
+                let p = vec2(
+                    (u * 317. - 235. * (g.clock * 1.2).cos()).rem_euclid(1200.),
+                    100. + (u * 177. + t * 36.) % 627. + (t * 2.4 + u).sin() * 11.,
+                );
+                let d = Vec2::from_angle((u + t * 3.).sin());
+                let hue = if i % 2 == 0 { 0xffbf31 } else { 0xff783e };
+                for side in [-1., 1.] {
+                    s.triangle(
+                        [p - d * 9., p + d * 9., p + d.perp() * 4. * side].map(|q| q.extend(158.)),
+                        color(hue, 0.91),
+                    );
+                }
+                streak(
+                    s,
+                    p,
+                    p - Vec2::X * g.gust() * 36.,
+                    1.6,
+                    155.,
+                    color(PAPER, 0.26),
+                );
+            }
+        }
+        Cold => {
+            for i in 0..14 {
+                let u = i as f32;
+                let p = vec2(
+                    (u * 367. + t * 36.) % 1610. - 205.,
+                    226. + (u * 113.) % 430.,
+                );
+                s.light(p, 186., -94. + u, 0xe0efff, 0.27);
+            }
+        }
+        Sun | Ice => {
+            let sun = g.weather() == Sun;
+            for i in 0..55 {
+                let u = i as f32;
+                let a = (0.5 + 0.5 * (u + t * 2.4).cos()).powi(3);
+                let p = vec2(
+                    (u * 329.4 + 31.) % 1200.,
+                    if sun {
+                        138. + (u * 47.) % 187.
+                    } else {
+                        94. + (u * 183.) % 644.
+                    },
+                );
+                let hue = if sun { 0xfffabb } else { 0xc6f6ff };
+                for d in [Vec2::X * 6., Vec2::Y * 4.] {
+                    streak(s, p - d * a, p + d * a, 2., 76., color(hue, a * 0.9));
+                }
+            }
+        }
     }
 }
 
@@ -486,12 +587,11 @@ pub fn marquee(c: &mut Canvas, x: f32) {
     flower(c, x + 150., 381., 1.9);
 }
 pub fn attract(s: &mut Scene, x: f32, t: f32) {
-    frog(
+    Frog::resting(Weather::Rain, t).draw(
         s,
         vec2(x, 390. - (t * 2.6).sin().max(0.) * 22.),
         2.59,
         0.,
         0.07 * t.sin(),
-        t,
     );
 }

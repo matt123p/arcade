@@ -173,12 +173,16 @@ impl Climb {
         s
     }
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn preview(mode: &str, stage: u32) -> Self {
+    pub fn preview(mode: &str, stage: u32, seconds: Option<f32>) -> Self {
         let mut p = Self::new(Board::default());
         p.game.stage = stage.clamp(1, levels::LEVELS.len() as u32);
         p.game.setup();
         if mode == "ascent" {
             p.game.start();
+            if let Some(t) = seconds {
+                p.tick(t.clamp(0., 60.), None);
+                return p;
+            }
             if p.game.stage != 1 {
                 p.tick(0.58, None);
                 return p;

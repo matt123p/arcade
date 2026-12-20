@@ -384,18 +384,13 @@ impl Play {
         matches!(self.modal, Some(Modal::Settings(_))) && self.modes_open && self.draft.animate
     }
 
-    pub fn animating_backs(&self) -> bool {
-        if self.live_preview() {
-            return true;
-        }
-        self.look.animate
-            && self.modal.is_none()
-            && (!self.board.stock.is_empty() || self.board.hidden.iter().any(|&n| n > 0))
+    pub fn animating_table(&self) -> bool {
+        self.live_preview() || (self.look.animate && self.modal.is_none())
     }
 
     pub fn tick(&mut self, dt: f32) -> bool {
         let mut redraw = self.time < self.duration;
-        if self.animating_backs() {
+        if self.animating_table() {
             let last = (self.back_time * 24.) as u32;
             self.back_time = (self.back_time + dt) % std::f32::consts::TAU;
             redraw |= last != (self.back_time * 24.) as u32;
@@ -1205,7 +1200,7 @@ mod mode_tests {
         p.command(Button::Confirm);
         assert!(p.board.rules.draw_three);
         assert_eq!(p.look.theme, Theme::Winter);
-        assert!(!p.animating_backs());
+        assert!(!p.animating_table());
         p.draw();
         p.command(Button::Restart);
         p.command(Button::Confirm);

@@ -101,14 +101,14 @@ impl Tour {
         use Action::*;
         let p = self.mouse;
         let phase = self.race.phase;
-        if hit(p, 1118., 47., 116., 44.) {
-            return Some(if matches!(phase, Phase::Race | Phase::Grid) {
-                Pause
-            } else {
-                Arcade
-            });
+        let racing = matches!(phase, Phase::Race | Phase::Grid);
+        if racing && hit(p, 1118., 47., 116., 44.) {
+            return Some(Pause);
         }
-        if hit(p, 976., 47., 132., 44.) {
+        if !racing && crate::launcher::HOME.hit(p) {
+            return Some(Arcade);
+        }
+        if hit(p, ui::mute_x(racing), 47., 132., 44.) {
             return Some(Mute);
         }
         if phase == Phase::Menu {
@@ -227,6 +227,11 @@ impl Tour {
             self.boards[r.track.id].finish(r.points(), r.place() as u32);
         }
         if let Some(a) = audio {
+            a.crowd(if self.muted {
+                0.
+            } else {
+                world::crowd::volume(r)
+            });
             a.engine(if self.muted || r.phase != Phase::Race {
                 0.
             } else {

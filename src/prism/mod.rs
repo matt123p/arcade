@@ -3,7 +3,7 @@ mod visuals;
 use crate::{
     audio::Audio,
     canvas::{Canvas, Fonts, rounded},
-    launcher::hit,
+    launcher::{HomeButton, hit},
     leaderboard::Board,
     render::{Gpu, Scene},
 };
@@ -15,6 +15,8 @@ use winit::keyboard::KeyCode;
 
 const TABLE: &str = "prism-scores.txt";
 const PANEL: f32 = 1055.;
+// Keep the paddle's pointer area clear.
+const HOME: HomeButton = HomeButton(Vec2::new(PANEL, 719.));
 
 #[derive(Clone, Copy, PartialEq)]
 enum Button {
@@ -44,7 +46,8 @@ pub struct Prism {
     game: Game,
     pub board: Board,
     hud: Option<Hud>,
-    court: Option<usize>,
+    upload: bool,
+    lights: crate::neon::Lights,
     elapsed: f32,
     muted: bool,
     mouse: Vec2,
@@ -55,7 +58,8 @@ impl Prism {
             game: Game::new(),
             board,
             hud: None,
-            court: None,
+            upload: true,
+            lights: Default::default(),
             elapsed: 0.,
             muted: false,
             mouse: Vec2::splat(-1.),
@@ -70,7 +74,7 @@ impl Prism {
     pub fn show(&mut self, p: Vec2) {
         self.mouse = p;
         self.hud = None;
-        self.court = None;
+        self.upload = true;
     }
     pub fn paused(&self) -> bool {
         self.game.phase == Phase::Paused
@@ -90,7 +94,7 @@ impl Prism {
     fn button(&self) -> Option<Button> {
         use Button::*;
         let p = self.mouse;
-        if hit(p, PANEL, 719., 192., 46.) {
+        if HOME.hit(p) {
             Some(Home)
         } else if hit(p, PANEL, 264., 192., 46.) {
             Some(Scores)
@@ -151,6 +155,7 @@ impl Prism {
                 self.game.pause();
                 return true;
             }
+            KeyB if down => self.lights.next(),
             KeyM if down => self.muted = !self.muted,
             KeyP if down => self.toggle_pause(),
             KeyR if down && self.paused() => self.game = Game::new(),
@@ -173,6 +178,10 @@ impl Prism {
         false
     }
     pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
+        let animate = !self.paused() && !self.board.visible();
+        if animate {
+            self.lights.advance(dt, audio);
+        }
         let g = &mut self.game;
         let playing = g.phase == Phase::Playing;
         self.elapsed += dt;
@@ -190,13 +199,12 @@ impl Prism {
                 a.sweep(start, end, length);
             }
         }
-        playing || g.phase == Phase::Ready
+        animate || playing
     }
     pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
         let g = &self.game;
-        if self.court != Some(g.court()) {
-            gpu.circuit(&visuals::backdrop(g.court()));
-            self.court = Some(g.court());
+        if std::mem::take(&mut self.upload) {
+            gpu.circuit(&visuals::backdrop());
         }
         let hud = Hud {
             phase: g.phase,
@@ -216,22 +224,30 @@ impl Prism {
             gpu.overlay(&overlay(&gpu.fonts, &hud, &self.board));
             self.hud = Some(hud);
         }
-        let mut s = Scene::arcade(w, h, true);
+        let mut s = self
+            .lights
+            .prism(w, h, g.stage, Vec2::new(LEFT, TOP), Vec2::new(RIGHT, FLOOR));
         visuals::field(&mut s, g);
         s.mask_sides();
         s.controls(true);
         s
     }
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn preview(active: bool) -> Self {
+    pub fn preview(active: bool, stage: u32, seconds: Option<f32>) -> Self {
         let mut p = Self::new(Board::default());
+        p.game.stage = stage.clamp(1, 100);
+        p.game.layout();
+        let t = seconds
+            .unwrap_or(if active { 1950. * STEP } else { 2.5 })
+            .clamp(0., 30.);
         if active {
             p.game.action();
-            for _ in 0..1950 {
+            for _ in 0..(t / STEP).round() as usize {
                 p.game.target = p.game.balls.first().map(|ball| ball.pos.x + 30.);
                 p.tick(STEP, None);
             }
         }
+        p.lights.preview(crate::music::Theme::Prism, t);
         p
     }
 }
@@ -370,7 +386,7 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
         42.,
         if h.muted { "FX off" } else { "FX on" },
     );
-    button(&mut c, Button::Home, x, 719., 192., 46., "‹   Arcade");
+    HOME.draw(&mut c, h.hover == Some(Button::Home));
     c.text(
         font,
         &format!(
@@ -388,7 +404,7 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
     if h.phase != Phase::Playing || h.balls > 0 {
         c.text(
         font,
-        "Mouse or ← → to move     ·     Space to serve     ·     P to pause     ·     L for scores",
+        "Mouse or ← → to move    ·    Space to serve    ·    B for lights    ·    P to pause    ·    L for scores",
         MID,
         783.,
         14.,

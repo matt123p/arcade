@@ -1,14 +1,14 @@
 //! Common HUD, hit testing and start/pause panels for the stage games.
 use crate::{
     canvas::*,
-    launcher::{GOLD, MINT, MUTED, PAPER, hit},
+    launcher::{GOLD, HOME, MINT, MUTED, PAPER, hit},
     leaderboard::Board,
 };
 use glam::Vec2;
 use tiny_skia::Pixmap;
 pub enum Style {
     Climb(&'static str),
-    Crossing,
+    Crossing(&'static str, &'static str),
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase {
@@ -38,7 +38,7 @@ pub struct Hud {
 }
 
 pub fn button(p: Vec2, phase: Phase) -> Option<Button> {
-    if hit(p, 87., 42., 126., 42.) {
+    if HOME.hit(p) {
         Some(Button::Arcade)
     } else if hit(p, 442., 42., 158., 66.) {
         Some(Button::Scores)
@@ -61,20 +61,20 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
             "Brown acorns fall through gaps. Golden ones jump across.",
             "← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump / bounce",
         ),
-        Style::Crossing => (
+        Style::Crossing(_, hint) => (
             0x102441,
             "Puddle Dash",
             "Dodge traffic and trains. Ride logs to all three lily pads.",
-            "Watch the railway lights and wait for a gap.",
-            "Arrow keys, WASD or click to hop",
+            hint,
+            "Arrows / WASD / click",
         ),
     };
     let mut c = Canvas::new(1200, 800, 2);
     let font = &f.sans;
     c.fill(&rounded(0., 0., 1200., 84., 0.), bg, 255);
     c.fill(&rounded(0., 750., 1200., 50., 0.), bg, 255);
+    HOME.draw(&mut c, h.hover == Some(Button::Arcade));
     for (b, x, w, label) in [
-        (Button::Arcade, 87., 126., "‹  Arcade"),
         (
             Button::Sound,
             1005.,
@@ -126,15 +126,27 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         c.dot(x + 5., 51., 7., color, 255);
         c.poly(&[(x - 11.5, 54.), (x + 11.5, 54.), (x, 67.)], color);
     }
-    let center = if let Style::Climb(level) = style {
-        c.text(font, level, 130., 775., 17., GOLD, 0.);
-        710.
-    } else {
-        600.
+    let center = match style {
+        Style::Climb(level) => {
+            c.text(font, level, 130., 775., 17., GOLD, 0.);
+            710.
+        }
+        Style::Crossing(level, hint) => {
+            c.text(font, level, 118., 775., 17., GOLD, 0.);
+            c.label(font, hint, 234., 775., 15., PAPER);
+            912.
+        }
     };
     c.text(
         font,
-        &format!("{controls}     ·     P  Pause     ·     L  High scores     ·     Esc  Arcade"),
+        &match style {
+            Style::Crossing(..) => {
+                format!("{controls}   ·   P Pause   ·   L Scores   ·   Esc Arcade")
+            }
+            Style::Climb(_) => format!(
+                "{controls}     ·     P  Pause     ·     L  High scores     ·     Esc  Arcade"
+            ),
+        },
         center,
         775.,
         16.,

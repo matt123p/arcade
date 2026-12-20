@@ -1,5 +1,8 @@
+mod frog;
 mod game;
+mod objects;
 mod visuals;
+mod weather;
 use crate::{
     audio::Audio,
     launcher::hit,
@@ -149,6 +152,7 @@ impl Crossing {
             {
                 match cue {
                     Cue::Hop => a.sweep(310., 608., 0.095),
+                    Cue::Thunder => a.sweep(146., 39., 0.43),
                     Cue::Bell => a.sweep(998., 994., 0.5),
                     Cue::Home => a.sweep(510., 1320., 0.38),
                     Cue::Crash => a.sweep(289., 50., 0.36),
@@ -183,7 +187,7 @@ impl Crossing {
                 &gpu.fonts,
                 &hud,
                 &self.board,
-                stage_ui::Style::Crossing,
+                stage_ui::Style::Crossing(g.weather().name(), g.weather().hint()),
             ));
             self.hud = Some(hud);
         }
@@ -194,11 +198,12 @@ impl Crossing {
         s
     }
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn preview(mode: &str) -> Self {
+    pub fn preview(mode: &str, stage: u32, seconds: f32) -> Self {
         let mut p = Self::new(Board::default());
+        p.game.set_stage(stage.clamp(1, 100));
         if mode == "crossing" {
             p.game.start();
-            p.tick(2.35, None);
+            p.tick(seconds.clamp(0., 60.), None);
         }
         p
     }

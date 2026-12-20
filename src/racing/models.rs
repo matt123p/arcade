@@ -1,4 +1,5 @@
 //! Moulded toy parts, modelled in local coordinates with the nose along +X.
+mod animals;
 mod pinball;
 use super::race::{Driver, PAINT};
 use crate::render::Scene;
@@ -119,6 +120,21 @@ impl Model<'_> {
     }
 }
 
+pub fn racing_toy(scene: &mut Scene, d: &Driver, player: usize, scale: f32) {
+    let yaw = d.angle + d.spin / super::pinball::SPIN_TIME * TAU;
+    let matrix = Mat3::from_rotation_x(0.46) * Mat3::from_rotation_z(yaw) * (0.91 * scale);
+    let origin = d.pos.extend((d.pos.y - 400.) * 0.43);
+    shadow(scene, origin, matrix, d.height);
+    let mut m = Model {
+        scene,
+        origin: origin + vec3(0., -d.height * 0.64, d.height),
+        matrix: matrix
+            * Mat3::from_rotation_y(-d.vertical_speed * 0.0012)
+            * (1. + d.height * 0.004),
+    };
+    m.toy(d.model, PAINT[player], d.progress / 7.);
+}
+
 pub fn vehicle(
     scene: &mut Scene,
     kind: usize,
@@ -128,32 +144,46 @@ pub fn vehicle(
     scale: f32,
     spin: f32,
 ) {
-    let showcase = scale > 1.;
-    let tilt = if showcase { 0.97 } else { 0.46 };
-    let origin = pos.extend(if showcase { 0. } else { (pos.y - 400.) * 0.43 });
-    let matrix = Mat3::from_rotation_x(tilt) * Mat3::from_rotation_z(yaw) * scale;
-    let mut m = Model {
+    display_toy(scene, kind, player, pos.extend(0.), yaw, scale, spin);
+}
+
+pub(super) fn display_toy(
+    scene: &mut Scene,
+    kind: usize,
+    player: usize,
+    origin: Vec3,
+    yaw: f32,
+    scale: f32,
+    spin: f32,
+) {
+    let matrix = Mat3::from_rotation_x(0.97) * Mat3::from_rotation_z(yaw) * scale;
+    shadow(scene, origin, matrix, 0.);
+    Model {
         scene,
         origin,
         matrix,
-    };
+    }
+    .toy(kind, PAINT[player], spin);
+}
+
+fn shadow(scene: &mut Scene, origin: Vec3, matrix: Mat3, height: f32) {
     for (layer, (size, alpha)) in [(1.18, 0.12), (1.05, 0.21), (0.92, 0.35)]
         .into_iter()
         .enumerate()
     {
+        let alpha = alpha / (1. + height * 0.035);
         let center = origin + matrix * vec3(2., 3., 0.01 * layer as f32);
         let point = |i: usize| {
             let (s, c) = (i as f32 * TAU / 32.).sin_cos();
             center + matrix * vec3(26. * size * c, 17. * size * s, 0.)
         };
         for i in 0..32 {
-            m.scene.triangle(
+            scene.triangle(
                 [center, point(i), point(i + 1)],
                 [0.02 * alpha, 0.04 * alpha, 0.1 * alpha, alpha],
             );
         }
     }
-    m.toy(kind, PAINT[player], spin);
 }
 
 pub fn pointer(s: &mut Scene, pos: Vec2, id: usize, below: bool) {
@@ -181,7 +211,7 @@ pub fn trackside(scene: &mut Scene, race: &super::race::Race) {
         pinball::target(scene, t);
     }
     if let Some(crossing) = &race.pinball.crossing {
-        pinball::animal(scene, crossing);
+        animals::draw(scene, crossing);
     }
     // Plastic cones next to the braking zones.
     for pad in &race.track.pads {

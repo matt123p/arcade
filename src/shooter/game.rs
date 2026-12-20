@@ -110,7 +110,7 @@ impl Game {
         game.deploy();
         game
     }
-    fn deploy(&mut self) {
+    pub(super) fn deploy(&mut self) {
         self.direction = if self.wave.is_multiple_of(2) { -1. } else { 1. };
         self.volley = 0.85;
         for row in 0..4 {
