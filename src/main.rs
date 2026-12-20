@@ -17,17 +17,18 @@ mod solitaire;
 mod stage_ui;
 mod storage;
 
+#[cfg(not(target_arch = "wasm32"))]
 use futures_lite::future::block_on;
 use glam::{Vec2, vec2};
 use render::Gpu;
 use solitaire::play::Play;
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
+use std::{sync::Arc, time::Duration};
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
 use winit::{
     application::ApplicationHandler,
-    dpi::LogicalSize,
     event::{MouseButton, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, KeyCode, PhysicalKey},
@@ -75,21 +76,25 @@ struct Arcade {
     title_timer: f32,
 }
 impl Arcade {
-    fn start(el: &ActiveEventLoop, screen: Screen) -> Self {
-        let window = Arc::new(
-            el.create_window(
-                Window::default_attributes()
-                    .with_title("Moonridge Arcade")
-                    .with_inner_size(LogicalSize::new(1152., 768.))
-                    .with_min_inner_size(LogicalSize::new(780., 520.)),
-            )
-            .unwrap(),
-        );
+    async fn start(window: Arc<Window>, screen: Screen) -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
         let instance = wgpu::Instance::default();
+        #[cfg(target_arch = "wasm32")]
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::GL,
+            ..Default::default()
+        });
         let surface = instance.create_surface(window.clone()).unwrap();
         let size = window.inner_size();
-        let mut gpu = block_on(Gpu::new(&instance, Some(&surface), size.width, size.height));
-        gpu.configure(&surface, size.width, size.height);
+        let mut gpu = Gpu::new(
+            &instance,
+            Some(&surface),
+            size.width.max(1),
+            size.height.max(1),
+        )
+        .await;
+        let size = window.inner_size();
+        gpu.configure(&surface, size.width.max(1), size.height.max(1));
         let mut app = Self {
             window,
             gpu,
@@ -109,7 +114,11 @@ impl Arcade {
             dirty: true,
             time: 0.,
             last: Instant::now(),
-            audio: audio::Audio::open(),
+            audio: if cfg!(target_arch = "wasm32") {
+                None
+            } else {
+                audio::Audio::open()
+            },
             focus: true,
             music: music::Settings::load(),
             music_dirty: false,
@@ -516,21 +525,93 @@ impl Arcade {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+type Ready = ();
+#[cfg(target_arch = "wasm32")]
+type Ready = Box<Arcade>;
+
 #[derive(Default)]
 struct App {
+    #[cfg(target_arch = "wasm32")]
+    proxy: Option<winit::event_loop::EventLoopProxy<Ready>>,
     arcade: Option<Arcade>,
     smoke: Option<Instant>,
     screen: Screen,
 }
 
-impl ApplicationHandler for App {
+impl ApplicationHandler<Ready> for App {
+    #[cfg(not(target_arch = "wasm32"))]
     fn resumed(&mut self, el: &ActiveEventLoop) {
+        use winit::dpi::LogicalSize;
         if self.arcade.is_none() {
-            self.arcade = Some(Arcade::start(el, self.screen));
+            let attrs = Window::default_attributes()
+                .with_title("Moonridge Arcade")
+                .with_inner_size(LogicalSize::new(1152., 768.))
+                .with_min_inner_size(LogicalSize::new(780., 520.));
+            let window = Arc::new(el.create_window(attrs).unwrap());
+            self.arcade = Some(block_on(Arcade::start(window, self.screen)));
         }
     }
+
+    #[cfg(target_arch = "wasm32")]
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        use wasm_bindgen::JsCast;
+        use winit::platform::web::WindowAttributesExtWebSys;
+        let Some(proxy) = self.proxy.take() else {
+            return;
+        };
+        let canvas = web_sys::window()
+            .unwrap()
+            .document()
+            .unwrap()
+            .get_element_by_id("arcade")
+            .unwrap()
+            .dyn_into()
+            .unwrap();
+        let attrs = Window::default_attributes()
+            .with_canvas(Some(canvas))
+            .with_prevent_default(true);
+        let window = Arc::new(el.create_window(attrs).unwrap());
+        let screen = self.screen;
+        // Return to the browser while the adapter and device promises resolve.
+        wasm_bindgen_futures::spawn_local(async move {
+            let arcade = Arcade::start(window, screen).await;
+            let _ = proxy.send_event(Box::new(arcade));
+        });
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn user_event(&mut self, _: &ActiveEventLoop, ready: Ready) {
+        self.arcade = Some(*ready);
+        let doc = web_sys::window().unwrap().document().unwrap();
+        doc.get_element_by_id("status").unwrap().remove();
+        let window = &self.arcade.as_ref().unwrap().window;
+        window.focus_window();
+        window.request_redraw();
+    }
+
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(t) = &mut self.arcade else { return };
+        #[cfg(target_arch = "wasm32")]
+        let checkpoint = {
+            // Start Web Audio from a user gesture. Autoplay may be blocked before it.
+            let pressed = match &event {
+                WindowEvent::KeyboardInput { event, .. } => event.state.is_pressed(),
+                WindowEvent::MouseInput { state, .. } => state.is_pressed(),
+                _ => false,
+            };
+            if pressed && t.audio.is_none() {
+                t.audio = audio::Audio::open();
+                t.sync_music();
+            }
+            t.screen == Screen::Solitaire
+                && matches!(
+                    &event,
+                    WindowEvent::KeyboardInput { .. }
+                        | WindowEvent::MouseInput { .. }
+                        | WindowEvent::Focused(false)
+                )
+        };
         match event {
             WindowEvent::CloseRequested => {
                 el.exit();
@@ -595,6 +676,11 @@ impl ApplicationHandler for App {
             }
             _ => return,
         }
+        // Browsers can discard a tab without an exit callback.
+        #[cfg(target_arch = "wasm32")]
+        if checkpoint && let Some(cards) = &mut t.cards {
+            solitaire::persist(cards, true);
+        }
         t.window.request_redraw();
     }
     fn exiting(&mut self, _: &ActiveEventLoop) {
@@ -647,6 +733,7 @@ impl ApplicationHandler for App {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn preview(file: &str, args: &[String]) {
     let mut gpu = block_on(Gpu::new(&wgpu::Instance::default(), None, 1200, 800));
     let scene = match args.first().map(String::as_str) {
@@ -705,6 +792,7 @@ fn preview(file: &str, args: &[String]) {
     gpu.screenshot(scene, 1200, 800).save_png(file).unwrap();
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
@@ -733,4 +821,29 @@ fn main() {
         }
     }
     EventLoop::new().unwrap().run_app(&mut app).unwrap();
+}
+
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use winit::platform::web::EventLoopExtWebSys;
+    std::panic::set_hook(Box::new(|error| {
+        web_sys::console::error_1(&error.to_string().into());
+        if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+            let status = doc.get_element_by_id("status").unwrap_or_else(|| {
+                let node = doc.create_element("p").unwrap();
+                node.set_id("status");
+                doc.body().unwrap().append_child(&node).unwrap();
+                node
+            });
+            status.set_text_content(Some(
+                "Moonridge could not run. Check that WebGL 2 is available, then reload.",
+            ));
+        }
+    }));
+    let event_loop = EventLoop::<Ready>::with_user_event().build().unwrap();
+    let proxy = Some(event_loop.create_proxy());
+    event_loop.spawn_app(App {
+        proxy,
+        ..App::default()
+    });
 }

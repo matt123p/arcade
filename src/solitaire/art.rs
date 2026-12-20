@@ -475,6 +475,7 @@ pub fn landscape() -> Pixmap {
     p.img
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn icon() -> Pixmap {
     let mut icon = Canvas::new(128, 128, 8);
     let frame = rounded(10., 10., 108., 108., 24.);

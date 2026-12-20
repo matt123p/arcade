@@ -6,6 +6,30 @@ Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`.
 
 When you lose a life in Prism Break, Acorn Ascent, Puddle Dash or Nova Patrol, the action pauses briefly to show what happened. The last hit stays visible a little longer before the game shows your result or asks for initials.
 
+## Play in a browser
+
+From the arcade directory with a current Rust toolchain and Python 3, run
+
+```sh
+rustup target add wasm32-unknown-unknown
+./build-web.sh
+python3 -m http.server 8080 --bind 127.0.0.1 --directory target/web
+```
+
+Open [Moonridge Arcade](http://127.0.0.1:8080/) in a desktop browser with WebGL 2.
+Click the arcade or press a game key to start audio. The same keyboard and mouse
+controls work in the browser. The browser keeps settings, high scores and the
+Solitaire deal in local storage for this site and port, independently of desktop saves.
+
+The build script uses the matching `wasm-bindgen` CLI on your PATH or installs it
+locally in `target/web-tools` on first use. The first build can take several minutes.
+Run `./build-web.sh` again after code or asset changes and refresh the page.
+
+To host the game, serve the contents of `target/web/` together over HTTP or HTTPS
+with `.wasm` served as `application/wasm`. Opening the HTML file directly will
+prevent the browser from loading the module. The initial download includes the
+full soundtrack. No external asset server is required.
+
 ## About and credits
 
 Copyright © 2026 Matt Pyne. The arcade code is licensed under the [GNU GPL version 3 or later](LICENSE).

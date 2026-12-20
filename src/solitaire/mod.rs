@@ -1,4 +1,4 @@
-use crate::storage::{save, save_path};
+use crate::storage::{self, save};
 pub mod art;
 pub mod game;
 pub mod play;
@@ -12,13 +12,10 @@ const GAME_FILE: &str = "last-game.txt";
 const SCORES_FILE: &str = "high-scores.txt";
 
 pub fn load() -> Play {
-    let mut game = save_path(GAME_FILE)
-        .and_then(|file| std::fs::read_to_string(file).ok())
+    let mut game = storage::load(GAME_FILE)
         .and_then(|text| Play::restore(&text))
         .unwrap_or_else(|| Play::new(play::FIRST));
-    if let Some(file) = save_path(SCORES_FILE)
-        && let Ok(text) = std::fs::read_to_string(file)
-    {
+    if let Some(text) = storage::load(SCORES_FILE) {
         game.scores = scores::HighScores::decode(&text);
     }
     game
@@ -54,6 +51,7 @@ pub fn persist(game: &mut Play, exit: bool) {
         save_scores(&game.scores);
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub fn preview(args: &[String]) -> Play {
     let mut p = Play::new(play::FIRST);
     p.tick(2.);

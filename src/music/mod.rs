@@ -122,8 +122,7 @@ impl Default for Settings {
 }
 impl Settings {
     pub fn load() -> Self {
-        storage::save_path(FILE)
-            .and_then(|p| std::fs::read_to_string(p).ok())
+        storage::load(FILE)
             .and_then(|s| Self::decode(&s))
             .unwrap_or_default()
     }

@@ -57,9 +57,7 @@ pub struct Board {
 
 impl Board {
     pub fn load(file: &str) -> Self {
-        let data = storage::save_path(file)
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .unwrap_or_default();
+        let data = storage::load(file).unwrap_or_default();
         Self::decode(&data)
     }
     fn decode(data: &str) -> Self {

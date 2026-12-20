@@ -222,6 +222,7 @@ impl Prism {
         s.controls(true);
         s
     }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(active: bool) -> Self {
         let mut p = Self::new(Board::default());
         if active {

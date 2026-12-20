@@ -86,8 +86,7 @@ impl Patrol {
         }
     }
     pub fn load() -> Self {
-        let best = storage::save_path(RECORD)
-            .and_then(|file| std::fs::read_to_string(file).ok())
+        let best = storage::load(RECORD)
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or_default();
         let board = Board::load(TABLE);
@@ -263,6 +262,7 @@ impl Patrol {
         s.controls(true);
         s
     }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(mode: &str) -> Self {
         let mut p = Self::new(0);
         if matches!(mode, "initials" | "patrol-scores") {

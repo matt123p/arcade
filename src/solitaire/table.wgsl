@@ -65,15 +65,13 @@ fn water_mask(mode:i32,p:vec2f) -> f32 {
     return 0.;
 }
 
-fn card_back(i:Varying) -> vec4f {
+fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
     let mode=i32(round(i.tint.y));
     let layer=52+mode*2;
     let active_motion=i.tint.w>=0.;
     let t=max(0.,i.tint.w);
     let p=i.uv*SIZE;
     let edge=inside_frame(p);
-    let dx=dpdx(i.uv);
-    let dy=dpdy(i.uv);
     var paper=p;
     var sprite=p;
     var gain=1.;
@@ -144,13 +142,18 @@ fn card_back(i:Varying) -> vec4f {
 }
 
 @fragment fn fs(i:Varying) -> @location(0) vec4f {
-    if i.kind == 52 || i.kind == -6 {return card_back(i);}
+    // Compute derivatives before fragment-dependent branches for portable mip selection.
+    let dx=dpdx(i.uv);
+    let dy=dpdy(i.uv);
+    if i.kind == 52 || i.kind == -6 {return card_back(i,dx,dy);}
     if i.kind >= 0 {
         var uv = i.uv;
+        var scale = 1.;
         if i.tint.w < 1. && uv.y < 0.16 && uv.x < 0.42 {
+            scale = 1. / i.tint.w;
             uv = min(uv / i.tint.w, vec2f(0.42, 0.155));
         }
-        let texel = textureSample(atlas,filtered,uv,i.kind);
+        let texel = textureSampleGrad(atlas,filtered,uv,i.kind,dx*scale,dy*scale);
         return vec4f(texel.rgb * i.tint.rgb, 1.);
     }
     if i.kind == -7 { return textureSampleLevel(circuit,filtered,i.uv,0.); }

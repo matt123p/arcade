@@ -406,8 +406,19 @@ impl Gpu {
             })
             .await
             .expect("No compatible 3D graphics adapter");
+        let limits = if adapter.get_info().backend == Backend::Gl {
+            Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits())
+        } else {
+            Limits::default()
+        };
         let (device, queue) = adapter
-            .request_device(&DeviceDescriptor::default(), None)
+            .request_device(
+                &DeviceDescriptor {
+                    required_limits: limits,
+                    ..Default::default()
+                },
+                None,
+            )
             .await
             .expect("Could not open GPU");
         let format = surface
@@ -666,6 +677,7 @@ impl Gpu {
         self.queue.submit([encoder.finish()]);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn screenshot(&self, scene: Scene, w: u32, h: u32) -> tiny_skia::Pixmap {
         use gpu::*;
         let tex = self.device.create_texture(&texture(

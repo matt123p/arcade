@@ -280,6 +280,7 @@ impl Tour {
         }
         s
     }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(mode: &str, id: usize, seconds: f32) -> Self {
         let mut p = Self::new(std::array::from_fn(|_| Board::default()));
         p.race = Race::new(id, 0);

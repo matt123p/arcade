@@ -98,6 +98,7 @@ impl Rally {
             muted: false,
         }
     }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(mode: &str, course: usize, seconds: Option<f32>) -> Self {
         let mut r = Self::new();
         r.course = course;

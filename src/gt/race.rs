@@ -640,6 +640,7 @@ impl Race {
 
 // A simple centreline driver for deterministic motion previews and race tests.
 impl Race {
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn guide(&mut self) {
         let c = self.cars[0];
         let turn = self.track.curvature(c.distance + c.speed * 0.18);

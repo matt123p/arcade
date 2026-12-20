@@ -172,6 +172,7 @@ impl Climb {
         s.controls(true);
         s
     }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(mode: &str, stage: u32) -> Self {
         let mut p = Self::new(Board::default());
         p.game.stage = stage.clamp(1, levels::LEVELS.len() as u32);
