@@ -59,6 +59,8 @@ The shield stays armed until it saves a ball or a new court starts. Flicker for 
 
 The launcher keys are 8, 9 and C. Keep the three `Cabinet` instances independent. Each has its own music choice, score table and paused run. The footer arrows and bracket keys switch tracks and save the chosen name per game. Respect the global mute and volume. Route input to the score table before the track picker.
 
+Comet Quarry and Ember Ferry use glowing vector outlines in play and on their launcher tiles. Use `Scene::beam` and `art::trace` for the moving shapes. Keep distant lines dimmer than the rocks, cave edges and ships.
+
 - Comet Quarry uses thrust, inertia and wraparound. Test shooting and collisions across both seams, fragment splitting, gem pickups and the two-second spawn shield.
 - Ember Ferry uses gravity, fuel, self-levelling and tilted thrust. Preserve rescued pods and destroyed sentries across life loss. Show green approach lights when a landing is safe. Test a full flight through to the next stage.
 - Orchard Coil accepts two queued turns and rejects reversals. Allow a move into the vacating tail cell. Check that every food cell is reachable, the spawn is clear and a crash preserves fruit progress.

@@ -145,6 +145,14 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
     // Compute derivatives before fragment-dependent branches for portable mip selection.
     let dx=dpdx(i.uv);
     let dy=dpdy(i.uv);
+    if i.kind == -32 {
+        let d = length(vec2f(max(abs(i.uv.x) - i.tint.w, 0.), i.uv.y));
+        let edge = max(0.32, 0.55 * length(dx));
+        let core = 1. - smoothstep(1. - edge, 1. + edge, d);
+        let halo = 0.32 * exp2(-0.14 * d * d);
+        // The glow adds light without darkening other lines at intersections.
+        return vec4f(i.tint.rgb * (core + halo), core);
+    }
     if i.kind <= -11 {
         let lights = neon(-11 - i.kind, i.uv, i.tint.x);
         return vec4f(neon_palette(lights, i32(round(i.tint.y))), 1.);

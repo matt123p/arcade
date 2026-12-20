@@ -186,107 +186,97 @@ impl Ferry {
         Outcome::Play
     }
     pub fn backdrop(&self, c: &mut Canvas, stage: u32) {
-        let sky = [0xee745b, 0x965fd6, 0x168fab, 0xe05279][(stage as usize - 1) % 4];
+        let sky = [0x250e23, 0x1c1037, 0x051e2e, 0x2e0b1c][(stage as usize - 1) % 4];
         c.gradient(
             &rounded(0., 0., 1200., 800., 0.),
             84.,
             750.,
-            &[(0., 0x281c48), (0.48, sky), (1., 0xffc268)],
+            &[(0., 0x040516), (0.55, sky), (1., 0x0c0415)],
         );
-        for (r, alpha) in [(140., 26), (104., 45), (78., 220)] {
-            c.dot(820., 351., r, 0xffce83, alpha);
-        }
         let mut rng = fastrand::Rng::with_seed(stage as u64 * 17);
-        for (y, col) in [(485., 0xa9495d), (550., 0x693459), (643., 0x412648)] {
-            let mut line = vec![(0., 800.)];
-            for i in 0..=40 {
-                let x = i as f32 * 30.;
-                let h = y - rng.f32() * 135.;
-                line.push((x, h));
-                line.push((x + 13., h + 6.));
-            }
-            line.push((1200., 800.));
-            c.poly(&line, col);
+        for _ in 0..100 {
+            c.dot(
+                rng.f32() * 1200.,
+                130. + rng.f32() * 300.,
+                0.9,
+                0xffbaa7,
+                115,
+            );
+        }
+        // A scan-lined sun behind the distant ridges.
+        let sun = tiny_skia::PathBuilder::from_circle(820., 351., 78.).unwrap();
+        c.stroke(&sun, 1.4, 0xff8653, 90);
+        for i in -9..=9 {
+            let dy = i as f32 * 8.;
+            let dx = (78. * 78. - dy * dy).sqrt();
+            c.line(
+                &[(820. - dx, 351. + dy), (820. + dx, 351. + dy)],
+                1.5,
+                0xff7750,
+                62,
+            );
+        }
+        for (y, col) in [(475., 0x934c88), (546., 0xc04b72)] {
+            let ridge: [_; 41] = std::array::from_fn(|i| (i as f32 * 30., y - rng.f32() * 103.));
+            c.line(&ridge, 1.2, col, 104);
         }
         for (wall, end, dir) in [(&self.floor, 800., 1.), (&self.roof, 0., -1.)] {
-            let mut face = vec![(0., end)];
-            for (i, &v) in wall.iter().enumerate() {
-                face.push((100. * i as f32, v));
-            }
-            face.push((1200., end));
-            c.poly(&face, 0x271831);
-            for i in 0..12 {
-                let a = face[i + 1];
-                let b = face[i + 2];
+            let edge: [_; 13] = std::array::from_fn(|i| (100. * i as f32, wall[i]));
+            let mut face = edge.to_vec();
+            face.extend([(1200., end), (0., end)]);
+            c.poly(&face, 0x07061a);
+            // All bright edges use the same vertices as the collision surface.
+            for pair in edge.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
                 let mid = (
                     a.0 + 26. + rng.f32() * 55.,
-                    (a.1 + b.1) * 0.5 + dir * (42. + rng.f32() * 75.),
+                    (a.1 + b.1) * 0.5 + dir * (74. + rng.f32() * 67.),
                 );
-                c.poly(&[a, b, mid], if i % 2 == 0 { 0x663046 } else { 0x502845 });
-                c.poly(&[a, b, (mid.0, mid.1 - dir * 27.)], 0x874055);
-                c.line(&[a, b], 4., 0xff9765, 255);
+                c.line(&[a, mid, b], 1.5, 0xff5272, 117);
+                c.line(&[mid, (mid.0 + 37., mid.1 + dir * 124.)], 1.3, 0xff5272, 90);
+            }
+            for (width, alpha) in [(14., 14), (7., 32), (3., 145), (1.7, 255)] {
                 c.line(
-                    &[(a.0, a.1 + dir * 3.), mid, (mid.0 + 18., mid.1 + dir * 45.)],
-                    2.,
-                    0xfc6535,
-                    165,
+                    &edge,
+                    width,
+                    if width > 2. { 0xff4413 } else { 0xffbc62 },
+                    alpha,
                 );
             }
         }
-        c.fill(&rounded(1000., PAD, 184., 33., 6.), 0x232543, 255);
-        for i in 0..10 {
-            let x = 1009. + 17. * i as f32;
-            c.poly(
-                &[
-                    (x, PAD + 8.),
-                    (x + 10., PAD + 8.),
-                    (x + 4., PAD + 25.),
-                    (x - 6., PAD + 25.),
-                ],
-                0xffca57,
-            );
-        }
-        c.gradient(
-            &rounded(0., 715., 1200., 35., 0.),
-            715.,
-            750.,
-            &[(0., 0xffec77), (0.2, 0xff732d), (1., 0xac1937)],
+        c.fill(&rounded(1000., PAD, 184., 24., 0.), 0x07061a, 255);
+        c.line(
+            &[
+                (1000., PAD),
+                (1000., PAD + 24.),
+                (1184., PAD + 24.),
+                (1184., PAD),
+            ],
+            1.5,
+            0xffbc62,
+            255,
         );
+        for i in 0..10 {
+            let x = 1006. + 17. * i as f32;
+            c.line(&[(x, PAD + 20.), (x + 10., PAD + 5.)], 2., 0xffb044, 230);
+        }
     }
     pub fn draw(&self, s: &mut Scene, t: f32, dead: bool) {
-        for i in 0..63 {
+        let lava: [_; 61] =
+            std::array::from_fn(|i| vec2(i as f32 * 20., 720. + 4. * (t * 3. + i as f32).sin()));
+        trace(s, &lava, 1.8, 55., 0xff562a);
+        for i in 0..38 {
             let x = (i * 167 % 1200) as f32;
-            let y = 715. + 3. * (t * 3. + i as f32).sin();
-            streak(
-                s,
-                vec2(x - 9., y),
-                vec2(x + 15., y),
-                6.,
-                55.,
-                color(0xffd65b, 1.),
-            );
             let f = (i as f32 * 0.617 + t * 0.31).fract();
-            disk(
-                s,
-                vec2(x + 9. * (f * 5.).sin(), 716. - 86. * f),
-                2. * (1. - f),
-                58.,
-                0xffb23e,
-            );
+            let p = vec2(x + 9. * (f * 5.).sin(), 717. - 86. * f);
+            streak(s, p, p + Vec2::Y * 5., 1.6, 58., color(0xff853e, 1. - f));
         }
         let pad = if self.pods.is_empty() {
             0x61ffba
         } else {
             0xffb54a
         };
-        streak(
-            s,
-            vec2(1000., PAD),
-            vec2(1184., PAD),
-            6.,
-            77.,
-            color(pad, 1.),
-        );
+        s.beam(vec2(1000., PAD), vec2(1184., PAD), 3., 77., pad);
         if self.pods.is_empty() {
             for i in 0..3 {
                 let y = 525. + (t * 44. + i as f32 * 20.) % 60.;
@@ -307,20 +297,28 @@ impl Ferry {
         }
         for g in &self.guns {
             let aim = (self.pilot.p - g.p).normalize_or_zero();
-            disk(s, g.p, 20., 87., 0x2c193b);
-            disk(s, g.p, 15., 88., 0xc82650);
-            streak(s, g.p, g.p + aim * 26., 12., 89., color(0x2b193a, 1.));
-            disk(
-                s,
-                g.p,
-                8.,
+            let hull: [_; 9] = std::array::from_fn(|i| {
+                g.p + Vec2::from_angle((i as f32 + 0.5) * std::f32::consts::FRAC_PI_4) * 18.
+            });
+            trace(s, &hull, 2.4, 87., 0xff284e);
+            let tip = g.p + aim * 27.;
+            for d in [-1., 1.] {
+                let side = aim.perp() * d * 4.;
+                s.beam(g.p + aim * 7. + side, tip + side, 2., 89., 0xff4165);
+            }
+            let warning = if g.cooldown < 0.45 {
+                0xffeb69
+            } else {
+                0xff3454
+            };
+            s.beam(
+                tip - aim.perp() * 4.,
+                tip + aim.perp() * 4.,
+                2.,
                 90.,
-                if g.cooldown < 0.45 {
-                    0xfff1a0
-                } else {
-                    0xff5975
-                },
+                warning,
             );
+            s.beam(g.p, g.p, 7., 90., warning);
         }
         for b in &self.shots {
             b.draw(s, true);
@@ -360,56 +358,37 @@ impl Ferry {
 fn pod(s: &mut Scene, p: Vec2, t: f32, k: f32) {
     let p = p + vec2(0., 4. * (t * 3. + p.x).sin());
     let at = |x, y| p + vec2(x, y) * k;
-    for (r, z, c) in [
-        (19., 74., 0x143449),
-        (16., 75., 0x64ffe6),
-        (13., 76., 0x159e98),
-        (10., 77., 0x87ffb0),
-    ] {
-        disk(s, p, r * k, z, c);
-    }
+    let mint = 0x55ffb3;
+    let shell = [
+        (-9., -12.),
+        (9., -12.),
+        (16., -5.),
+        (16., 6.),
+        (9., 13.),
+        (-9., 13.),
+        (-16., 6.),
+        (-16., -5.),
+        (-9., -12.),
+    ]
+    .map(|(x, y)| at(x, y));
+    trace(s, &shell, 2.1 * k, 75., mint);
     for side in [-1., 1.] {
-        let eye = at(side * 4., -1.);
-        if (p.x + t * 2.2).cos() > 0.985 {
-            streak(
-                s,
-                eye - Vec2::X * 2. * k,
-                eye + Vec2::X * 2. * k,
-                k,
-                79.,
-                color(0x12364e, 1.),
-            );
-        } else {
-            disk(s, eye, 2. * k, 79., 0x12364e);
-        }
-        disk(s, at(side * 7., 2.5), 1.7 * k, 79., 0xff9876);
-        let antenna = at(side * (7. + 1.4 * t.sin()), -18.);
-        streak(
-            s,
-            at(side * 4., -10.),
-            antenna,
-            1.8 * k,
-            78.,
-            color(0x143449, 1.),
-        );
-        disk(s, antenna, 3. * k, 79., 0xb6fff0);
+        let eye = at(side * 5., -2.);
+        let blink = (p.x + t * 2.2).cos() > 0.985;
+        let d = if blink { Vec2::X } else { Vec2::Y } * 1.6 * k;
+        s.beam(eye - d, eye + d, 2.5 * k, 76., 0xacffec);
+        let antenna = at(side * (8. + 1.4 * t.sin()), -19.);
+        s.beam(at(side * 4., -12.), antenna, 1.5 * k, 77., mint);
+        s.beam(antenna, antenna, 3.4 * k, 78., 0xbdffdf);
     }
-    streak(
+    trace(
         s,
-        at(-3., 4.),
-        at(3., 4.),
-        1.6 * k,
-        80.,
-        color(0x14535b, 1.),
+        &[at(-4., 4.), at(0., 6.), at(4., 4.)],
+        1.5 * k,
+        79.,
+        mint,
     );
-    streak(
-        s,
-        at(-12., 15.),
-        at(12., 15.),
-        6. * k,
-        81.,
-        color(0x12364e, 1.),
-    );
+    s.beam(at(-10., 17.), at(10., 17.), 1.8 * k, 80., mint);
 }
 pub fn attract(s: &mut Scene, x: f32, t: f32) {
     ship(

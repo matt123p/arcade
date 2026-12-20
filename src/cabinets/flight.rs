@@ -22,11 +22,16 @@ pub struct Bolt {
 }
 impl Bolt {
     pub fn draw(&self, s: &mut Scene, foe: bool) {
-        let tail = self.p - self.v.normalize() * 16.;
-        let col = if foe { 0xff315d } else { 0x31f6ff };
-        streak(s, tail, self.p, 11., 104., color(0x201332, 0.7));
-        streak(s, tail, self.p, 7., 105., color(col, 1.));
-        streak(s, tail, self.p, 2.5, 106., color(0xffffff, 1.));
+        let tail = self.p - self.v.normalize_or_zero() * 16.;
+        let col = if foe { 0xff274c } else { 0x33eaff };
+        s.beam(tail, self.p, 3.6, 105., col);
+        s.beam(
+            tail,
+            self.p,
+            1.2,
+            106.,
+            if foe { 0xffb649 } else { 0xf3ffff },
+        );
     }
 }
 pub struct Pilot {
@@ -136,98 +141,68 @@ impl Pilot {
 pub fn ship(s: &mut Scene, p: Vec2, angle: f32, t: f32, flame: bool, ferry: bool, k: f32) {
     let rot = Vec2::from_angle(angle + FRAC_PI_2);
     let at = |x, y| p + rot.rotate(vec2(x, y)) * k;
-    let ink = 0x131d43;
-    let body = if ferry { 0xff9938 } else { 0x34ddff };
-    let shade = if ferry { 0xe74020 } else { 0x3e63ce };
+    let hull = if ferry { 0xffba48 } else { 0x64faff };
     if flame {
-        let end = at(0., 32. + (t * 46.).sin() * 5.);
-        facet(s, [at(-7., 10.), at(7., 10.), end], 115., 0xff5e32);
-        facet(s, [at(-4., 10.), at(4., 10.), at(0., 24.)], 116., 0xffed8d);
-    }
-    for side in [-1., 1.] {
-        if ferry {
-            streak(
-                s,
-                at(7. * side, 5.),
-                at(15. * side, 16.),
-                3. * k,
-                118.,
-                color(0xfff4d2, 1.),
-            );
-            streak(
-                s,
-                at(10. * side, 16.),
-                at(20. * side, 16.),
-                4. * k,
-                119.,
-                color(body, 1.),
-            );
-        } else {
-            facet(
-                s,
-                [at(0., -15.), at(20. * side, 17.), at(0., 10.)],
-                118.,
-                ink,
-            );
-            facet(
-                s,
-                [at(0., -12.), at(17. * side, 14.), at(0., 8.)],
-                119.,
-                shade,
-            );
-            facet(
-                s,
-                [at(5. * side, 1.), at(17. * side, 14.), at(9. * side, 11.)],
-                120.,
-                body,
-            );
-        }
+        let tip = at(0., 30. + (t * 46.).sin() * 5.);
+        trace(
+            s,
+            &[at(-5., 10.), tip, at(5., 10.)],
+            1.9 * k,
+            115.,
+            0xff6429,
+        );
+        s.beam(at(0., 11.), at(0., 18.), 2.2 * k, 116., 0xffed91);
     }
     if ferry {
-        // The rescue capsule has two oxygen tanks and a blinking beacon.
-        for side in [-1., 1.] {
-            let x = side * 14.;
-            streak(s, at(x, -6.), at(x, 8.), 9. * k, 119., color(ink, 1.));
-            streak(s, at(x, -5.), at(x, 7.), 6. * k, 120., color(0xfff2df, 1.));
-            streak(s, at(x, 1.), at(x, 5.), 6. * k, 121., color(shade, 1.));
+        // A pressure cabin with a wraparound window and folding landing legs.
+        let cabin = [
+            (-7., -13.),
+            (7., -13.),
+            (14., -5.),
+            (14., 4.),
+            (8., 10.),
+            (-8., 10.),
+            (-14., 4.),
+            (-14., -5.),
+            (-7., -13.),
+        ]
+        .map(|(x, y)| at(x, y));
+        trace(s, &cabin, 2.1 * k, 118., hull);
+        let glass =
+            [(-9., -2.), (-5., -7.), (5., -7.), (9., -2.), (-9., -2.)].map(|(x, y)| at(x, y));
+        trace(s, &glass, 1.5 * k, 119., 0x71faff);
+        for d in [-1., 1.] {
+            trace(
+                s,
+                &[at(11. * d, 7.), at(16. * d, 16.), at(20. * d, 16.)],
+                1.9 * k,
+                120.,
+                0xffedbc,
+            );
+            s.beam(at(11. * d, 16.), at(16. * d, 16.), 1.9 * k, 120., 0xffedbc);
         }
-        streak(s, at(0., -11.), at(0., -20.), 2. * k, 119., color(ink, 1.));
-        disk(
-            s,
-            at(0., -20.),
-            2.8 * k,
-            120.,
-            if (t * 6.).cos() > 0. {
-                0xfff080
-            } else {
-                0xff4441
-            },
-        );
-        disk(s, p, 16. * k, 120., ink);
-        disk(s, p, 14. * k, 121., body);
-        disk(s, at(-1., -2.), 11. * k, 122., 0xffdc77);
-        streak(s, at(-7., 10.), at(7., 10.), 3. * k, 123., color(shade, 1.));
-        for x in [-4., 0., 4.] {
-            disk(s, at(x, 10.), 0.9 * k, 124., ink);
-        }
+        s.beam(at(0., -13.), at(0., -18.), 1.3 * k, 121., hull);
+        let lamp = if (t * 6.).cos() > 0. {
+            0xfff5a0
+        } else {
+            0xff4c24
+        };
+        s.beam(at(0., -19.), at(0., -19.), 3.5 * k, 122., lamp);
     } else {
-        facet(s, [at(-10., 11.), at(10., 11.), at(0., -24.)], 120., ink);
-        facet(s, [at(-8., 9.), at(8., 9.), at(0., -21.)], 121., 0xf6fcff);
-        facet(s, [at(0., 9.), at(8., 9.), at(0., -21.)], 122., body);
+        let wing = [
+            at(0., -22.),
+            at(17., 15.),
+            at(0., 9.),
+            at(-17., 15.),
+            at(0., -22.),
+        ];
+        trace(s, &wing, 2.1 * k, 118., hull);
+        trace(
+            s,
+            &[at(-5., 4.), at(0., -6.), at(5., 4.)],
+            1.45 * k,
+            119.,
+            0xebffff,
+        );
     }
-    disk(
-        s,
-        at(0., -1.),
-        if ferry { 9. * k } else { 6. * k },
-        124.,
-        ink,
-    );
-    disk(
-        s,
-        at(0., -2.),
-        if ferry { 7. * k } else { 4. * k },
-        125.,
-        0x2285ac,
-    );
-    disk(s, at(-1.4, -3.5), 2.3 * k, 126., 0xe7ffff);
 }

@@ -237,6 +237,28 @@ impl Scene {
         self.vertices.extend(verts);
     }
 
+    // A luminous vector segment. In local coordinates the core has radius
+    // one, with room around both round caps for the phosphor glow.
+    pub fn beam(&mut self, a: Vec2, b: Vec2, width: f32, z: f32, rgb: u32) {
+        let radius = width * 0.5;
+        let half = a.distance(b) * 0.5 / radius;
+        let axis = (b - a).try_normalize().unwrap_or(Vec2::X);
+        let center = (a + b) * 0.5;
+        let mut tint = crate::model::color(rgb, 1.);
+        tint[3] = half;
+        self.quad([(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)].map(|(x, y)| {
+            let uv = vec2(x * (half + 8.), y * 8.);
+            let p = center + axis.rotate(uv) * radius;
+            let ndc = (p - vec2(600., 400.)) * vec2(2., -2.) / self.extent;
+            Vertex {
+                position: [ndc.x, ndc.y, 0.5 - z / 3000.],
+                uv: uv.into(),
+                tint,
+                kind: -32,
+            }
+        }));
+    }
+
     // Reposition launcher thumbnails authored on the same logical baseline.
     pub fn thumbnail(&mut self, center: Vec2, scale: f32, draw: impl FnOnce(&mut Self)) {
         let first = self.vertices.len();
@@ -901,6 +923,28 @@ mod tests {
                 assert!(covered, "hole in {size:?} at rotation {angle}");
             }
         }
+    }
+
+    #[test]
+    #[ignore = "needs a graphics adapter"]
+    fn vector_lines_have_luminous_caps_and_hollow_interiors() {
+        let gpu =
+            futures_lite::future::block_on(Gpu::new(&gpu::Instance::default(), None, 1200, 800));
+        let mut scene = Scene::arcade(1200, 800, false);
+        let center = vec2(600.5, 400.5);
+        let points = [Vec2::X, Vec2::Y, -Vec2::X, -Vec2::Y, Vec2::X].map(|p| center + p * 40.);
+        for edge in points.windows(2) {
+            scene.beam(edge[0], edge[1], 2., 80., 0x54ffcc);
+        }
+        let beacon = center + vec2(0., 80.);
+        scene.beam(beacon, beacon, 3., 81., 0x54ffcc);
+        let frame = gpu.screenshot(scene, 1200, 800);
+        let green = |x, y| frame.pixel(x, y).unwrap().green();
+        assert!(green(620, 420) > 220);
+        assert!(green(640, 400) > 220);
+        assert!(green(600, 480) > 220);
+        assert!(green(642, 400) > green(600, 400));
+        assert_eq!(green(600, 400), green(700, 400));
     }
 
     #[test]

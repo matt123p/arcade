@@ -1,18 +1,14 @@
 use super::{Events, Input, Outcome, STEP, art::*, flight::*};
 use crate::{
     canvas::{Canvas, rounded},
-    model::{color, streak, tint},
+    model::{color, streak},
     render::Scene,
 };
 use glam::{Vec2, vec2};
 use std::f32::consts::TAU;
 
 const CENTER: Vec2 = vec2(600., 417.);
-const ORE: [[u32; 3]; 3] = [
-    [0xe1faff, 0x46fce9, 0x1383aa],
-    [0xfff7ce, 0xffce46, 0xec6e24],
-    [0xffddfb, 0xff74e7, 0x9041cc],
-];
+const ORE: [u32; 3] = [0x54ffcc, 0xffbb47, 0xff6fd3];
 #[derive(Clone, Copy)]
 pub struct Rock {
     p: Vec2,
@@ -142,7 +138,7 @@ impl Quarry {
                     tail + vec2(9., -0.84),
                     2.,
                     36.,
-                    color(0x95adea, 0.42 - j as f32 * 0.034),
+                    color(0x839de0, 0.28 - j as f32 * 0.023),
                 );
             }
             disk(s, p, 2.1, 37., 0xb7caff);
@@ -170,7 +166,7 @@ impl Quarry {
             }
         }
         for &(p, v, life, ore) in &self.sparks {
-            streak(s, p, p + v * 0.04, 3., 98., color(ORE[ore][1], life / 0.34));
+            streak(s, p, p + v * 0.04, 3., 98., color(ORE[ore], life / 0.34));
         }
         self.pilot.draw(s, t, false, dead);
         if !dead {
@@ -211,81 +207,72 @@ fn copies(p: Vec2, r: f32, mut draw: impl FnMut(Vec2)) {
 }
 
 fn rock(s: &mut Scene, p: Vec2, r: f32, a: f32, ore: usize) {
-    let rim = |i: usize| {
-        let k = i % 11;
-        let d = Vec2::from_angle(a + k as f32 * TAU / 11.);
-        d * r * (0.86 + ((k * 7 + ore * 5) % 11) as f32 * 0.022)
-    };
-    let palette = ORE[ore];
-    for i in 0..11 {
-        let u = rim(i);
-        let v = rim(i + 1);
-        let lit = 0.82 - (u.x + u.y) * 0.25 / r;
-        let hue = [0x7169ae, 0xa36857, 0x845894][ore];
-        let col = tint(hue, lit, 0.03);
-        let top = p + u * 0.68;
-        let next = p + v * 0.68;
-        for tri in [[p + u, p + v, top], [top, p + v, next]] {
-            s.triangle(tri.map(|pt| pt.extend(61.)), col);
-        }
-        s.triangle(
-            [p, top, next].map(|pt| pt.extend(62.)),
-            tint(hue, lit + 0.32, 0.085),
-        );
-        streak(s, p + u, p + v, 2., 63., color(palette[1], 0.76));
-        if i % 3 == 1 {
-            let pit = p + u * 0.49;
-            disk(s, pit, r * 0.135, 64., 0x40345c);
-            disk(s, pit + vec2(0.025, 0.028) * r, r * 0.095, 65., 0x61517c);
-        }
-    }
-    gem(s, p, r * 0.32, 68., palette);
+    // Uneven ridges and inset edges make each silhouette legible as it spins.
+    // Keep most vertices close to the radius used by the collision test.
+    const PROFILES: [[f32; 14]; 3] = [
+        [
+            1., 0.96, 0.65, 1.04, 0.93, 1., 0.82, 1.02, 1., 0.9, 0.64, 1.01, 0.98, 0.9,
+        ],
+        [
+            0.91, 1.02, 0.89, 1., 0.63, 0.98, 1., 0.91, 0.99, 0.92, 1.02, 0.58, 0.96, 1.,
+        ],
+        [
+            1.04, 0.91, 0.93, 1.02, 0.79, 0.96, 0.6, 1., 0.94, 1.03, 0.96, 0.84, 1.02, 0.65,
+        ],
+    ];
+    let profile = &PROFILES[ore];
+    let rim: [_; 15] = std::array::from_fn(|i| {
+        let j = i % profile.len();
+        let angle = a + (j as f32 + 0.18 * (j as f32 * 2.7).sin()) * TAU / profile.len() as f32;
+        p + Vec2::from_angle(angle) * r * profile[j]
+    });
+    let phosphor = [0xa3ffec, 0xffdfa2, 0xe9bbff][ore];
+    trace(s, &rim, 2., 63., phosphor);
 }
+
+fn gem(s: &mut Scene, p: Vec2, r: f32, z: f32, col: u32) {
+    let outline = [(0., -1.2), (0.85, 0.), (0., 1.2), (-0.85, 0.), (0., -1.2)]
+        .map(|(x, y)| p + vec2(x, y) * r);
+    trace(s, &outline, 2.2, z, col);
+    s.beam(p - Vec2::Y * 3., p + Vec2::Y * 3., 2.6, z + 1., col);
+}
+
 pub fn backdrop(c: &mut Canvas, stage: u32) {
-    let hue = [0x342364, 0x113c5d, 0x59234c][(stage as usize - 1) % 3];
+    let hue = [0x0a0b20, 0x031822, 0x190a20][(stage as usize - 1) % 3];
     c.gradient(
         &rounded(0., 0., 1200., 800., 0.),
         84.,
         750.,
-        &[(0., 0x080f2b), (0.68, hue), (1., 0x0c1636)],
+        &[(0., 0x030611), (0.68, hue), (1., 0x030512)],
     );
     let mut rng = fastrand::Rng::with_seed(stage as u64 * 96);
-    for i in 0..460 {
+    for _ in 0..260 {
         let x = rng.f32() * 1200.;
         let y = rng.f32() * 666. + 84.;
-        if i % 28 == 0 {
-            c.star(x, y, 3.7, 0x7996d9);
-        } else {
-            c.dot(x, y, 0.4 + rng.f32() * 1.2, 0xb5d7ff, rng.u8(60..180));
-        }
+        c.dot(x, y, 0.45 + rng.f32() * 0.75, 0x95b5ff, rng.u8(40..147));
     }
+    // Faint latitude and longitude lines on the distant planet.
     let x = if stage % 2 == 1 { 890. } else { 270. };
-    for r in [245., 205., 185.] {
-        c.dot(x, 479., r, 0x407dd3, 22);
+    let center = vec2(x, 479.);
+    let tilt = Vec2::from_angle(-0.35);
+    let point = |v: Vec2| (center + tilt.rotate(v) * 161.).into();
+    for i in -3..=3 {
+        let u = i as f32 / 4.;
+        let meridian: [_; 41] = std::array::from_fn(|j| {
+            let a = (j as f32 / 40. - 0.5) * TAU * 0.5;
+            point(vec2(a.cos() * u, a.sin()))
+        });
+        c.line(&meridian, 1., 0x728fea, 46);
+        let length = (1. - u * u).sqrt();
+        c.line(
+            &[point(vec2(-length, u)), point(vec2(length, u))],
+            1.,
+            0x728fea,
+            46,
+        );
     }
-    let sphere = tiny_skia::PathBuilder::from_circle(x, 479., 169.).unwrap();
-    c.gradient(
-        &sphere,
-        310.,
-        650.,
-        &[
-            (0., 0x486bb3),
-            (0.21, 0x354083),
-            (0.58, 0x221e54),
-            (1., 0x171638),
-        ],
-    );
-    for (u, v, r) in [
-        (-72., -73., 37.),
-        (-2., -115., 16.),
-        (94., -62., 26.),
-        (-122., 22., 18.),
-        (-41., 42., 48.),
-    ] {
-        c.dot(x + u, 479. + v, r, 0x171842, 90);
-    }
-    c.dot(x - 243., 310., 44., 0x5a477e, 255);
-    c.dot(x - 233., 320., 42., 0x221d50, 255);
+    let edge = tiny_skia::PathBuilder::from_circle(x, center.y, 161.).unwrap();
+    c.stroke(&edge, 1.5, 0x829dff, 70);
 }
 pub fn attract(s: &mut Scene, x: f32, t: f32) {
     rock(s, vec2(x + 42., 350.), 31., t * 0.68, 2);

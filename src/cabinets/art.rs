@@ -3,7 +3,7 @@ use crate::{
     model::{color, streak},
     render::Scene,
 };
-use glam::{Vec2, vec2};
+use glam::Vec2;
 use std::f32::consts::TAU;
 
 pub fn disk(s: &mut Scene, p: Vec2, r: f32, z: f32, col: u32) {
@@ -19,20 +19,10 @@ pub fn facet(s: &mut Scene, points: [Vec2; 3], z: f32, col: u32) {
     s.triangle(points.map(|p| p.extend(z)), color(col, 1.));
 }
 
-pub fn gem(s: &mut Scene, p: Vec2, r: f32, z: f32, palette: [u32; 3]) {
-    let [a, b, c] = palette;
-    let v = [
-        vec2(0., -1.25),
-        vec2(0.9, -0.1),
-        vec2(0., 1.15),
-        vec2(-0.9, -0.1),
-    ]
-    .map(|v| p + v * r);
-    let mid = p + vec2(-0.14, -0.28) * r;
-    for (i, col) in [b, c, b, a].into_iter().enumerate() {
-        facet(s, [mid, v[i], v[(i + 1) % 4]], z, col);
+pub fn trace(s: &mut Scene, points: &[Vec2], width: f32, z: f32, col: u32) {
+    for segment in points.windows(2) {
+        s.beam(segment[0], segment[1], width, z, col);
     }
-    streak(s, v[3], v[0], r * 0.13, z + 1., color(0xffffff, 0.9));
 }
 
 pub fn impact(s: &mut Scene, hit: Impact<Vec2>) {

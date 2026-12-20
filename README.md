@@ -51,20 +51,20 @@ The [soundtrack guide](docs/music.md) links to the recordings and explains the m
 
 ## Comet Quarry
 
-![Comet Quarry with split rocks and loose gems](docs/CometQuarry.png)
+![Comet Quarry with glowing rock outlines and loose diamond-shaped gems](docs/CometQuarry.png)
 
 Press **8** in the arcade and **Space** to launch. Turn with **← / →**, thrust with **↑**, brake with **↓** and hold **Space** to fire. WASD works too. You keep drifting after you release thrust. The ship, shots and rocks wrap around the edges.
 
-Break every rock to clear the belt. Large rocks split in two for 40 points, medium rocks for 70. Small rocks release gems and earn 120. Fly through a loose gem within seven seconds for 275 more. The dotted circle protects you for two seconds after launch or a crash.
+Break every rock to clear the belt. The jagged outlines mark solid rocks. Large rocks split in two for 40 points, medium rocks for 70. Small rocks release diamond-shaped gems and earn 120. Fly through a loose gem within seven seconds for 275 more. The dotted circle protects you for two seconds after launch or a crash.
 
 ## Ember Ferry
 
-![Picking up a stranded crew in Ember Ferry](docs/EmberFerry.png)
+![Ember Ferry flying between the orange edges of a wireframe cavern](docs/EmberFerry.png)
 
 Press **9** and **Space** to start. Tilt with **← / →**, then tap **↑** to thrust in that direction. Release the tilt control to level out. Hold **↓** to brake. WASD also works. Hold **Space** to fire downwards and steer to angle the shots.
 
 - Rescue the green pods for 300 points each. They refill the fuel bar above your ship. Thrust and braking use fuel.
-- Avoid the glowing edges of the cavern and the red sentries. Destroy a sentry for 200 points.
+- Avoid the bright orange edges of the cavern and the red sentries. You can fly across the faint mountain outlines in the distance. Destroy a sentry for 200 points.
 - Once everyone is aboard, follow the green arrows. Brake and level out until both landing lights are green. Touch down on the striped pad for 500 points plus up to 500 more for spare fuel. Landing early refuels the ship.
 
 ## Orchard Coil

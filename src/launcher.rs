@@ -222,8 +222,8 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             [0x142a53, 0x17788f, 0x30bdc2],
             [0x443ba0, 0xfc665b, 0xffc563],
             [0x101936, 0x543589, 0xef6097],
-            [0x111638, 0x2e3074, 0x8462a5],
-            [0x572049, 0xff7650, 0xffcc6c],
+            [0x080c20, 0x141542, 0x342963],
+            [0x1c0c2d, 0x4f173d, 0x270c2b],
             [0x155550, 0x30735b, 0x6bb956],
         ][i];
         c.gradient(
@@ -338,29 +338,45 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
                     195,
                 );
             }
-            c.dot(x + 112., 295., 98., 0x636db5, 153);
-            c.dot(x + 132., 317., 92., 0x333268, 205);
-        } else if i == 8 {
-            c.dot(x + 111., 251., 72., 0xffdb8b, 255);
-            for d in [-1., 1.] {
-                c.poly(
-                    &[
-                        (x + 242. * d, 301.),
-                        (x + 70. * d, 525.),
-                        (x + 242. * d, 525.),
-                    ],
-                    0x613254,
-                );
-                c.poly(
-                    &[
-                        (x + 242. * d, 394.),
-                        (x + 136. * d, 525.),
-                        (x + 242. * d, 525.),
-                    ],
-                    0x331f3c,
+            let orbit = tiny_skia::PathBuilder::from_circle(x + 108., 305., 110.).unwrap();
+            c.stroke(&orbit, 3., 0x907eff, 120);
+            for j in -2..=2 {
+                let dy = j as f32 * 40.;
+                let dx = (110. * 110. - dy * dy).sqrt();
+                c.line(
+                    &[(x + 108. - dx, 305. + dy), (x + 108. + dx, 305. + dy)],
+                    2.,
+                    0x907eff,
+                    98,
                 );
             }
-            c.line(&[(x - 229., 517.), (x + 229., 517.)], 18., 0xff632a, 255);
+        } else if i == 8 {
+            for j in -6..=6 {
+                let dy = j as f32 * 11.;
+                let dx = (72. * 72. - dy * dy).sqrt();
+                c.line(
+                    &[(x + 111. - dx, 251. + dy), (x + 111. + dx, 251. + dy)],
+                    4.,
+                    0xffab53,
+                    218,
+                );
+            }
+            for d in [-1., 1.] {
+                let at = |u: f32, v| (x + u * d, v);
+                c.line(
+                    &[at(239., 291.), at(70., 517.), at(239., 401.)],
+                    4.,
+                    0xff9544,
+                    235,
+                );
+                c.line(
+                    &[at(239., 291.), at(194., 438.), at(70., 517.)],
+                    2.,
+                    0xff5368,
+                    225,
+                );
+            }
+            c.line(&[(x - 229., 517.), (x + 229., 517.)], 5., 0xff632a, 255);
         } else {
             for j in 0..9 {
                 for k in 0..8 {
