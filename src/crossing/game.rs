@@ -25,6 +25,15 @@ pub enum Effect {
     Home,
     Clear,
 }
+impl Effect {
+    pub fn duration(self, lives: u8) -> f32 {
+        match self {
+            Self::Crash | Self::Splash => crate::impact::duration(lives == 0),
+            Self::Home => 0.82,
+            Self::Clear => 1.55,
+        }
+    }
+}
 #[derive(Clone)]
 pub enum Cue {
     Hop,
@@ -215,7 +224,6 @@ impl Game {
         self.jump = None;
         self.release();
         self.effect = Some(e);
-        self.delay = if e == Effect::Clear { 1.55 } else { 0.82 };
         self.sounds.push(match e {
             Effect::Crash => Cue::Crash,
             Effect::Splash => Cue::Splash,
@@ -225,6 +233,7 @@ impl Game {
         if matches!(e, Effect::Crash | Effect::Splash) {
             self.lives -= 1;
         }
+        self.delay = e.duration(self.lives);
     }
     fn reset_frog(&mut self) {
         if self.effect == Some(Effect::Clear) {
@@ -285,10 +294,13 @@ impl Game {
         if self.phase != Phase::Playing {
             return;
         }
-        let warning = self.warning();
-        self.clock += STEP;
-        if !warning && self.warning() {
-            self.sounds.push(Cue::Bell);
+        // Keep the exact vehicle or gap between logs visible through a loss.
+        if !matches!(self.effect, Some(Effect::Crash | Effect::Splash)) {
+            let warning = self.warning();
+            self.clock += STEP;
+            if !warning && self.warning() {
+                self.sounds.push(Cue::Bell);
+            }
         }
         if self.effect.is_some() {
             self.delay -= STEP;
@@ -409,7 +421,11 @@ mod tests {
         g.pos = vec2(300., y(6));
         tap(&mut g, Up);
         assert_eq!(g.effect, Some(Effect::Splash));
-        advance(&mut g, 120);
+        let clock = g.clock;
+        advance(&mut g, 60);
+        assert_eq!(g.clock, clock);
+        assert!(!g.lanes[3].overlaps(g.clock, g.pos.x, -6.));
+        advance(&mut g, 60);
         g.row = 9;
         g.pos = vec2(PADS[1], y(9));
         g.homes[1] = true;
@@ -431,7 +447,13 @@ mod tests {
         g.pos.y = y(5);
         advance(&mut g, 204);
         assert_eq!(g.effect, Some(Effect::Crash));
+        let front = g.train_front();
+        advance(&mut g, 60);
+        assert_eq!(front, g.train_front());
         assert_eq!(g.lives, 2);
+        advance(&mut g, 60);
+        assert!(g.train_front() > front);
+        assert_eq!(g.pos, START);
     }
     #[test]
     fn pause_stops_clock_and_clears_held_key() {

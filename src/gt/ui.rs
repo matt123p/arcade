@@ -170,6 +170,23 @@ pub(super) fn overlay(f: &Fonts, r: &Race, h: &Hud, board: &Board) -> Pixmap {
             .collect::<Vec<(f32, f32)>>();
         c.line(&points, 8., INK, 230);
         c.line(&points, 4., 0xeee9ff, 255);
+        if let Some(advice) = h.advice {
+            let (message, color) = match advice {
+                Advice::Brake(speed) => (format!("BRAKE    ↓    {speed} km/h"), 0xff7563),
+                Advice::Understeer => ("UNDERSTEER   ·   LIFT".into(), GOLD),
+                Advice::Oversteer => ("OVERSTEER   ·   COUNTERSTEER".into(), GOLD),
+                Advice::Drift => ("DRIFT".into(), MINT),
+            };
+            let width = match advice {
+                Advice::Oversteer => 344.,
+                Advice::Drift => 132.,
+                _ => 256.,
+            };
+            let panel = rounded(600. - width / 2., 98., width, 42., 12.);
+            c.fill(&panel, INK, 235);
+            c.stroke(&panel, 1.6, color, 255);
+            c.text(font, &message, 600., 119., 17., color, 0.75);
+        }
         if h.grid != 0 {
             c.dot(600., 240., 53., INK, 221);
             c.text(font, &h.grid.to_string(), 600., 240., 59., GOLD, 0.);
@@ -204,7 +221,7 @@ pub(super) fn overlay(f: &Fonts, r: &Race, h: &Hud, board: &Board) -> Pixmap {
         let details = if done {
             format!("{}     ·     {} points", clock(r.time), r.points())
         } else {
-            "Steer into a bend and hold Space to drift.".to_string()
+            "Brake early. Tap Space to slide, then countersteer.".to_string()
         };
         c.text(font, &details, 600., 340., 18., MINT, 0.);
         let sub = if done {

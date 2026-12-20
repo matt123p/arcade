@@ -383,7 +383,9 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
         WHITE,
         2.,
     );
-    c.text(
+    // Keep the gutter clear while the last ball falls past the rim.
+    if h.phase != Phase::Playing || h.balls > 0 {
+        c.text(
         font,
         "Mouse or ← → to move     ·     Space to serve     ·     P to pause     ·     L for scores",
         MID,
@@ -392,6 +394,7 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
         DIM,
         0.3,
     );
+    }
     if !board.visible() {
         match h.phase {
             Phase::Ready => {
@@ -497,7 +500,17 @@ mod tests {
         p.game.lives = 1;
         p.game.balls[0].pos = vec2(LEFT + 30., FLOOR);
         p.game.balls[0].dir = Vec2::Y;
+        p.game.x = MID + 115.;
         p.tick(0.2, None);
+        assert!(!p.board.visible());
+        let miss = p.game.miss.unwrap();
+        assert!(miss.cause.pos.y > FLOOR && miss.cause.dir.y > 0.);
+        assert_eq!(p.game.x, MID + 115.);
+        p.key(KeyP, true);
+        p.tick(2., None);
+        assert_eq!(p.game.miss.unwrap().progress, miss.progress);
+        p.key(KeyP, true);
+        p.tick(1.1, None);
         assert!(p.board.visible());
         assert_eq!(p.game.phase, Phase::Over);
         for letter in ["A", "C", "E"] {

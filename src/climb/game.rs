@@ -1,8 +1,7 @@
+use super::levels::{Level, stage_level};
+use crate::impact::Impact;
 use glam::{Vec2, vec2};
 
-pub const TOP: usize = 4;
-pub const GOAL: f32 = 235.;
-pub const START: f32 = 1070.;
 const GRAVITY: f32 = 1480.;
 const RADIUS: f32 = 16.;
 
@@ -14,31 +13,6 @@ pub struct Input {
     pub up: bool,
     pub down: bool,
     pub jump: bool,
-}
-
-pub fn direction(deck: usize) -> f32 {
-    if deck.is_multiple_of(2) { -1. } else { 1. }
-}
-pub fn height(deck: usize, x: f32) -> f32 {
-    702. - deck as f32 * 125. + (x - 600.) * direction(deck) * 0.032
-}
-pub fn ends(deck: usize) -> (f32, f32) {
-    if deck == 0 {
-        (64., 1136.)
-    } else if direction(deck) < 0. {
-        (160., 1136.)
-    } else {
-        (64., 1040.)
-    }
-}
-pub fn ladders(stage: u32, deck: usize) -> [f32; 2] {
-    const ROUTES: [[[f32; 2]; 4]; 4] = [
-        [[358., 806.], [528., 907.], [276., 661.], [454., 851.]],
-        [[230., 653.], [389., 917.], [551., 781.], [325., 678.]],
-        [[475., 937.], [246., 635.], [428., 830.], [580., 952.]],
-        [[278., 719.], [514., 835.], [334., 932.], [625., 786.]],
-    ];
-    ROUTES[(stage as usize - 1) % ROUTES.len()][deck]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,38 +27,49 @@ pub struct Acorn {
     deck: usize,
     fall: f32,
     jumped: bool,
+    pub golden: bool,
 }
 impl Acorn {
-    fn new(deck: usize, x: f32) -> Self {
+    fn new(level: &Level, deck: usize, x: f32, golden: bool) -> Self {
         Self {
-            pos: vec2(x, height(deck, x) - RADIUS),
+            pos: vec2(x, level.rows[deck].height(x) - RADIUS),
             angle: x / RADIUS,
             deck,
             fall: 0.,
             jumped: false,
+            golden,
         }
     }
-    fn step(&mut self, dt: f32, speed: f32) -> bool {
-        let d = direction(self.deck);
-        self.angle += d * speed * dt / RADIUS;
+    fn step(&mut self, dt: f32, speed: f32, level: &Level) -> bool {
+        let row = level.rows[self.deck];
+        let travel = row.direction() * speed * dt * if self.golden { 1.16 } else { 1. };
+        self.angle += travel / RADIUS;
         if self.fall > 0. {
             self.fall += GRAVITY * dt;
             self.pos.y += self.fall * dt;
             if self.deck == 0 {
                 return self.pos.y < 748.;
             }
-            let landing = height(self.deck - 1, self.pos.x) - RADIUS;
+            let below = level.rows[self.deck - 1];
+            let landing = below.height(self.pos.x) - RADIUS;
             if self.pos.y >= landing {
                 self.deck -= 1;
-                self.pos.y = landing;
-                self.fall = 0.;
                 self.jumped = false;
+                if below.supports(self.pos.x) {
+                    self.pos.y = landing;
+                    self.fall = 0.;
+                }
             }
         } else {
-            self.pos.x += speed * d * dt;
-            self.pos.y = height(self.deck, self.pos.x) - RADIUS;
-            let (left, right) = ends(self.deck);
-            if self.pos.x < left - 10. || self.pos.x > right + 10. {
+            self.pos.x += travel;
+            self.pos.y = row.height(self.pos.x) - RADIUS;
+            if self.golden
+                && let Some((a, b)) = row.gap
+                && (a..b).contains(&self.pos.x)
+            {
+                let t = (self.pos.x - a) / (b - a);
+                self.pos.y -= 4. * t * (1. - t) * 36.;
+            } else if !row.supports(self.pos.x) {
                 self.fall = 1.;
             }
         }
@@ -94,6 +79,7 @@ impl Acorn {
 #[derive(Clone, Copy)]
 pub enum Cue {
     Jump,
+    Bounce,
     Collect,
     Hurt,
     Clear,
@@ -104,6 +90,8 @@ pub struct Game {
     pub time: f32,
     pub elapsed: f32,
     pub stage: u32,
+    pub level: &'static Level,
+    wave: u32,
     pub score: u32,
     pub lives: u8,
     pub input: Input,
@@ -113,6 +101,7 @@ pub struct Game {
     pub nuts: Vec<Acorn>,
     pub carrots: Vec<Vec2>,
     pub immune: f32,
+    pub hit: Option<Impact<Vec2>>,
     pub next_nut: f32,
     pub clear: f32,
     pub sounds: Vec<Cue>,
@@ -129,6 +118,8 @@ impl Game {
             time: 0.,
             elapsed: 0.,
             stage: 1,
+            level: stage_level(1),
+            wave: 0,
             score: 0,
             lives: 3,
             input: Input::default(),
@@ -138,6 +129,7 @@ impl Game {
             nuts: vec![],
             carrots: vec![],
             immune: 0.,
+            hit: None,
             next_nut: 0.,
             clear: 0.,
             sounds: vec![],
@@ -149,27 +141,50 @@ impl Game {
         g.setup();
         g
     }
-    fn setup(&mut self) {
+    pub(super) fn setup(&mut self) {
+        self.level = stage_level(self.stage);
+        let level = self.level;
+        self.wave = 0;
         self.deck = 0;
         self.highest = 0;
         self.motion = Motion::Ground;
-        self.hero = vec2(START, height(0, START));
+        self.hero = vec2(level.start, level.rows[0].height(level.start));
         self.stride = 0.;
-        self.facing = -1.;
+        self.facing = (600. - self.hero.x).signum();
         self.jump_buffer = 0.;
         self.immune = 0.;
         self.elapsed = 0.;
-        self.next_nut = 1.55;
-        self.nuts = vec![
-            Acorn::new(1, 816.),
-            Acorn::new(2, 493.),
-            Acorn::new(3, 269.),
-            Acorn::new(4, 664.),
-        ];
+        self.next_nut = 1.25;
+        self.nuts.clear();
         self.carrots.clear();
-        for deck in 0..=TOP {
-            let x = [554., 204., 954., 413., 551.][deck];
-            self.carrots.push(vec2(x, height(deck, x) - 28.));
+        for (deck, row) in level.rows.iter().enumerate() {
+            if deck > 0 {
+                let t = if deck == 1 {
+                    0.12
+                } else if deck % 2 == 0 {
+                    0.35
+                } else {
+                    0.68
+                };
+                let mut x = row.left + (row.right - row.left) * t;
+                if !row.supports(x) {
+                    x = row.left + 80.;
+                }
+                self.nuts
+                    .push(Acorn::new(level, deck, x, self.stage >= 3 && deck % 3 == 0));
+            }
+            self.carrots
+                .push(vec2(row.carrot, row.height(row.carrot) - 28.));
+        }
+    }
+    fn reached(&mut self, deck: usize) {
+        self.deck = deck;
+        self.motion = Motion::Ground;
+        self.hero.y = self.level.rows[deck].height(self.hero.x);
+        if deck > self.highest {
+            self.highest = deck;
+            self.score += 100;
+            self.sounds.push(Cue::Collect);
         }
     }
     pub fn climbing(&self) -> bool {
@@ -192,14 +207,14 @@ impl Game {
         self.phase = Phase::Playing;
     }
     fn enter_ladder(&mut self, dy: f32) {
-        let lower = if dy < 0. && self.deck < TOP {
+        let lower = if dy < 0. && self.deck < self.level.top() {
             self.deck
         } else if dy > 0. && self.deck > 0 {
             self.deck - 1
         } else {
             return;
         };
-        for x in ladders(self.stage, lower) {
+        for &x in self.level.rows[lower].ladders {
             if (x - self.hero.x).abs() < 24. {
                 self.hero.x = x;
                 self.motion = Motion::Ladder(lower);
@@ -218,7 +233,17 @@ impl Game {
         };
         self.input.jump = false;
         if self.motion == Motion::Ground {
-            if self.jump_buffer > 0. {
+            if (self.jump_buffer > 0. || dy < 0.)
+                && let Some(x) = self.level.rows[self.deck].spring
+                && (x - self.hero.x).abs() < 29.
+            {
+                self.hero.x = x;
+                self.deck += 1;
+                let rise = self.hero.y - self.level.rows[self.deck].height(x) + 38.;
+                self.motion = Motion::Air(-(2. * GRAVITY * rise).sqrt());
+                self.jump_buffer = 0.;
+                self.sounds.push(Cue::Bounce);
+            } else if self.jump_buffer > 0. {
                 self.motion = Motion::Air(-470.);
                 self.jump_buffer = 0.;
                 self.sounds.push(Cue::Jump);
@@ -229,17 +254,10 @@ impl Game {
         if let Motion::Ladder(lower) = self.motion {
             self.hero.y += dy * dt * 181.;
             self.stride += dy * dt * 15.;
-            let top = height(lower + 1, self.hero.x);
-            let bottom = height(lower, self.hero.x);
+            let top = self.level.rows[lower + 1].height(self.hero.x);
+            let bottom = self.level.rows[lower].height(self.hero.x);
             if self.hero.y <= top || self.hero.y >= bottom {
-                self.deck = if self.hero.y <= top { lower + 1 } else { lower };
-                self.hero.y = height(self.deck, self.hero.x);
-                self.motion = Motion::Ground;
-                if self.deck > self.highest {
-                    self.highest = self.deck;
-                    self.score += 100;
-                    self.sounds.push(Cue::Collect);
-                }
+                self.reached(if self.hero.y <= top { lower + 1 } else { lower });
             }
             return;
         }
@@ -249,47 +267,65 @@ impl Game {
         } else {
             self.stride = 0.;
         }
-        self.hero.x = (self.hero.x + dx * dt * 272.).clamp(74., 1126.);
-        let (left, right) = ends(self.deck);
-        if self.deck > 0 && (self.hero.x < left - 5. || self.hero.x > right + 5.) {
-            self.deck -= 1;
-            if self.motion == Motion::Ground {
-                self.motion = Motion::Air(0.);
-            }
+        // A mushroom carries the rabbit vertically through the branch above.
+        // Allow steering again once the rabbit clears the landing.
+        let rising_through = matches!(self.motion, Motion::Air(v) if v < 0.)
+            && self.hero.y > self.level.rows[self.deck].height(self.hero.x);
+        if !rising_through {
+            self.hero.x = (self.hero.x + dx * dt * 272.).clamp(74., 1126.);
         }
-        let floor = height(self.deck, self.hero.x);
+        let row = self.level.rows[self.deck];
+        if self.motion == Motion::Ground && !row.supports(self.hero.x) {
+            self.motion = Motion::Air(0.);
+        }
+        let floor = row.height(self.hero.x);
         if let Motion::Air(mut vy) = self.motion {
             vy += GRAVITY * dt;
             self.hero.y += vy * dt;
+            self.motion = Motion::Air(vy);
+            // Only check support on descent. Jumping across a gap must not
+            // commit the rabbit to the floor below while still in the air.
             if vy > 0. && self.hero.y >= floor {
-                self.motion = Motion::Ground;
-                self.hero.y = floor;
-            } else {
-                self.motion = Motion::Air(vy);
+                if row.supports(self.hero.x) {
+                    self.reached(self.deck);
+                } else {
+                    self.deck = self.deck.saturating_sub(1);
+                }
             }
         } else {
             self.hero.y = floor;
         }
     }
+    fn speed(&self) -> f32 {
+        202. + (self.stage - 1).min(10) as f32 * 12.
+    }
+    pub fn next_golden(&self) -> bool {
+        self.stage >= 2 && self.wave % 3 == 1
+    }
     fn hazards(&mut self, dt: f32) {
-        let level = (self.stage - 1).min(10) as f32;
+        let level = self.level;
+        let speed = self.speed();
         self.next_nut -= dt;
         if self.next_nut <= 0. {
-            self.nuts.push(Acorn::new(TOP, 1010.));
-            self.next_nut = 2.95 - level * 0.145;
+            self.nuts.push(Acorn::new(
+                level,
+                level.top(),
+                level.release(),
+                self.next_golden(),
+            ));
+            let cadence = 2.35 - (self.stage - 1).min(10) as f32 * 0.09;
+            self.next_nut = cadence * [1., 0.83, 1.14, 0.94][self.wave as usize % 4];
+            self.wave += 1;
         }
-        self.nuts.retain_mut(|nut| nut.step(dt, 176. + level * 16.));
+        self.nuts.retain_mut(|nut| nut.step(dt, speed, level));
         self.immune = (self.immune - dt).max(0.);
         for nut in &mut self.nuts {
             let delta = nut.pos - self.hero;
             if self.immune <= 0. && delta.x.abs() < 26. && (-50. ..12.).contains(&delta.y) {
                 self.sounds.push(Cue::Hurt);
                 self.lives -= 1;
-                if self.lives == 0 {
-                    self.phase = Phase::Over;
-                    return;
-                }
-                self.immune = 2.1;
+                self.hit = Some(Impact::new(nut.pos, self.lives == 0));
+                self.jump_buffer = 0.;
                 break;
             }
             if !nut.jumped
@@ -314,6 +350,18 @@ impl Game {
         if self.phase != Phase::Playing {
             return;
         }
+        if let Some(hit) = &mut self.hit {
+            self.input.jump = false;
+            if hit.advance(dt) {
+                self.hit = None;
+                if self.lives == 0 {
+                    self.phase = Phase::Over;
+                } else {
+                    self.immune = 1.35;
+                }
+            }
+            return;
+        }
         if self.clear > 0. {
             self.clear = (self.clear - dt).max(0.);
             if self.clear == 0. {
@@ -325,7 +373,7 @@ impl Game {
         self.elapsed += dt;
         self.move_hero(dt);
         self.hazards(dt);
-        if self.phase == Phase::Over {
+        if self.hit.is_some() {
             return;
         }
         self.carrots.retain(|p| {
@@ -337,7 +385,10 @@ impl Game {
                 true
             }
         });
-        if self.deck == TOP && self.motion == Motion::Ground && (self.hero.x - GOAL).abs() < 40. {
+        if self.deck == self.level.top()
+            && self.motion == Motion::Ground
+            && (self.hero.x - self.level.goal).abs() < 40.
+        {
             self.score += 500 + 1000u32.saturating_sub(self.elapsed as u32 * 20);
             self.clear = 1.65;
             self.sounds.push(Cue::Clear);
@@ -349,42 +400,63 @@ impl Game {
 mod tests {
     use super::super::STEP;
     use super::*;
-    #[test]
-    fn every_layout_has_a_playable_route_with_rolling_acorns() {
-        for stage in 1..=4 {
-            let mut g = Game::new();
-            g.stage = stage;
-            g.start();
-            for _ in 0..1800 {
-                let target = if g.deck < TOP {
-                    ladders(stage, g.deck)[[1, 0, 0, 0][g.deck]]
-                } else {
-                    GOAL
-                };
+    fn play_stage(stage: u32, delay: usize) -> Game {
+        let mut g = Game::new();
+        g.stage = stage;
+        g.setup();
+        g.start();
+        for frame in 0..4200 {
+            if frame >= delay {
+                let row = g.level.rows[g.deck];
+                let target =
+                    row.spring
+                        .or_else(|| {
+                            row.ladders.iter().copied().min_by(|a, b| {
+                                (a - g.hero.x).abs().total_cmp(&(b - g.hero.x).abs())
+                            })
+                        })
+                        .unwrap_or(g.level.goal);
                 let delta = target - g.hero.x;
-                g.input.left = delta < -1.;
-                g.input.right = delta > 1.;
-                g.input.up = g.deck < TOP && delta.abs() < 18.;
-                if g.motion == Motion::Ground {
-                    g.input.jump = g.nuts.iter().any(|n| {
-                        let approach = delta.signum() * 272.
-                            - direction(g.deck) * (176. + (stage - 1) as f32 * 16.);
-                        n.deck == g.deck
-                            && (0.21..0.28).contains(&((n.pos.x - g.hero.x) / approach))
-                    });
-                }
-                g.step(STEP);
-                if g.clear > 0. {
-                    break;
+                g.input.left = delta < -2.;
+                g.input.right = delta > 2.;
+                g.input.up = g.deck < g.level.top() && delta.abs() < 18.;
+                if g.motion == Motion::Ground && !g.input.up {
+                    let gap_distance = match row.gap {
+                        Some((a, b)) if g.hero.x < a && target > b => a - g.hero.x,
+                        Some((a, b)) if g.hero.x > b && target < a => g.hero.x - b,
+                        _ => f32::INFINITY,
+                    };
+                    g.input.jump = gap_distance < 42.
+                        || (gap_distance > 174.
+                            && g.nuts.iter().any(|n| {
+                                let approach = delta.signum() * 272.
+                                    - row.direction()
+                                        * g.speed()
+                                        * if n.golden { 1.16 } else { 1. };
+                                n.deck == g.deck
+                                    && n.fall == 0.
+                                    && (0.21..0.28).contains(&((n.pos.x - g.hero.x) / approach))
+                            }));
                 }
             }
-            assert!(
-                g.clear > 0.,
-                "stage {stage}, deck {}, position {:?}, lives {}",
-                g.deck,
-                g.hero,
-                g.lives
-            );
+            g.step(STEP);
+            if g.clear > 0. || g.phase == Phase::Over {
+                break;
+            }
+        }
+        g
+    }
+    #[test]
+    fn every_layout_has_a_playable_route_with_rolling_acorns() {
+        let layouts = super::super::levels::LEVELS.len() as u32;
+        for stage in 1..=2 * layouts {
+            // Vary departure time, keeping the acorns moving. Require a
+            // damage-free route on every layout and a clear on the faster lap.
+            let mut g = (0..480)
+                .step_by(15)
+                .map(|delay| play_stage(stage, delay))
+                .find(|g| g.clear > 0. && (stage > layouts || g.lives == 3))
+                .unwrap_or_else(|| panic!("no clear on stage {stage}"));
             assert!(g.score >= 900);
             g.input = Input::default();
             for _ in 0..205 {
@@ -392,15 +464,82 @@ mod tests {
             }
             assert_eq!(g.stage, stage + 1);
             assert_eq!(g.deck, 0);
-            assert_eq!(g.carrots.len(), 5);
+            assert_eq!(g.carrots.len(), g.level.rows.len());
+        }
+    }
+
+    #[test]
+    fn every_climb_has_a_solid_landing() {
+        for level in &super::super::levels::LEVELS {
+            assert!(level.rows[0].supports(level.start));
+            assert!(level.rows[level.top()].supports(level.goal));
+            for (i, row) in level.rows.iter().enumerate() {
+                assert!(row.supports(row.carrot));
+                for x in row.ladders.iter().copied().chain(row.spring) {
+                    assert!(
+                        row.supports(x) && level.rows[i + 1].supports(x),
+                        "{}",
+                        level.name
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn golden_acorns_jump_the_same_gap_that_drops_normal_acorns() {
+        let level = stage_level(2);
+        for golden in [false, true] {
+            let mut nut = Acorn::new(level, 1, 780., golden);
+            for _ in 0..90 {
+                nut.step(STEP, 214., level);
+            }
+            assert_eq!(nut.deck, usize::from(golden));
+            assert!(nut.pos.x < 676. || !golden);
+        }
+    }
+
+    #[test]
+    fn a_running_jump_clears_the_gap_but_walking_drops_a_deck() {
+        for jump in [false, true] {
+            let mut g = Game::new();
+            g.stage = 2;
+            g.setup();
+            g.hero.x = 636.;
+            g.reached(1);
+            g.input.right = true;
+            g.input.jump = jump;
+            for _ in 0..96 {
+                g.move_hero(STEP);
+            }
+            assert_eq!(g.deck, usize::from(jump));
+            assert_eq!(g.motion, Motion::Ground);
+        }
+    }
+    #[test]
+    fn mushroom_launches_to_the_next_deck_with_jump_or_up() {
+        for jump in [false, true] {
+            let mut g = Game::new();
+            g.stage = 3;
+            g.setup();
+            g.hero.x = g.level.rows[0].spring.unwrap();
+            g.reached(0);
+            g.input.jump = jump;
+            g.input.up = !jump;
+            for _ in 0..120 {
+                g.move_hero(STEP);
+            }
+            assert_eq!(g.deck, 1);
+            assert_eq!(g.motion, Motion::Ground);
+            assert_eq!(g.score, 100);
         }
     }
     #[test]
     fn acorns_drop_reverse_and_leave_the_screen() {
-        let mut a = Acorn::new(TOP, 1010.);
-        let mut decks = vec![TOP];
+        let mut a = Acorn::new(stage_level(1), 4, 1010., false);
+        let mut decks = vec![4];
         for _ in 0..4000 {
-            if !a.step(STEP, 180.) {
+            if !a.step(STEP, 180., stage_level(1)) {
                 break;
             }
             if decks.last() != Some(&a.deck) {
@@ -416,8 +555,8 @@ mod tests {
         g.start();
         g.nuts.clear();
         g.next_nut = 12.;
-        g.hero.x = ladders(1, 0)[0];
-        g.hero.y = height(0, g.hero.x);
+        g.hero.x = g.level.rows[0].ladders[0];
+        g.hero.y = g.level.rows[0].height(g.hero.x);
         for up in [true, false, true] {
             g.input.up = up;
             g.input.down = !up;
@@ -435,12 +574,45 @@ mod tests {
         assert_eq!(g.time, time);
     }
     #[test]
+    fn hit_keeps_the_acorn_in_place_until_recovery_or_game_over() {
+        for lives in [1, 2] {
+            let mut g = Game::new();
+            g.start();
+            g.lives = lives;
+            g.nuts = vec![Acorn::new(g.level, 0, g.hero.x, true)];
+            g.step(STEP);
+            let pos = g.nuts[0].pos;
+            let hero = g.hero;
+            assert_eq!(g.hit.unwrap().cause, pos);
+            g.input.left = true;
+            for _ in 0..72 {
+                g.step(STEP);
+            }
+            assert_eq!(g.phase, Phase::Playing);
+            assert_eq!(g.hero, hero);
+            assert_eq!(g.nuts[0].pos, pos);
+            assert_eq!(g.score, 0);
+            for _ in 0..72 {
+                g.step(STEP);
+            }
+            assert!(g.hit.is_none());
+            assert_eq!(g.lives, lives - 1);
+            if lives == 1 {
+                assert_eq!(g.phase, Phase::Over);
+            } else {
+                assert!(g.immune > 0.);
+                assert!(g.hero.x < hero.x);
+            }
+        }
+    }
+
+    #[test]
     fn clearing_an_acorn_awards_points_and_lands_on_slope() {
         let mut g = Game::new();
         g.start();
-        g.hero = vec2(600., height(0, 600.));
+        g.hero = vec2(600., g.level.rows[0].height(600.));
         g.carrots.clear();
-        g.nuts = vec![Acorn::new(0, 653.)];
+        g.nuts = vec![Acorn::new(g.level, 0, 653., false)];
         g.input.jump = true;
         for _ in 0..100 {
             g.step(STEP);
@@ -448,6 +620,6 @@ mod tests {
         assert_eq!(g.score, 75);
         assert_eq!(g.lives, 3);
         assert_eq!(g.motion, Motion::Ground);
-        assert_eq!(g.hero.y, height(0, g.hero.x));
+        assert_eq!(g.hero.y, g.level.rows[0].height(g.hero.x));
     }
 }

@@ -170,12 +170,11 @@ impl Crossing {
             stage: g.stage,
             score: g.score,
             lives: g.lives,
-            notice: g.effect.map(|e| match e {
-                Effect::Crash => "Ouch!",
-                Effect::Splash => "Splash!",
-                Effect::Home => "Safe at home!",
-                Effect::Clear => "All three home!",
-            }),
+            notice: match g.effect {
+                Some(Effect::Home) => Some("Safe at home!"),
+                Some(Effect::Clear) => Some("All three home!"),
+                _ => None,
+            },
             muted: self.muted,
             hover: self.button(),
         };
@@ -215,7 +214,13 @@ mod tests {
         p.game.lives = 1;
         p.game.score = 125;
         p.game.pos = vec2(102., game::y(1));
-        p.tick(1., None);
+        p.tick(0.4, None);
+        assert!(!p.board.visible());
+        assert_eq!(p.game.effect, Some(Effect::Crash));
+        let clock = p.game.clock;
+        p.tick(0.6, None);
+        assert_eq!(p.game.clock, clock);
+        p.tick(0.3, None);
         assert_eq!(p.game.phase, Phase::Over);
         assert!(p.board.visible());
         for pos in [vec2(600., 555.), vec2(600., 669.)] {

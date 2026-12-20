@@ -35,6 +35,7 @@ struct Hud {
     muted: bool,
     hover: Option<Action>,
     paint: usize,
+    advice: Option<Advice>,
 }
 
 pub struct Tour {
@@ -250,6 +251,7 @@ impl Tour {
             muted: self.muted,
             hover: self.button(),
             paint: r.cars[0].paint,
+            advice: r.advice,
         };
         let board = &mut self.boards[id];
         if std::mem::take(&mut board.dirty) || self.hud.as_ref() != Some(&hud) {
@@ -268,13 +270,18 @@ impl Tour {
     pub fn preview(mode: &str, id: usize, seconds: f32) -> Self {
         let mut p = Self::new(std::array::from_fn(|_| Board::default()));
         p.race = Race::new(id, 0);
-        if mode == "drive" {
+        if matches!(mode, "drive" | "skid") {
             let r = &mut p.race;
             r.phase = Phase::Race;
             r.grid = 0.;
             r.input.gas = true;
             for _ in 0..(seconds.clamp(0., 180.) / STEP) as usize {
                 r.guide();
+                if mode == "skid" {
+                    r.input.gas = true;
+                    r.input.brake = false;
+                    r.input.drift = false;
+                }
                 r.step();
                 if r.phase == Phase::Result {
                     break;

@@ -2,7 +2,7 @@ use super::game::*;
 use crate::{
     canvas::*,
     launcher::{GOLD, MINT, PAPER},
-    model::{Model, tint},
+    model::{Model, color, ring, streak},
     render::Scene,
 };
 use glam::{Mat3, Vec2, Vec3, vec2};
@@ -173,26 +173,6 @@ pub fn landscape(stage: u32) -> Pixmap {
     c.img
 }
 
-fn color(rgb: u32, a: f32) -> [f32; 4] {
-    let mut c = tint(rgb, a, 0.);
-    c[3] = a;
-    c
-}
-fn streak(s: &mut Scene, p: Vec2, q: Vec2, w: f32, z: f32, c: [f32; 4]) {
-    let d = (p - q).normalize_or_zero().perp() * w * 0.5;
-    let [a, b, e, f] = [p - d, p + d, q + d, q - d].map(|v| v.extend(z));
-    s.triangle([a, b, e], c);
-    s.triangle([a, e, f], c);
-}
-fn ring(s: &mut Scene, p: Vec2, r: f32, z: f32, c: [f32; 4]) {
-    let mut a = p + vec2(r, 0.);
-    for i in 1..=18 {
-        let b = p + Vec2::from_angle(TAU * i as f32 / 18.) * vec2(r, r * 0.48);
-        streak(s, a, b, 1.7, z, c);
-        a = b;
-    }
-}
-
 fn frog(s: &mut Scene, p: Vec2, k: f32, h: f32, angle: f32, t: f32) {
     let mut m = Model {
         scene: s,
@@ -361,7 +341,7 @@ pub fn field(s: &mut Scene, g: &Game) {
         ring(
             s,
             vec2(x, v),
-            3. + a * 14.,
+            vec2(1., 0.48) * (3. + a * 14.),
             63.,
             color(0xb7eeff, 0.56 * (1. - a)),
         );
@@ -403,21 +383,57 @@ pub fn field(s: &mut Scene, g: &Game) {
         }
     }
     if let Some(e) = g.effect {
-        let a = 1. - g.delay / if e == Effect::Clear { 1.55 } else { 0.82 };
-        for i in 0..14 {
-            let dir = Vec2::from_angle(i as f32 * TAU / 14.);
-            let p = g.pos + dir * (16. + a * 49.);
-            streak(
-                s,
-                p,
-                p + dir * 10.,
-                4.,
-                246.,
-                color(if e == Effect::Splash { MINT } else { GOLD }, 1. - a),
-            );
-        }
-        if e == Effect::Clear && g.phase == Phase::Playing {
-            s.celebrate(a * 1.55);
+        let a = 1. - g.delay / e.duration(g.lives);
+        match e {
+            Effect::Crash => {
+                let arc = 4. * a * (1. - a);
+                let dx = if g.pos.x > 600. { -1. } else { 1. };
+                let p = g.pos + vec2(dx * 52. * a, -65. * arc);
+                frog(s, p, 1. - a * a, arc, dx * TAU * a, t);
+                crate::impact::highlight(s, g.pos, 33., GOLD, a);
+            }
+            Effect::Splash => {
+                let scale = 1. - a * 1.8;
+                if scale > 0. {
+                    frog(s, g.pos + vec2(0., a * 24.), scale, 0., 0., t);
+                }
+                for offset in [0., 0.20, 0.40] {
+                    if a >= offset {
+                        let u = (a - offset) / (1. - offset);
+                        ring(
+                            s,
+                            g.pos,
+                            vec2(1., 0.5) * (12. + 59. * u),
+                            246.,
+                            color(MINT, 1. - u),
+                        );
+                    }
+                }
+                for i in 0..12 {
+                    let d = Vec2::from_angle(i as f32 * TAU / 12.);
+                    let arc = 4. * a * (1. - a);
+                    let p = g.pos + d * vec2(1., 0.46) * (14. + 53. * a)
+                        - vec2(0., arc * (32. + (i % 3) as f32 * 12.));
+                    streak(
+                        s,
+                        p,
+                        p + vec2(d.x * 4., 12. * (2. * a - 1.)),
+                        5.,
+                        248.,
+                        color(PAPER, 1. - a * a),
+                    );
+                }
+            }
+            Effect::Home | Effect::Clear => {
+                for i in 0..14 {
+                    let dir = Vec2::from_angle(i as f32 * TAU / 14.);
+                    let p = g.pos + dir * (16. + a * 49.);
+                    streak(s, p, p + dir * 10., 4., 246., color(GOLD, 1. - a));
+                }
+                if e == Effect::Clear && g.phase == Phase::Playing {
+                    s.celebrate(a * 1.55);
+                }
+            }
         }
     } else if g.phase != Phase::Over {
         let h = g.altitude();

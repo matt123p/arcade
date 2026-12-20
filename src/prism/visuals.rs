@@ -1,7 +1,7 @@
 use super::game::*;
 use crate::{
     canvas::{Canvas, rounded},
-    model::{Model, tint},
+    model::{Model, color, streak, tint},
     render::Scene,
 };
 use glam::{Mat3, Vec2, Vec3, vec2, vec3};
@@ -262,6 +262,22 @@ pub fn field(s: &mut Scene, g: &Game) {
             model(s, p, 34.).drum([0.; 3], 3.5 - i as f32 * 0.35, 1., Vec3::Z, ICE);
         }
         orb(s, origin);
+    }
+    if let Some(miss) = g.miss {
+        let ball = miss.cause;
+        let t = miss.progress;
+        // Follow the original trajectory in slow motion through the bottom
+        // gutter, leaving the paddle and the last stretch of trail in place.
+        let p = ball.pos + ball.dir * (50. * t) + vec2(0., 45. * t * t);
+        let mut prev = ball.pos;
+        for (i, &q) in ball.trail.iter().enumerate() {
+            let f = 1. - i as f32 / ball.trail.len() as f32;
+            streak(s, prev, q, 4. + 8. * f, 55., color(PINK, 0.32 + f * 0.64));
+            prev = q;
+        }
+        streak(s, ball.pos, p, 10., 56., color(ICE, 1. - t));
+        orb(s, p);
+        crate::impact::highlight(s, ball.pos, 19., PINK, t);
     }
     for ball in &g.balls {
         for (i, p) in ball.trail.iter().enumerate().rev() {

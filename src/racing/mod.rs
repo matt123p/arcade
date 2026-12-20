@@ -31,6 +31,7 @@ enum Action {
     Vehicle(usize, usize),
     Track(usize),
     Auto,
+    Rivals,
     Start,
     Pause,
     Garage,
@@ -43,6 +44,7 @@ pub struct Rally {
     models: [usize; 4],
     course: usize,
     auto: bool,
+    difficulty: Difficulty,
     race: Race,
     inputs: [Input; 4],
     remainder: f32,
@@ -65,6 +67,7 @@ impl Rally {
             models,
             course: 0,
             auto: true,
+            difficulty: Difficulty::default(),
             race: Race::new(0, 1, models, true),
             inputs: Default::default(),
             remainder: 0.,
@@ -78,9 +81,9 @@ impl Rally {
     }
     pub fn preview(mode: &str, course: usize, seconds: Option<f32>) -> Self {
         let mut r = Self::new();
-        r.players = 4;
         r.course = course;
         if mode != "garage" {
+            r.players = 4;
             r.act(Action::Start);
             if mode != "grid" {
                 r.race.players = 0;
@@ -149,6 +152,7 @@ impl Rally {
             (Stage::Garage, Digit3) => Count(3),
             (Stage::Garage, Digit4) => Count(4),
             (Stage::Garage, KeyA) => Auto,
+            (Stage::Garage, KeyD) if self.players < 4 => Rivals,
             (Stage::Pause | Stage::Driving, Escape | KeyP) => Pause,
             (Stage::Pause, Enter | Space) => Pause,
             (Stage::Pause | Stage::Results, KeyR) => Start,
@@ -193,9 +197,11 @@ impl Rally {
             Vehicle(i, change) => self.models[i] = (self.models[i] + change) % NAMES.len(),
             Track(change) => self.course = (self.course + change) % TRACKS.len(),
             Auto => self.auto = !self.auto,
+            Rivals => self.difficulty = self.difficulty.next(),
             Sound => self.muted = !self.muted,
             Start => {
                 self.race = Race::new(self.course, self.players, self.models, self.auto);
+                self.race.difficulty = self.difficulty;
                 self.inputs = Default::default();
                 self.stage = Stage::Driving;
                 self.remainder = 0.;
@@ -349,6 +355,25 @@ mod tests {
             click(&mut r, 414., 602.);
             assert_eq!(r.course, expected);
         }
+    }
+
+    #[test]
+    fn rivals_selector_applies_to_restart_and_skips_all_human_games() {
+        let mut r = Rally::new();
+        assert_eq!(r.difficulty, Difficulty::Sport);
+        click(&mut r, 969., 169.);
+        assert_eq!(r.difficulty, Difficulty::Expert);
+        r.key(KeyD, true);
+        r.key(Enter, true);
+        assert_eq!(r.race.difficulty, Difficulty::Relaxed);
+        r.key(KeyP, true);
+        r.key(KeyR, true);
+        assert_eq!(r.race.difficulty, Difficulty::Relaxed);
+        r.key(KeyP, true);
+        r.key(KeyG, true);
+        r.key(Digit4, true);
+        click(&mut r, 969., 169.);
+        assert_eq!(r.difficulty, Difficulty::Relaxed);
     }
 
     #[test]

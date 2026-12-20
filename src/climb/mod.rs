@@ -1,4 +1,5 @@
 mod game;
+mod levels;
 mod visuals;
 use crate::{
     audio::Audio,
@@ -131,6 +132,7 @@ impl Climb {
                 && let Some(a) = audio
             {
                 match cue {
+                    Cue::Bounce => a.sweep(244., 1120., 0.29),
                     Cue::Jump => a.sweep(285., 698., 0.145),
                     Cue::Collect => a.sweep(840., 1250., 0.15),
                     Cue::Hurt => a.sweep(289., 50., 0.36),
@@ -161,7 +163,7 @@ impl Climb {
                 &gpu.fonts,
                 &hud,
                 &self.board,
-                stage_ui::Style::Climb,
+                stage_ui::Style::Climb(g.level.name),
             ));
             self.hud = Some(hud);
         }
@@ -170,14 +172,20 @@ impl Climb {
         s.controls(true);
         s
     }
-    pub fn preview(mode: &str) -> Self {
+    pub fn preview(mode: &str, stage: u32) -> Self {
         let mut p = Self::new(Board::default());
+        p.game.stage = stage.clamp(1, levels::LEVELS.len() as u32);
+        p.game.setup();
         if mode == "ascent" {
             p.game.start();
+            if p.game.stage != 1 {
+                p.tick(0.58, None);
+                return p;
+            }
             p.game.input.left = true;
-            for i in 0..403 {
+            for i in 0..267 {
                 p.game.input.up = i < 200;
-                if i == 365 {
+                if i == 230 {
                     p.game.input.jump = true;
                 }
                 p.tick(STEP, None);

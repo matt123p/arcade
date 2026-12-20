@@ -173,6 +173,57 @@ pub struct Input {
     pub brake: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Difficulty {
+    Relaxed,
+    #[default]
+    Sport,
+    Expert,
+}
+impl Difficulty {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Relaxed => Self::Sport,
+            Self::Sport => Self::Expert,
+            Self::Expert => Self::Relaxed,
+        }
+    }
+
+    // Cruising throttle and lane error. Every driver steers at 120 Hz.
+    fn profile(self, i: usize) -> (f32, f32) {
+        match self {
+            Self::Relaxed => ([0.80, 0.84, 0.79, 0.81][i], 17.),
+            Self::Sport => ([0.88, 0.92, 0.87, 0.89][i], 12.),
+            Self::Expert => ([0.97, 1., 0.99, 0.96][i], 4.),
+        }
+    }
+}
+
+struct Controls {
+    steering: f32,
+    throttle: f32,
+}
+impl Input {
+    fn controls(self, auto: bool, driver: &Driver) -> Controls {
+        // Keyboard input turns the wheels. AI requests a change in heading
+        // directly, even when a bumper briefly pushes the car backwards.
+        let reverse = driver.velocity.dot(Vec2::from_angle(driver.angle)) < -5.;
+        let turn = (self.right as i32 - self.left as i32) as f32;
+        Controls {
+            steering: if reverse { -turn } else { turn },
+            throttle: if self.brake {
+                -0.36
+            } else if self.gas {
+                1.
+            } else if auto {
+                0.81
+            } else {
+                0.
+            },
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Driver {
     pub pos: Vec2,
@@ -188,6 +239,7 @@ pub struct Driver {
     pub bonus: u32,
     pub bonus_time: f32,
     attack_delay: f32,
+    steering: f32,
     pub finish: Option<f32>,
     pub model: usize,
     stuck: f32,
@@ -244,21 +296,49 @@ impl Driver {
         false
     }
 
-    fn ai(&self, track: &Track, i: usize, grid: &[Driver; 4], players: usize) -> Input {
+    fn ai(&self, track: &Track, i: usize, grid: &[Driver; 4], difficulty: Difficulty) -> Controls {
         let (here, tangent) = track.sample(self.progress);
-        let (ahead, dir) = track.sample(self.progress + 63.);
+        let (mut pace, error) = difficulty.profile(i);
+        // A rival can misjudge its line over a stretch of road. Tie the
+        // error to progress so that it varies smoothly, including across laps.
+        let phase = self.progress * (0.008 + i as f32 * 0.0007) + i as f32 * 2.3;
+        let wander = phase.sin();
+        let late = (((phase * 0.59).sin() - 0.45) * 2.).clamp(0., 1.);
+        let lookahead = self.progress + 66. - error * late;
+        let ahead = track.sample(lookahead).0;
+        // Average the tangent across several track segments, including at
+        // the lap seam, so the lane offset moves continuously around a bend.
+        let dir =
+            (track.sample(lookahead + 14.).0 - track.sample(lookahead - 14.).0).normalize_or_zero();
+        let bend = ((1. - tangent.dot(dir)) * 12.).clamp(0., 1.);
+        pace -= late * bend * error * 0.006;
         let mut lane = [-10., 14., -17., 8.][i];
-        // On a clear approach take a line through the next pickup.
         for pad in &track.pads {
             let gap = (pad.s - self.progress).rem_euclid(track.length);
-            if gap < 178. && gap > 9. {
-                lane = pad.lane;
+            if gap < 200. {
+                // Ease onto the pickup line, then back towards the usual lane.
+                let weight = ((200. - gap) / 90.).min(gap / 55.).clamp(0., 1.);
+                let attention = if difficulty == Difficulty::Expert {
+                    1.
+                } else {
+                    1. - late
+                };
+                lane += (pad.lane - lane) * weight * attention;
                 break;
             }
         }
-        // Cut into the other lane to shoulder a nearby opponent. Prefer humans,
-        // but only when travelling together on the same section of road.
-        if self.attack_delay <= 0. && self.velocity.length() > 85. && tangent.dot(dir) > 0.78 {
+        lane += wander * error;
+        // Choose nearby targets equally, with fewer attacks on easier settings.
+        let attack = match difficulty {
+            Difficulty::Relaxed => wander > 0.64,
+            Difficulty::Sport => wander > 0.,
+            Difficulty::Expert => true,
+        };
+        if attack
+            && self.attack_delay <= 0.
+            && self.velocity.length() > 85.
+            && tangent.dot(dir) > 0.78
+        {
             let mut best = f32::INFINITY;
             for (j, rival) in grid.iter().enumerate() {
                 if i == j || rival.finish.is_some() || rival.power == Some(Power::Shield) {
@@ -273,7 +353,7 @@ impl Driver {
                 {
                     continue;
                 }
-                let priority = delta.length() + if j < players { 0. } else { 48. };
+                let priority = delta.length_squared();
                 if priority >= best {
                     continue;
                 }
@@ -290,11 +370,13 @@ impl Driver {
             }
         }
         let diff = Vec2::from_angle(self.angle).angle_to(ahead + dir.perp() * lane - self.pos);
-        Input {
-            left: diff < -0.028,
-            right: diff > 0.028,
-            gas: true,
-            brake: false,
+        // Small heading errors need small corrections. Smooth even a sudden
+        // target change (e.g. a rival leaving attack range) at the wheel.
+        let desired = (diff * 2.6).clamp(-1., 1.);
+        let steering = self.steering + (desired - self.steering) * STEP * 15.;
+        Controls {
+            steering,
+            throttle: pace,
         }
     }
 
@@ -357,8 +439,8 @@ impl Driver {
         hard
     }
 
-    fn steer(&mut self, keys: Input, auto: bool, cpu: bool, i: usize) {
-        let turn = keys.right as i32 - keys.left as i32;
+    fn steer(&mut self, controls: Controls) {
+        self.steering = controls.steering;
         self.remaining = (self.remaining - STEP).max(0.);
         if self.remaining == 0. {
             self.power = None;
@@ -380,29 +462,13 @@ impl Driver {
         if self.slide > 0. {
             grip *= 0.16;
         }
-        let throttle = if keys.brake {
-            -0.36
-        } else if keys.gas {
-            1.
-        } else if auto {
-            0.81
-        } else {
-            0.
-        };
         let forward = Vec2::from_angle(self.angle);
         let speed = forward.dot(self.velocity);
-        self.angle += turn as f32
-            * handling
-            * STEP
-            * (0.6 + speed.abs() / 125.).min(1.)
-            * if speed < -5. { -1. } else { 1. };
+        self.angle += self.steering * handling * STEP * (0.6 + speed.abs() / 125.).min(1.);
         let forward = Vec2::from_angle(self.angle);
         let turbo = self.power == Some(Power::Turbo);
-        let target = throttle
-            * top
-            * if cpu { [0.97, 1., 0.99, 0.96][i] } else { 1. }
-            * if turbo { 1.48 } else { 1. };
-        let accel = if keys.brake {
+        let target = controls.throttle * top * if turbo { 1.48 } else { 1. };
+        let accel = if controls.throttle < 0. {
             580.
         } else if turbo {
             610.
@@ -435,6 +501,7 @@ pub struct Race {
     pub drivers: [Driver; 4],
     pub time: f32,
     pub players: usize,
+    pub difficulty: Difficulty,
     pub auto: bool,
     pub cues: Vec<Cue>,
     bump_delay: f32,
@@ -460,6 +527,7 @@ impl Race {
                 bonus: 0,
                 bonus_time: 0.,
                 attack_delay: 0.,
+                steering: 0.,
                 finish: None,
                 model: models[i],
                 stuck: 0.,
@@ -472,6 +540,7 @@ impl Race {
             drivers,
             time: -3.,
             players,
+            difficulty: Difficulty::default(),
             auto,
             cues: vec![Cue::Tick],
             bump_delay: 0.,
@@ -516,17 +585,17 @@ impl Race {
             if d.finish.is_some() {
                 continue;
             }
-            let cpu = i >= self.players;
-            let keys = if cpu {
-                d.ai(&self.track, i, &grid, self.players)
+            let controls = if i >= self.players {
+                d.ai(&self.track, i, &grid, self.difficulty)
             } else {
-                inputs[i]
+                inputs[i].controls(self.auto, d)
             };
+            let braking = controls.throttle < 0.;
             let old = d.pos;
             let prev = Vec2::from_angle(d.angle);
-            d.steer(keys, self.auto, cpu, i);
+            d.steer(controls);
             let dir = Vec2::from_angle(d.angle);
-            if dir.perp_dot(d.velocity).abs() > 36. || (keys.brake && d.velocity.length() > 110.) {
+            if dir.perp_dot(d.velocity).abs() > 36. || (braking && d.velocity.length() > 110.) {
                 for offset in [-10., 10.] {
                     let wheel =
                         |p: Vec2, f: Vec2, edge: f32| p - f * 12. + f.perp() * (offset + edge);
@@ -641,7 +710,7 @@ mod tests {
                 assert_eq!(d.score, PAD_POINTS);
                 assert!(!d.collect(&race.track));
                 for _ in 0..370 {
-                    d.steer(Input::default(), false, false, 0);
+                    d.steer(Input::default().controls(false, &d));
                 }
                 assert_eq!(d.power(), None);
                 d.pos = pad.center;
@@ -671,7 +740,7 @@ mod tests {
             assert!(a.bump(&mut b));
             assert_eq!((a.score, b.score), (HIT_POINTS, 0));
             for _ in 0..24 {
-                b.steer(Input::default(), true, false, 0);
+                b.steer(Input::default().controls(true, &b));
             }
             b.pos.y - 35.
         };
@@ -693,9 +762,17 @@ mod tests {
             d.velocity = dir * 160.;
         }
         let cpu = race.drivers[1];
-        assert!(cpu.ai(&race.track, 1, &race.drivers, 1).left);
+        assert!(
+            cpu.ai(&race.track, 1, &race.drivers, Difficulty::Expert)
+                .steering
+                < 0.
+        );
         race.drivers[0].power = Some(Power::Shield);
-        assert!(cpu.ai(&race.track, 1, &race.drivers, 1).right);
+        assert!(
+            cpu.ai(&race.track, 1, &race.drivers, Difficulty::Expert)
+                .steering
+                > 0.
+        );
     }
 
     #[test]
@@ -731,6 +808,119 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn rivals_turn_smoothly_across_all_courses() {
+        // Measure heading changes away from walls, pinball kicks and power
+        // transitions. A snap from straight to full lock exceeds 3 rad/s.
+        for difficulty in [Difficulty::Relaxed, Difficulty::Sport, Difficulty::Expert] {
+            let mut abrupt = 0;
+            let mut frames = 0;
+            let mut total = 0.;
+            for course in 0..TRACKS.len() {
+                let mut r = Race::new(course, 0, [0, 1, 2, 3], true);
+                r.difficulty = difficulty;
+                r.time = 0.;
+                let mut previous = [None; 4];
+                for _ in 0..120 * 25 {
+                    let before = r.drivers;
+                    r.step(&[Input::default(); 4]);
+                    for (i, d) in r.drivers.iter().enumerate() {
+                        let last = before[i];
+                        let offset = d.pos.distance(r.track.sample(d.progress).0);
+                        if d.finish.is_some()
+                            || d.slide > 0.
+                            || offset > WIDTH - 17.
+                            || d.velocity.length() < 80.
+                            || d.power() != last.power()
+                        {
+                            previous[i] = None;
+                            continue;
+                        }
+                        let rate =
+                            Vec2::from_angle(last.angle).angle_to(Vec2::from_angle(d.angle)) / STEP;
+                        if let Some(old) = previous[i] {
+                            let change = f32::abs(rate - old);
+                            if change > 3. {
+                                abrupt += 1;
+                            }
+                            total += change;
+                            frames += 1;
+                        }
+                        previous[i] = Some(rate);
+                    }
+                }
+            }
+            let mean = total / frames as f32;
+            println!(
+                "{difficulty:?}: {abrupt} abrupt turns in {frames} samples, mean change {mean:.3} rad/s"
+            );
+            assert!(
+                frames > 0 && mean < 0.12 && abrupt * 1000 < frames,
+                "{difficulty:?}"
+            );
+        }
+    }
+    // The same player checks the centre line eight times per second and
+    // occasionally misses a turn-in. The second run adds gas on straights.
+    fn benchmark(accelerate: bool) -> [usize; 3] {
+        let mut wins = [0; 3];
+        for (index, difficulty) in [Difficulty::Relaxed, Difficulty::Sport, Difficulty::Expert]
+            .into_iter()
+            .enumerate()
+        {
+            let mut leader = 0.;
+            for course in 0..TRACKS.len() {
+                let mut race = Race::new(course, 1, [0, 1, 2, 3], true);
+                race.difficulty = difficulty;
+                let mut keys = [Input::default(); 4];
+                let mut first = 0.;
+                for tick in 0..120 * 85 {
+                    if tick % 15 == 0 {
+                        let d = race.drivers[0];
+                        let target = race.track.sample(d.progress + 70.).0;
+                        let error = Vec2::from_angle(d.angle).angle_to(target - d.pos);
+                        keys[0].left = error < -0.10;
+                        keys[0].right = error > 0.10;
+                        keys[0].gas = accelerate && error.abs() < 0.25;
+                        if tick % 660 < 45 {
+                            keys[0] = Input::default();
+                        }
+                    }
+                    race.step(&keys);
+                    if first == 0. && race.drivers[1..].iter().any(|d| d.finish.is_some()) {
+                        first = race.time;
+                    }
+                    if race.complete() && first > 0. {
+                        break;
+                    }
+                }
+                assert!(first > 0. && race.complete());
+                if race.order()[0] == 0 {
+                    wins[index] += 1;
+                }
+                leader += first;
+            }
+            println!(
+                "{difficulty:?} wins {} leader {:.2}",
+                wins[index],
+                leader / TRACKS.len() as f32
+            );
+        }
+        wins
+    }
+
+    #[test]
+    fn sport_rewards_acceleration_and_sits_between_relaxed_and_expert() {
+        let auto = benchmark(false);
+        let gas = benchmark(true);
+        assert!(auto[0] >= 6 && auto[0] > auto[1], "{auto:?}");
+        assert!(gas[1] > auto[1] && gas[1] > gas[2], "{gas:?} vs {auto:?}");
+        assert!(
+            auto[1] + gas[1] < TRACKS.len() * 3 / 2,
+            "{gas:?} vs {auto:?}"
+        );
+    }
+
     #[test]
     fn grid_finishes_all_courses() {
         for course in 0..TRACKS.len() {

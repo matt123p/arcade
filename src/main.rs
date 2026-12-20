@@ -3,6 +3,7 @@ mod canvas;
 mod climb;
 mod crossing;
 mod gt;
+mod impact;
 mod launcher;
 mod leaderboard;
 mod model;
@@ -626,7 +627,7 @@ fn preview(file: &str, args: &[String]) {
         Some(mode @ ("prism" | "breakout")) => {
             prism::Prism::preview(mode == "breakout").render(&gpu, 1200, 800)
         }
-        Some(mode @ ("gt" | "drive")) => {
+        Some(mode @ ("gt" | "drive" | "skid")) => {
             let id = args
                 .get(1)
                 .and_then(|s| s.parse::<usize>().ok())
@@ -642,7 +643,10 @@ fn preview(file: &str, args: &[String]) {
         Some(mode @ ("puddle" | "crossing")) => {
             crossing::Crossing::preview(mode).render(&gpu, 1200, 800)
         }
-        Some(mode @ ("climb" | "ascent")) => climb::Climb::preview(mode).render(&gpu, 1200, 800),
+        Some(mode @ ("climb" | "ascent")) => {
+            let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            climb::Climb::preview(mode, stage).render(&gpu, 1200, 800)
+        }
         Some(mode @ ("patrol" | "battle" | "initials" | "patrol-scores")) => {
             shooter::Patrol::preview(mode).render(&gpu, 1200, 800)
         }

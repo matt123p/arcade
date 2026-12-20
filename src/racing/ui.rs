@@ -14,6 +14,15 @@ fn buttons(r: &Rally) -> Vec<Button> {
         Stage::Garage => {
             add(Home, 140., 68., 136., "Arcade");
             add(Sound, 1060., 68., 136., sound);
+            if r.players < 4 {
+                add(
+                    Rivals,
+                    969.,
+                    169.,
+                    218.,
+                    &format!("Rivals   ·   {:?}   ·   D", r.difficulty),
+                );
+            }
             for i in 0..4 {
                 let x = 204. + 264. * i as f32;
                 add(
@@ -69,7 +78,7 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
     }
     c.text(&f.serif, "Pocket Rally", 600., 68., 48., PAPER, -1.2);
     c.text(&f.sans, "LOCAL PLAYERS", 367., 169., 15., MUTED, 1.6);
-    c.label(&f.sans, "3 laps", 794., 169., 17., GOLD);
+    c.label(&f.sans, "3 laps", 769., 169., 17., GOLD);
     for i in 0..4 {
         let x = 204. + 264. * i as f32;
         let color = PAINT[i];

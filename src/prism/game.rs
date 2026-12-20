@@ -1,5 +1,6 @@
 //! The court uses screen coordinates. At 240 Hz even the fastest ball travels
 //! less than a third of its radius per step, including in the narrow corners.
+use crate::impact::Impact;
 use glam::{Vec2, vec2};
 
 pub const STEP: f32 = 1. / 240.;
@@ -85,6 +86,7 @@ pub struct Game {
     pub chain: u32,
     pub x: f32,
     pub balls: Vec<Ball>,
+    pub miss: Option<Impact<Ball>>,
     pub bricks: Vec<Brick>,
     pub drops: Vec<(Vec2, Power)>,
     pub bursts: Vec<Burst>,
@@ -109,6 +111,7 @@ impl Game {
             chain: 0,
             x: MID,
             balls: vec![],
+            miss: None,
             bricks: vec![],
             drops: vec![],
             bursts: vec![],
@@ -302,6 +305,17 @@ impl Game {
         if matches!(self.phase, Phase::Paused | Phase::Over) {
             return;
         }
+        if let Some(miss) = &mut self.miss {
+            if miss.advance(STEP) {
+                self.miss = None;
+                if self.lives == 0 {
+                    self.phase = Phase::Over;
+                } else {
+                    self.serve();
+                }
+            }
+            return;
+        }
         self.steps = self.steps.wrapping_add(1);
         self.bursts.retain_mut(|b| {
             b.age += STEP;
@@ -323,6 +337,12 @@ impl Game {
             self.move_ball(&mut ball);
             if ball.pos.y > FLOOR + R {
                 self.balls.swap_remove(i);
+                if self.balls.is_empty() && !self.bricks.is_empty() {
+                    self.lives -= 1;
+                    self.tones.push((330., 65., 0.39));
+                    self.miss = Some(Impact::new(ball, self.lives == 0));
+                    return;
+                }
             } else {
                 self.balls[i] = ball;
             }
@@ -333,13 +353,6 @@ impl Game {
             self.stage += 1;
             self.layout();
             self.tones.push((523., 2093., 0.44));
-        } else if self.balls.is_empty() {
-            self.lives -= 1;
-            self.tones.push((330., 65., 0.39));
-            self.serve();
-            if self.lives == 0 {
-                self.phase = Phase::Over;
-            }
         } else {
             for i in (0..self.drops.len()).rev() {
                 self.drops[i].0.y += 205. * STEP;
@@ -415,7 +428,25 @@ mod tests {
         g.balls[0] = Ball::new(vec2(MID, FLOOR + R), Vec2::Y);
         g.step();
         assert_eq!(g.lives, 2);
+        assert!(g.miss.is_some());
+        for _ in 0..210 {
+            g.step();
+        }
         assert_eq!(g.phase, Phase::Ready);
+        assert!(g.miss.is_none());
+    }
+
+    #[test]
+    fn losing_one_of_two_balls_does_not_interrupt_play() {
+        let mut g = Game::new();
+        g.action();
+        g.balls.push(Ball::new(vec2(MID - 90., FLOOR + R), Vec2::Y));
+        let origin = g.balls[0].pos;
+        g.step();
+        assert!(g.miss.is_none());
+        assert_eq!(g.lives, 3);
+        assert_eq!(g.balls.len(), 1);
+        assert!(g.balls[0].pos.y < origin.y);
     }
 
     #[test]
@@ -457,6 +488,13 @@ mod tests {
                 for ball in &g.balls {
                     assert!(ball.pos.is_finite() && (ball.dir.length() - 1.).abs() < 0.001);
                     assert!((LEFT..=RIGHT).contains(&ball.pos.x) && ball.pos.y >= TOP);
+                }
+                // The tracking input is indexed by active play time.
+                for _ in 0..300 {
+                    if g.miss.is_none() {
+                        break;
+                    }
+                    g.step();
                 }
                 if g.phase == Phase::Ready && g.stage == stage {
                     g.action();

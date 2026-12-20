@@ -4,6 +4,8 @@ Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
 
+When you lose a life in Prism Break, Acorn Ascent, Puddle Dash or Nova Patrol, the action pauses briefly to show what happened. The last hit stays visible a little longer before the game shows your result or asks for initials.
+
 ## Music
 
 Click **Music** in the launcher or press **0** anywhere to mute or restore the music. Use **−** and **+** to change the volume in 10% steps. **M** toggles the current game’s effects independently. The arcade remembers the music setting in `music.txt` alongside your saved games.
@@ -43,13 +45,15 @@ Race six rivals over two laps from a 3D chase camera. Use **← / →** on the s
 | --- | --- |
 | **↑** or **W** | Hold to accelerate. You can start holding during the countdown. |
 | **↓** or **S** | Brake before a tight bend. |
-| **← / →** or **A / D** | Steer. The car follows the road heading automatically, but speed pushes it towards the outside of bends. |
-| **Space** while steering | Drift above 80 km/h. Steer into the bend to earn drift points and fill the nitro gauge. |
+| **← / →** or **A / D** | Steer. Tap for small corrections. At high speed the front tyres can run out of grip and the car runs wide. |
+| **Space** while steering | Tap the handbrake above 80 km/h to slide the rear out. Release it and steer against the slide to catch the car. |
 | **Shift** | Spend five lit bars for a 2.2-second nitro boost above 36 km/h. |
 | **P** | Pause or resume. Press **G** while paused or after finishing to choose another circuit. |
 | **M** / **L** / **Esc** | Toggle effects, see this circuit’s scores or return to the arcade. |
 
-The mint marker on the map is your car. Watch the yellow chevrons for upcoming bends. Contact with rivals costs speed, and hitting a barrier can cut a boost short.
+Watch for **BRAKE** and the suggested corner speed. Slow down while the car is straight, release the brake as you turn and accelerate as the road opens up. The other drivers’ brake lights also give you a clue. Yellow chevrons mark the bends and the mint dot on the map is your car.
+
+**Understeer** sends smoke out beside the front wheels as the car runs wide. Ease off the throttle and unwind some steering. **Oversteer** brings the rear around. Watch for smoke behind the rear wheels and countersteer to straighten out. Skid marks trace the path of the sliding tyres. A controlled slide through the turn earns drift points and nitro. Braking or hitting the barrier cancels a boost. Hard wall hits also delay acceleration.
 
 ![Drifting through Midnight Quay](docs/MidnightQuay.png)
 
@@ -68,14 +72,18 @@ Guide three frogs home in the rain. Cross the road, wait on the grass while the 
 
 ## Acorn Ascent
 
-Climb five woodland platforms to rescue the chick by the red flag. Watch the squirrel at the top. Its acorns roll downhill, drop off the ends of platforms and reverse direction on the way down. You have three lives and a short period of protection after a hit.
+Rescue the chick at the red flag across eight woodland stages. The route changes from the branching ladders of Pine Switchbacks to the spring jumps of Mushroom Falls and the broken platforms of Canopy Crown. You start with three lives and get a short spell of protection after each hit.
 
 ![A rabbit jumping above a rolling acorn](docs/AcornAscent.png)
 
 - Press **Space** to start and jump. Use **← / →** to run and **↑ / ↓** to climb. **WASD** also works.
+- Jump across gaps marked with gold stripes. On a red mushroom, press **Space** or **↑** to bounce to the branch above.
+- Watch the squirrel. Brown acorns fall through gaps and can land on you. From stage 2, faster golden acorns hop across the gaps.
 - Earn 75 points for jumping over an acorn, 100 for reaching a new platform and 200 for collecting a carrot. A rescue earns 500 points plus a speed bonus that starts at 1,000 and drops by 20 each second.
-- Each rescue starts a new stage. Four ladder layouts repeat as the squirrel rolls acorns faster and more often, up to stage 11.
+- Each rescue starts a new stage. After stage 8 the layouts repeat. Acorns get faster and the time between throws gets shorter up to stage 11.
 - **P** pauses or resumes. **R** restarts a paused run, **M** toggles effects and **Esc** returns to the arcade.
+
+![Mushrooms and broken branches in Firefly Hollow](docs/FireflyHollow.png)
 
 ## Arcade high scores
 
@@ -103,7 +111,9 @@ A run ends when the fleet reaches the line or you lose your last ship. Press **S
 
 Race four toy vehicles around a tabletop on one screen. Each race lasts three laps. Pick **1–4 players**, use the arrows beside each vehicle to swap toys, then use the course arrows to preview **10 tracks**. Computer drivers fill the remaining seats. They chase pickups and steer into nearby rivals when they see an opening.
 
-![Pocket Rally garage with four local players](docs/Garage.png)
+![Pocket Rally garage with Sport rivals selected](docs/Garage.png)
+
+Click **Rivals** or press **D** in the garage to change the computer drivers. **Sport** is the default. Use extra throttle on the straights to get ahead. **Relaxed** rivals take corners more cautiously, miss more power pads and attempt fewer shoves. **Expert** gives you the quickest, most aggressive field. Rivals can bump each other just as readily as human players. The setting lasts for the session and is hidden with four local players.
 
 The courses are Pencil Park, Jelly Junction, Rocket Run, Dice Derby, Vinyl Valley, Brick Bend, Button Bay, Chalk Chase, Candy Curl and Star Circuit.
 
@@ -149,7 +159,7 @@ Aim the centre of your toy at a coloured pad while moving forward. The four pads
 - Hit a rival's side or rear corner to knock it off line. A heavy vehicle has the advantage. Scraping the rails slows you down.
 - The leaderboard shows the running order and lap number. The race ends when all human players finish. Any remaining computer drivers are ranked by distance.
 - **Esc** or **P** pauses and resumes. **M** toggles effects. From pause, choose **Restart race** or **Garage**. Use **Arcade** or **Esc** in the garage to return to the launcher.
-- In the garage, **1–4** sets the number of players, **Q / W / E / R** cycles the four toys, **← / →** changes course, **A** toggles Auto gas and **Return** starts the race.
+- In the garage, **1–4** sets the number of players, **Q / W / E / R** cycles the four toys, **← / →** changes course, **A** toggles Auto gas, **D** changes rival difficulty and **Return** starts the race.
 
 ## Moonridge Solitaire
 
@@ -243,9 +253,10 @@ cargo run --release --locked -- --crossing
 cargo run --release --locked -- --gt
 cargo run --release --locked -- --prism
 cargo run --release --locked -- --preview target/prism.png breakout
-cargo run --release --locked -- --preview target/drive.png drive 3 12
+cargo run --release --locked -- --preview target/drive.png drive 3 10.04
+cargo run --release --locked -- --preview target/front.png skid 1 8.92
 cargo run --release --locked -- --preview target/puddle.png crossing
-cargo run --release --locked -- --preview target/ascent.png ascent
+cargo run --release --locked -- --preview target/ascent.png ascent 7
 cargo run --release --locked -- --preview target/battle.png battle
 cargo run --release --locked -- --preview target/launcher.png launcher
 cargo run --release --locked -- --preview target/race.png race 2
@@ -267,4 +278,4 @@ The macOS script builds for the local CPU, generates the icon, and ad-hoc signs 
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
 - `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
-The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` for Acorn Ascent. Use `puddle` for the Puddle Dash start screen or `crossing` for a passing train. Use `gt` for the Sunset GT menu or `drive` for a simulated race. Both take a circuit number from 1 to 3. For `drive`, an optional second number sets the elapsed seconds. Use `prism` for a ready serve or `breakout` for a rally in progress. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+The preview command renders an isolated scene without updating saved games. Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Use `puddle` for the Puddle Dash start screen or `crossing` for a passing train. Use `gt` for the Sunset GT menu, `drive` for a simulated race or `skid` to see the effects of running at full throttle. All three take a circuit number from 1 to 3. For `drive` and `skid`, an optional second number sets the elapsed seconds. Use `prism` for a ready serve or `breakout` for a rally in progress. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. To capture a particular moment, pass the elapsed race time in seconds after the course number, for example `--preview target/crossing.png race 1 3.0`. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

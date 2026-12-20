@@ -1,11 +1,14 @@
-use super::game::*;
+use super::{
+    game::*,
+    levels::{stage_index, stage_level},
+};
 use crate::{
     canvas::*,
     launcher::{GOLD, PAPER},
     model::Model,
     render::Scene,
 };
-use glam::{Mat3, Vec2, vec2};
+use glam::{Mat3, Vec2, Vec3, vec2};
 use tiny_skia::Pixmap;
 
 const PINE: u32 = 0x123a40;
@@ -59,19 +62,46 @@ fn ladder(c: &mut Canvas, x: f32, y: f32, end: f32) {
 
 pub fn landscape(stage: u32) -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
-    let (sky, light, far, near) = match stage % 3 {
-        2 => (0xd47491, 0xffde99, 0xb68b8e, 0x96687e),
-        0 => (0x385687, 0xa5deda, 0x6184a0, 0x39527d),
-        _ => (0x54bfc8, 0xfff1b3, 0x83bbac, 0x47968a),
-    };
+    let level = stage_level(stage);
+    let index = stage_index(stage);
+    let (sky, light, far, near) = [
+        (0x54bfc8, 0xfff1b3, 0x83bbac, 0x47968a),
+        (0xc45082, 0xffca73, 0xc56a65, 0x9f5361),
+        (0x268fc9, 0xadf8e5, 0x57adb7, 0x33758b),
+        (0x191a54, 0x7270bf, 0x545793, 0x373665),
+        (0xe57844, 0xffde85, 0xcb7259, 0x8c4c54),
+        (0x4263a5, 0xcceffc, 0x82accc, 0x487498),
+        (0x10234a, 0x228982, 0x216076, 0x194557),
+        (0x793586, 0xff9490, 0x9f5b86, 0x654478),
+    ][index];
+    let night = matches!(index, 3 | 6);
+    let mut rng = fastrand::Rng::with_seed(3742 + index as u64);
     c.gradient(
         &rounded(0., 0., 1200., 800., 0.),
         76.,
         660.,
         &[(0., sky), (0.54, light), (1., near)],
     );
-    c.dot(861., 188., 93., 0xffedae, 69);
-    c.dot(861., 188., 72., 0xfff1ad, 255);
+    let sun_x = [861., 332., 601., 394., 886., 720., 800., 520.][index];
+    c.dot(sun_x, 188., 93., 0xffedae, 69);
+    c.dot(
+        sun_x,
+        188.,
+        72.,
+        if night { 0xe4f9ff } else { 0xfff1ad },
+        255,
+    );
+    if night {
+        c.dot(sun_x + 26., 166., 60., sky, 255);
+        for _ in 0..86 {
+            c.star(
+                rng.f32() * 1200.,
+                90. + rng.f32() * 308.,
+                rng.f32() * 3. + 1.,
+                PAPER,
+            );
+        }
+    }
     for (x, y, k) in [
         (84., 145., 1.4),
         (520., 187., 1.1),
@@ -79,7 +109,9 @@ pub fn landscape(stage: u32) -> Pixmap {
         (305., 272., 1.7),
         (1187., 119., 1.4),
     ] {
-        cloud(&mut c, x, y, k);
+        if !night {
+            cloud(&mut c, x, y, k);
+        }
     }
     for (x, y, w) in [
         (118., 192., 280.),
@@ -87,6 +119,7 @@ pub fn landscape(stage: u32) -> Pixmap {
         (739., 237., 385.),
         (1116., 200., 350.),
     ] {
+        let y = y + rng.f32() * 100. - 40.;
         c.poly(
             &[
                 (x - w, y + w),
@@ -118,8 +151,29 @@ pub fn landscape(stage: u32) -> Pixmap {
             0xe0ecce,
         );
     }
-    let mut rng = fastrand::Rng::with_seed(3742);
-    for (y, col) in [(588., near), (690., 0x27665e), (810., 0x194950)] {
+    if index == 2 {
+        for x in [193., 712., 990.] {
+            c.fill(&rounded(x, 352., 86., 400., 4.), 0x8ae8ff, 200);
+            for i in 0..8 {
+                c.line(
+                    &[
+                        (x + 5. + i as f32 * 10., 355.),
+                        (x + 5. + i as f32 * 10., 750.),
+                    ],
+                    3.,
+                    PAPER,
+                    92,
+                );
+            }
+        }
+    }
+    let (pine, shade) = match index {
+        1 | 4 => (0x97493c, 0x602f3a),
+        5 => (0x6296bd, 0x355682),
+        3 | 6 => (0x202d58, 0x0e193b),
+        _ => (0x27665e, 0x194950),
+    };
+    for (y, col) in [(588., near), (690., pine), (810., shade)] {
         for i in 0..27 {
             c.tree(i as f32 * 47., y, 120. + rng.f32() * 140., 116., col);
         }
@@ -132,51 +186,80 @@ pub fn landscape(stage: u32) -> Pixmap {
         c.poly(&[(0., 30.), (32., 30.), (61., 795.), (0., 795.)], 0x553a3b);
         for i in 0..15 {
             let y = 115. + i as f32 * 48.;
-            c.dot(5., y, 43. + rng.f32() * 30., 0x1b5850, 255);
-            c.dot(0., y - 15., 32. + rng.f32() * 27., 0x347952, 255);
+            c.dot(5., y, 43. + rng.f32() * 30., shade, 255);
+            c.dot(0., y - 15., 32. + rng.f32() * 27., pine, 255);
         }
         c.t = t;
     }
-    for deck in 0..=TOP {
-        let (left, right) = ends(deck);
-        let t = c.t;
-        c.t = t
-            .pre_translate(left, height(deck, left))
-            .pre_rotate((0.032 * direction(deck)).atan().to_degrees());
-        bridge(&mut c, 0., 0., right - left);
-        for i in 0..13 {
-            let x = 21. + rng.f32() * (right - left - 42.);
-            c.line(
-                &[(x, -4.), (x - 4., -12.), (x + 2., -7.), (x + 5., -16.)],
-                2.5,
-                0x58913b,
-                255,
-            );
-            if i % 2 == 0 {
-                c.dot(
-                    x + 5.,
-                    -16.,
-                    5.,
-                    if i % 4 == 0 { 0xff8b71 } else { PAPER },
+    for (deck, &row) in level.rows.iter().enumerate() {
+        let split = row.gap.unwrap_or((row.right, row.right));
+        for (a, b) in [(row.left, split.0), (split.1, row.right)] {
+            if a >= b {
+                continue;
+            }
+            let t = c.t;
+            c.t = t
+                .pre_translate(a, row.height(a))
+                .pre_rotate(row.slope.atan().to_degrees());
+            bridge(&mut c, 0., 0., b - a);
+            if index == 5 {
+                c.fill(&rounded(-2., -5., b - a + 4., 9., 4.), 0xe3faff, 255);
+            }
+            for i in 0..((b - a) / 80.) as usize {
+                let x = 18. + rng.f32() * (b - a - 36.);
+                c.line(
+                    &[(x, -4.), (x - 4., -12.), (x + 2., -7.), (x + 5., -16.)],
+                    2.5,
+                    0x58913b,
                     255,
                 );
-                c.dot(x + 5., -16., 2., GOLD, 255);
+                if i % 2 == 0 {
+                    c.dot(
+                        x + 5.,
+                        -16.,
+                        5.,
+                        if i % 4 == 0 { 0xff8b71 } else { PAPER },
+                        255,
+                    );
+                    c.dot(x + 5., -16., 2., GOLD, 255);
+                }
+            }
+            c.t = t;
+        }
+        if let Some((a, b)) = row.gap {
+            for x in [a - 12., b + 12.] {
+                let y = row.height(x);
+                c.line(&[(x - 6., y + 3.), (x + 6., y + 3.)], 6., GOLD, 255);
+                c.line(&[(x - 6., y + 11.), (x + 6., y + 11.)], 5., 0xf68f53, 255);
             }
         }
-        c.t = t;
-        if deck > 0 {
-            for x in ladders(stage, deck - 1) {
-                ladder(&mut c, x, height(deck, x) + 5., height(deck - 1, x) - 4.);
-            }
+        for &x in row.ladders {
+            ladder(
+                &mut c,
+                x,
+                level.rows[deck + 1].height(x) + 5.,
+                row.height(x) - 4.,
+            );
         }
     }
-    let y = height(TOP, GOAL);
-    c.line(&[(185., y), (185., y - 78.)], 5., PINE, 255);
+    let roof = level.rows[level.top()];
+    let side = if level.goal < level.squirrel() {
+        1.
+    } else {
+        -1.
+    };
+    let pole = level.goal - side * 43.;
+    let y = roof.height(pole);
+    c.line(&[(pole, y), (pole, y - 78.)], 5., PINE, 255);
     c.poly(
-        &[(185., y - 78.), (246., y - 63.), (185., y - 48.)],
+        &[
+            (pole, y - 78.),
+            (pole + side * 61., y - 63.),
+            (pole, y - 48.),
+        ],
         0xf34955,
     );
-    c.star(202., y - 63., 9., PAPER);
+    c.star(pole + side * 17., y - 63., 9., PAPER);
     c.img
 }
 
@@ -213,16 +296,16 @@ fn rabbit(s: &mut Scene, p: Vec2, k: f32, face: f32, step: f32, air: bool) {
     }
     m.body([0., -36., 14.], [5., 4., 4.], 2., 0xfd7370);
 }
-fn squirrel(s: &mut Scene, p: Vec2, t: f32) {
+fn squirrel(s: &mut Scene, p: Vec2, t: f32, dir: f32) {
     let mut m = Model {
         scene: s,
         origin: p.extend(137.),
-        matrix: Mat3::from_rotation_y(-0.32),
+        matrix: Mat3::from_rotation_y(dir * 0.32),
     };
     let fur = 0xda6534;
     let tip = (t * 4.).sin() * 5.;
-    m.body([32., -35., -12.], [39., 65., 35.], 17., 0xb74536);
-    m.body([38. + tip, -57., -6.], [36., 34., 37.], 15., fur);
+    m.body([-dir * 32., -35., -12.], [39., 65., 35.], 17., 0xb74536);
+    m.body([-dir * (38. + tip), -57., -6.], [36., 34., 37.], 15., fur);
     m.body([0., -24., 0.], [41., 48., 32.], 18., fur);
     m.body([0., -19., 15.], [25., 30., 9.], 11., 0xffcc88);
     m.body([0., -56., 0.], [58., 42., 38.], 17., fur);
@@ -257,15 +340,25 @@ fn chick(s: &mut Scene, p: Vec2, t: f32) {
     }
     m.body([0., -16., 16.], [10., 6., 5.], 2., 0xf7771e);
 }
-fn nut(s: &mut Scene, p: Vec2, k: f32, a: f32) {
+fn nut(s: &mut Scene, p: Vec2, k: f32, a: f32, golden: bool) {
     let mut m = Model {
         scene: s,
         origin: p.extend(140.),
         matrix: Mat3::from_rotation_z(a) * Mat3::from_rotation_y(0.24) * k,
     };
-    m.body([0., 4., 0.], [30., 29., 28.], 13., 0xb84d22);
+    m.body(
+        [0., 4., 0.],
+        [30., 29., 28.],
+        13.,
+        if golden { 0xffbd23 } else { 0xb84d22 },
+    );
     m.body([-6., 4., 14.], [5., 11., 3.], 2., 0xffb74e);
-    m.body([0., -8., 0.], [37., 14., 36.], 6., 0x582339);
+    m.body(
+        [0., -8., 0.],
+        [37., 14., 36.],
+        6.,
+        if golden { 0x8c3a12 } else { 0x582339 },
+    );
     m.body([-2., -17., -1.], [6., 12., 6.], 2., 0x6c392b);
     for i in [-1., 0., 1.] {
         m.body([i * 8., -8., 18.], [4., 4., 2.], 1., 0xda8a39);
@@ -285,24 +378,116 @@ fn carrot(s: &mut Scene, p: Vec2, t: f32) {
         m.body([d * 4., -17., 0.], [6., 13., 6.], 3., 0x4aab2e);
     }
 }
+fn mushroom(s: &mut Scene, p: Vec2, t: f32) {
+    let mut m = Model {
+        scene: s,
+        origin: p.extend(90.),
+        matrix: Mat3::IDENTITY,
+    };
+    let y = -13. - (t * 5.).sin() * 2.;
+    m.body([0., -7., 0.], [22., 16., 19.], 5., FUR);
+    m.body([0., y, 0.], [58., 14., 26.], 6., 0x9f2243);
+    m.body([0., y - 5., 0.], [50., 16., 28.], 6., 0xff3565);
+    for dx in [-16., 0., 16.] {
+        m.drum([dx, y - 5., 15.], 4.2, 2., Vec3::Z, FUR);
+    }
+    for d in [-1., 1.] {
+        m.matrix = Mat3::from_rotation_z(d * 0.72);
+        m.origin = (p + vec2(d * 6., y - 30.)).extend(94.);
+        m.body([0.; 3], [20., 6., 4.], 2., 0xffda54);
+    }
+}
 pub fn field(s: &mut Scene, g: &Game) {
     let t = g.time;
-    squirrel(s, vec2(1067., height(TOP, 1067.) - 3.), t);
+    let level = g.level;
+    let roof = level.rows[level.top()];
+    let x = level.squirrel();
+    squirrel(s, vec2(x, roof.height(x) - 3.), t, roof.direction());
     chick(
         s,
-        vec2(GOAL, height(TOP, GOAL) - 4. - (t * 3.).sin().abs() * 5.),
+        vec2(
+            level.goal,
+            roof.height(level.goal) - 4. - (t * 3.).sin().abs() * 5.,
+        ),
         t,
     );
     if g.next_nut < 0.75 {
-        nut(s, vec2(1035., height(TOP, 1035.) - 31.), 1., t);
+        let x = level.release();
+        nut(s, vec2(x, roof.height(x) - 31.), 1., t, g.next_golden());
+    }
+    for row in level.rows {
+        if let Some(x) = row.spring {
+            mushroom(s, vec2(x, row.height(x)), t);
+        }
+    }
+    let index = stage_index(g.stage);
+    if matches!(index, 5 | 6) {
+        let snow = index == 5;
+        for i in 0..68 {
+            let u = i as f32;
+            let x = 74. + (u * 149.) % 1040. + (t + u).sin() * 20.;
+            let y = 92.
+                + if snow {
+                    (u * 73. + t * 44.) % 648.
+                } else {
+                    (u * 83.) % 610. + (t * 2. + u).sin() * 14.
+                };
+            let mut m = Model {
+                scene: s,
+                origin: vec2(x, y).extend(-18.),
+                matrix: Mat3::IDENTITY,
+            };
+            m.drum(
+                [0.; 3],
+                1.8 + (t * 3. + u).sin(),
+                1.,
+                Vec3::Z,
+                if snow { PAPER } else { 0xd8ff86 },
+            );
+        }
     }
     for p in &g.carrots {
         carrot(s, *p + vec2(0., (t * 4. + p.x).sin() * 4.), t);
     }
     for a in &g.nuts {
-        nut(s, a.pos, 1., a.angle);
+        nut(s, a.pos, 1., a.angle, a.golden);
     }
-    if g.immune == 0. || (t * 26.).sin() > -0.45 {
+    if let Some(hit) = g.hit {
+        let u = hit.progress;
+        // Knock the rabbit clear of the actual acorn, then settle back
+        // onto the same ladder or branch when play is going to resume.
+        let away = (g.hero.x - hit.cause.x).signum();
+        let arc = 4. * u * (1. - u);
+        let dx = if hit.terminal {
+            1. - (1. - u).powi(3)
+        } else {
+            arc
+        };
+        let p = g.hero + vec2(away * 48. * dx, -arc * 32.);
+        let scale = if hit.terminal {
+            (1. - u * u).max(0.01)
+        } else {
+            1.
+        };
+        rabbit(s, p, scale, -away, (u * 24.).sin(), true);
+        crate::impact::highlight(s, hit.cause, 25., GOLD, u);
+        for i in 0..3 {
+            let a = u * 9. + i as f32 * std::f32::consts::TAU / 3.;
+            let center = p + vec2(a.cos() * 26., -76. + a.sin() * 8.) * scale;
+            for j in 0..4 {
+                let d = Vec2::from_angle(a + j as f32 * std::f32::consts::FRAC_PI_2) * scale;
+                let points = [
+                    center - d.perp() * 4.,
+                    center + d.perp() * 4.,
+                    center + d * 9.,
+                ];
+                s.triangle(
+                    points.map(|v| v.extend(246.)),
+                    crate::model::color(GOLD, 1.),
+                );
+            }
+        }
+    } else if g.phase != Phase::Over && (g.immune == 0. || (t * 26.).sin() > -0.45) {
         rabbit(
             s,
             g.hero,
@@ -352,5 +537,5 @@ pub fn attract(s: &mut Scene, x: f32, t: f32) {
         (t * 4.).sin(),
         true,
     );
-    nut(s, vec2(x + 47., 413.), 1.0, t * 2.);
+    nut(s, vec2(x + 47., 413.), 1.0, t * 2., false);
 }

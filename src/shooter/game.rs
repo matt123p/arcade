@@ -1,3 +1,4 @@
+use crate::impact::Impact;
 use glam::{Vec2, vec2};
 
 pub const SHIP_Y: f32 = 706.;
@@ -27,6 +28,10 @@ pub struct Bot {
     pub pos: Vec2,
     pub kind: usize,
     col: usize,
+}
+pub enum Damage {
+    Bolt(Bolt),
+    Breach(Vec2),
 }
 pub struct Bolt {
     pub pos: Vec2,
@@ -69,7 +74,7 @@ pub struct Game {
     pub pickups: Vec<Vec2>,
     pub sounds: Vec<Sound>,
     pub cleared: f32,
-    pub over_time: f32,
+    pub hit: Option<Impact<Damage>>,
     direction: f32,
     cooldown: f32,
     volley: f32,
@@ -96,7 +101,7 @@ impl Game {
             pickups: vec![],
             sounds: vec![],
             cleared: 0.,
-            over_time: 0.,
+            hit: None,
             direction: 1.,
             cooldown: 0.,
             volley: 0.,
@@ -144,9 +149,6 @@ impl Game {
     }
     pub fn start(&mut self) {
         if self.phase == Phase::Over {
-            if self.over_time < 0.45 {
-                return;
-            }
             *self = Self::new();
         }
         self.phase = Phase::Playing;
@@ -206,12 +208,11 @@ impl Game {
             dy = 24.;
         }
         let mut bottom = [None; COLUMNS];
+        let mut breach = None;
         for b in &mut self.bots {
             b.pos += vec2(dx, dy);
             if b.pos.y + 18. >= LIMIT {
-                self.phase = Phase::Over;
-                self.sounds.push(Sound::Hit);
-                return;
+                breach.get_or_insert(b.pos);
             }
             if b.pos.y > 545. {
                 self.cover.retain(|p| !near(*p, b.pos, 31., 24.));
@@ -219,6 +220,11 @@ impl Game {
             if bottom[b.col].is_none_or(|pos: Vec2| pos.y < b.pos.y) {
                 bottom[b.col] = Some(b.pos);
             }
+        }
+        if let Some(pos) = breach {
+            self.hit = Some(Impact::new(Damage::Breach(pos), true));
+            self.sounds.push(Sound::Hit);
+            return;
         }
         self.volley -= dt;
         if self.volley <= 0. {
@@ -269,10 +275,9 @@ impl Game {
                     self.triple = 0.;
                     self.burst(vec2(self.x, SHIP_Y), 0xff6864, 38);
                     self.sounds.push(Sound::Hit);
-                    if self.lives == 0 {
-                        self.phase = Phase::Over;
-                        return;
-                    }
+                    let bolt = self.bolts.swap_remove(i);
+                    self.hit = Some(Impact::new(Damage::Bolt(bolt), self.lives == 0));
+                    return;
                 }
             } else if let Some(j) = self.bots.iter().position(|b| near(p, b.pos, 26., 18.)) {
                 let bot = self.bots.swap_remove(j);
@@ -300,17 +305,23 @@ impl Game {
             return;
         }
         self.time += dt;
+        let spark_dt = if self.hit.is_some() { dt * 0.42 } else { dt };
         self.sparks.retain_mut(|s| {
-            s.life -= dt;
-            s.pos += s.velocity * dt;
-            s.velocity.y += 200. * dt;
+            s.life -= spark_dt;
+            s.pos += s.velocity * spark_dt;
+            s.velocity.y += 200. * spark_dt;
             s.life > 0.
         });
-        if self.phase == Phase::Over {
-            self.over_time += dt;
+        if self.phase != Phase::Playing {
             return;
         }
-        if self.phase != Phase::Playing {
+        if let Some(hit) = &mut self.hit {
+            if hit.advance(dt) {
+                if hit.terminal {
+                    self.phase = Phase::Over;
+                }
+                self.hit = None;
+            }
             return;
         }
         self.invincible = (self.invincible - dt).max(0.);
@@ -335,7 +346,7 @@ impl Game {
             return;
         }
         self.advance(dt);
-        if self.phase == Phase::Playing {
+        if self.hit.is_none() {
             self.collide(dt);
         }
     }
@@ -436,6 +447,18 @@ mod tests {
             }
             g.step(STEP);
             assert_eq!(g.lives, lives);
+            assert!(matches!(g.hit.as_ref().unwrap().cause, Damage::Bolt(_)));
+            let pos = g.bots[0].pos;
+            for _ in 0..75 {
+                g.step(STEP);
+            }
+            assert_eq!(g.phase, Phase::Playing);
+            assert_eq!(g.bots[0].pos, pos);
+            for _ in 0..75 {
+                g.step(STEP);
+            }
+            assert!(g.hit.is_none());
+            assert_eq!(g.lives, lives);
         }
         assert_eq!(g.phase, Phase::Over);
         for _ in 0..60 {
@@ -452,6 +475,16 @@ mod tests {
         g.start();
         g.bots[0].pos.y = LIMIT - 18.;
         g.step(STEP);
+        let pos = g.bots[0].pos;
+        assert!(matches!(g.hit.as_ref().unwrap().cause, Damage::Breach(p) if p == pos));
+        g.pause();
+        g.step(2.);
+        assert_eq!(g.hit.as_ref().unwrap().progress, 0.);
+        g.start();
+        for _ in 0..145 {
+            g.step(STEP);
+        }
+        assert_eq!(g.bots[0].pos, pos);
         assert_eq!(g.phase, Phase::Over);
         assert_eq!(g.lives, 3);
     }

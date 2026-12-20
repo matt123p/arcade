@@ -252,7 +252,7 @@ impl World<'_> {
         self.block(f, [0., 0.22, -2.19], [2.06, 0.09, 0.26], BLACK);
         self.block(f, [0., 0.88, -1.96], [1.8, 0.065, 0.19], shade(paint, 0.9));
         for d in [-1., 1.] {
-            for z in [-1.43, 1.44] {
+            for z in [REAR_AXLE, FRONT_AXLE] {
                 self.wheel(f, d, z, spin);
             }
             self.block(f, [d * 1.057, 1.01, 0.62], [0.25, 0.12, 0.24], paint);
@@ -621,6 +621,20 @@ pub fn draw(s: &mut Scene, r: &Race) {
         thumbnail: None,
     };
     w.road(r);
+    for skid in r.skids.iter().rev() {
+        for side in [-1., 1.] {
+            let edge = |frame: Frame, x: f32| frame.at(side * x, 0.035, skid.axle);
+            w.face(
+                [
+                    edge(skid.from, 0.80),
+                    edge(skid.to, 0.80),
+                    edge(skid.to, 1.04),
+                    edge(skid.from, 1.04),
+                ],
+                0x171625,
+            );
+        }
+    }
     for (i, car) in r.cars.iter().enumerate() {
         let gap = (car.distance - c.distance + r.track.length * 0.5).rem_euclid(r.track.length)
             - r.track.length * 0.5;
@@ -632,19 +646,33 @@ pub fn draw(s: &mut Scene, r: &Race) {
             car.frame(&r.track),
             PAINT[car.paint],
             car.distance / 0.35,
-            i == 0 && r.input.brake,
+            car.braking,
             i == 0 && r.boost > 0.,
         );
     }
-    if r.drifting {
-        let car = c.frame(&r.track);
-        for i in 0..26 {
-            let t = (r.time * 3.2 + i as f32 / 26.).fract();
-            let d = if i % 2 == 0 { -1. } else { 1. };
-            let pos = car.at(d * 0.94, 0.2, -1.53)
-                + f.at(d * t * 0.44 - c.lateral * t * 0.08, t * 0.31, -t * 2.55)
-                - f.p;
-            w.smoke(pos, 0.08 + 0.43 * t, 0.58 * (1. - t));
+    // Puffs start at each tyre, then spread, rise and linger in the car's
+    // wake. Front-wheel spray spreads wider to clear the bonnet in chase view.
+    for skid in r.skids.iter().rev() {
+        let age = r.time - skid.time;
+        let life = age / 0.32;
+        if life >= 1. {
+            continue;
+        }
+        let front = skid.axle == FRONT_AXLE;
+        let strength = skid.intensity;
+        for side in [-1., 1.] {
+            let curl = (skid.time * 39. + side * 3.).sin() * 0.09;
+            let width = if front {
+                1.23 + life * 1.65
+            } else {
+                0.98 + life * 0.84
+            };
+            let pos = skid
+                .to
+                .at(side * (width + curl), 0.18 + life * 0.84, skid.axle)
+                + (skid.to.p - skid.from.p) * (0.78 * age / STEP);
+            let radius = (0.12 + life * 0.94 + curl * 0.34) * (0.82 + strength * 0.51);
+            w.smoke(pos, radius, (0.24 + 0.52 * strength) * (1. - life).powi(2));
         }
     }
 }

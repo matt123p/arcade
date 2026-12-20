@@ -1,7 +1,7 @@
 use super::{Button, Hud, game::*};
 use crate::{
     canvas::*,
-    model::{Model, tint},
+    model::{Model, color, streak, tint},
     render::Scene,
 };
 use glam::{Mat3, Vec2, vec2, vec3};
@@ -272,8 +272,39 @@ pub fn field(s: &mut Scene, g: &Game) {
         };
         m.body([0.; 3], [13.5, 12., 6.], 2., color);
     }
-    if g.lives > 0 && (g.invincible <= 0. || (t * 28.).sin() > -0.45) {
-        ship(s, vec2(g.x, SHIP_Y), 1., t, g.bank);
+    let ship_pos = vec2(g.x, SHIP_Y);
+    if let Some(hit) = &g.hit {
+        let u = hit.progress;
+        match &hit.cause {
+            Damage::Bolt(bolt) => {
+                let scale = (1. - 2. * u).max(0.);
+                if scale > 0. {
+                    ship(s, ship_pos, scale, t, g.bank + u * 3.);
+                }
+                let dir = bolt.velocity.normalize_or_zero();
+                let tail = bolt.pos - dir * 78.;
+                streak(s, tail, bolt.pos, 6., 228., color(0xff3469, 0.8));
+                streak(s, tail, bolt.pos, 2., 229., color(WHITE, 0.9));
+                diamond(s, bolt.pos, vec2(10., 18.), 0xff3469, 240., 1.);
+                diamond(s, bolt.pos, vec2(5., 11.), WHITE, 241., 1.);
+                crate::impact::highlight(s, bolt.pos, 31., GOLD, u);
+            }
+            Damage::Breach(pos) => {
+                ship(s, ship_pos, 1., t, g.bank);
+                let pulse = (u * TAU * 3.).sin() * 0.5 + 0.5;
+                streak(
+                    s,
+                    vec2(0., LIMIT),
+                    vec2(1200., LIMIT),
+                    5. + pulse * 9.,
+                    220.,
+                    color(0xff3469, 0.45 + pulse * 0.45),
+                );
+                crate::impact::highlight(s, *pos, 35., GOLD, u);
+            }
+        }
+    } else if g.lives > 0 && (g.invincible <= 0. || (t * 28.).sin() > -0.45) {
+        ship(s, ship_pos, 1., t, g.bank);
     }
     for b in &g.bolts {
         let (color, size) = if b.enemy {

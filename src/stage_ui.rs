@@ -7,7 +7,7 @@ use crate::{
 use glam::Vec2;
 use tiny_skia::Pixmap;
 pub enum Style {
-    Climb,
+    Climb(&'static str),
     Crossing,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,12 +54,12 @@ pub fn button(p: Vec2, phase: Phase) -> Option<Button> {
 }
 pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
     let (bg, name, desc, tip, controls) = match style {
-        Style::Climb => (
+        Style::Climb(_) => (
             0x123a40,
             "Acorn Ascent",
             "Dodge the acorns and reach the chick at the red flag.",
-            "Collect carrots and jump over acorns for extra points.",
-            "← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump",
+            "Brown acorns fall through gaps. Golden ones jump across.",
+            "← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump / bounce",
         ),
         Style::Crossing => (
             0x102441,
@@ -126,10 +126,16 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         c.dot(x + 5., 51., 7., color, 255);
         c.poly(&[(x - 11.5, 54.), (x + 11.5, 54.), (x, 67.)], color);
     }
+    let center = if let Style::Climb(level) = style {
+        c.text(font, level, 130., 775., 17., GOLD, 0.);
+        710.
+    } else {
+        600.
+    };
     c.text(
         font,
         &format!("{controls}     ·     P  Pause     ·     L  High scores     ·     Esc  Arcade"),
-        600.,
+        center,
         775.,
         16.,
         PAPER,

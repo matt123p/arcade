@@ -328,6 +328,8 @@ mod score_tests {
         p.game.score = 500;
         p.game.bots[0].pos.y = game::LIMIT;
         p.tick(STEP, None);
+        assert!(!p.board.visible());
+        p.tick(1.2, None);
         assert!(p.board.visible());
         p.board.click(vec2(600., 555.));
         p.board.click(vec2(600., 669.));

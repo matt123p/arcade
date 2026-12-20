@@ -1,6 +1,6 @@
-//! Shared bevelled solids for the arcade's orthographic scenes.
+//! Shared drawing primitives for the arcade's orthographic scenes.
 use crate::render::Scene;
-use glam::{Mat3, Vec3, vec3};
+use glam::{Mat3, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::TAU;
 pub struct Model<'a> {
     pub scene: &'a mut Scene,
@@ -86,5 +86,25 @@ impl Model<'_> {
             );
             last = pt;
         }
+    }
+}
+
+pub fn color(rgb: u32, a: f32) -> [f32; 4] {
+    let mut c = tint(rgb, a, 0.);
+    c[3] = a;
+    c
+}
+pub fn streak(s: &mut Scene, p: Vec2, q: Vec2, w: f32, z: f32, c: [f32; 4]) {
+    let d = (p - q).normalize_or_zero().perp() * w * 0.5;
+    let [a, b, e, f] = [p - d, p + d, q + d, q - d].map(|v| v.extend(z));
+    s.triangle([a, b, e], c);
+    s.triangle([a, e, f], c);
+}
+pub fn ring(s: &mut Scene, p: Vec2, r: Vec2, z: f32, c: [f32; 4]) {
+    let mut a = p + vec2(r.x, 0.);
+    for i in 1..=32 {
+        let b = p + Vec2::from_angle(TAU * i as f32 / 32.) * r;
+        streak(s, a, b, 1.7, z, c);
+        a = b;
     }
 }
