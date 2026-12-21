@@ -47,6 +47,10 @@ pub enum Kind {
 }
 
 impl Kind {
+    fn burst_duration(self) -> f32 {
+        if self == Self::Volt { 0.62 } else { 0.36 }
+    }
+
     pub const ALL: [Self; 4] = [Self::Quarry, Self::Ferry, Self::Cargo, Self::Volt];
     pub fn title(self) -> &'static str {
         match self {
@@ -376,7 +380,7 @@ impl Cabinet {
         self.time += STEP;
         self.events.bursts.retain_mut(|(_, age)| {
             *age += STEP;
-            *age < 0.36
+            *age < self.kind.burst_duration()
         });
         if self.phase != Phase::Playing {
             return;
@@ -538,17 +542,22 @@ impl Cabinet {
             self.display = Some(display);
         }
         let mut s = Scene::arcade(w, h, true);
-        self.world.draw(&mut s, self.time, self.hit);
-        if self.kind == Kind::Volt && self.phase == Phase::Ready {
-            volt::lineup(&mut s, self.time);
-        }
-        for &(p, age) in &self.events.bursts {
-            if self.kind == Kind::Volt {
+        // Draw behind the jet and pickups before their transparent glows write depth.
+        if self.kind == Kind::Volt {
+            for &(p, age) in &self.events.bursts {
                 if age >= 0. {
-                    volt::explosion(&mut s, p, age / 0.36);
+                    volt::explosion(&mut s, p, age / self.kind.burst_duration());
                 }
-            } else {
-                art::sparkle(&mut s, p, age / 0.36);
+            }
+        }
+        self.world.draw(&mut s, self.time, self.hit);
+        if self.kind == Kind::Volt {
+            if self.phase == Phase::Ready {
+                volt::lineup(&mut s, self.time);
+            }
+        } else {
+            for &(p, age) in &self.events.bursts {
+                art::sparkle(&mut s, p, age / self.kind.burst_duration());
             }
         }
         s.mask_sides();

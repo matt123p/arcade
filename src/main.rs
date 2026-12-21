@@ -13,6 +13,7 @@ mod music;
 mod neon;
 mod prism;
 mod racing;
+mod reef;
 mod render;
 mod shooter;
 mod solitaire;
@@ -47,6 +48,7 @@ enum Screen {
     Climb,
     Crossing,
     Prism,
+    Reef,
     Cabinet(cabinets::Kind),
 }
 
@@ -61,6 +63,7 @@ struct Arcade {
     patrol: shooter::Patrol,
     climb: climb::Climb,
     crossing: crossing::Crossing,
+    reef: reef::Reef,
     prism: prism::Prism,
     cabinets: [cabinets::Cabinet; cabinets::Kind::ALL.len()],
     about: about::About,
@@ -109,6 +112,7 @@ impl Arcade {
             patrol: shooter::Patrol::load(),
             climb: climb::Climb::load(),
             crossing: crossing::Crossing::load(),
+            reef: reef::Reef::load(),
             prism: prism::Prism::load(),
             cabinets: cabinets::Kind::ALL.map(cabinets::Cabinet::load),
             about: Default::default(),
@@ -141,6 +145,7 @@ impl Arcade {
                 Screen::Crossing => self.crossing.paused(),
                 Screen::Shooter => self.patrol.paused(),
                 Screen::Racing => self.rally.paused(),
+                Screen::Reef => self.reef.paused(),
                 Screen::Prism => self.prism.paused(),
                 Screen::Cabinet(k) => self.cabinets[k as usize].paused(),
                 _ => false,
@@ -161,6 +166,7 @@ impl Arcade {
                 Screen::Shooter => self.patrol.music(),
                 Screen::Climb => Theme::Acorn,
                 Screen::Crossing => Theme::Puddle,
+                Screen::Reef => Theme::Acorn,
                 Screen::Prism => Theme::Prism,
                 Screen::Cabinet(k) => self.cabinets[k as usize].music(),
             };
@@ -200,6 +206,10 @@ impl Arcade {
                 cards.pointer(self.mouse);
                 "Moonridge Solitaire"
             }
+            Screen::Reef => {
+                self.reef.show(self.mouse);
+                "Reef Sweep"
+            }
             Screen::Prism => {
                 self.prism.show(self.mouse);
                 "Prism Break"
@@ -226,7 +236,7 @@ impl Arcade {
         self.sync_music();
         self.window.request_redraw();
     }
-    const GAMES: [Screen; 10] = [
+    const GAMES: [Screen; 11] = [
         Screen::Solitaire,
         Screen::Racing,
         Screen::Shooter,
@@ -237,6 +247,7 @@ impl Arcade {
         Screen::Cabinet(cabinets::Kind::Quarry),
         Screen::Cabinet(cabinets::Kind::Ferry),
         Screen::Cabinet(cabinets::Kind::Cargo),
+        Screen::Reef,
     ];
     fn launch(&mut self) {
         self.switch(Self::GAMES[self.choice]);
@@ -257,6 +268,7 @@ impl Arcade {
             Screen::Shooter => self.patrol.pointer(p),
             Screen::Climb => self.climb.pointer(p),
             Screen::Crossing => self.crossing.pointer(p),
+            Screen::Reef => self.reef.pointer(p),
             Screen::Prism => self.prism.pointer(p),
             Screen::Cabinet(k) => self.cabinets[k as usize].pointer(p),
         }
@@ -305,6 +317,7 @@ impl Arcade {
             Screen::Cabinet(k) if !right && down && self.cabinets[k as usize].click() => {
                 self.switch(Screen::Launcher)
             }
+            Screen::Reef if down && self.reef.click(right) => self.switch(Screen::Launcher),
             Screen::Prism if !right && down && self.prism.click() => self.switch(Screen::Launcher),
             Screen::Crossing if !right && down && self.crossing.click() => {
                 self.switch(Screen::Launcher)
@@ -359,7 +372,7 @@ impl Arcade {
                     self.dirty = true;
                 }
                 ArrowUp | ArrowDown => {
-                    self.choice = (self.choice + 5) % Self::GAMES.len();
+                    self.choice = launcher::other_row(self.choice);
                 }
                 ArrowRight | ArrowLeft | Tab => {
                     let count = Self::GAMES.len();
@@ -368,7 +381,7 @@ impl Arcade {
                 }
                 Enter | Space => self.launch(),
                 Digit1 | Digit2 | Digit3 | Digit4 | Digit5 | Digit6 | Digit7 | Digit8 | Digit9
-                | KeyC => {
+                | KeyC | KeyM => {
                     self.choice = match code {
                         Digit1 => 0,
                         Digit2 => 1,
@@ -379,7 +392,8 @@ impl Arcade {
                         Digit7 => 6,
                         Digit8 => 7,
                         Digit9 => 8,
-                        _ => 9,
+                        KeyC => 9,
+                        _ => 10,
                     };
                     self.launch();
                 }
@@ -399,6 +413,7 @@ impl Arcade {
             Screen::Cabinet(k) if self.cabinets[k as usize].key(code, &logical, down) => {
                 self.switch(Screen::Launcher)
             }
+            Screen::Reef if down && self.reef.key(code) => self.switch(Screen::Launcher),
             Screen::Prism if self.prism.board.visible() => {
                 if down {
                     self.prism.board.key(code, &logical);
@@ -478,6 +493,7 @@ impl Arcade {
                 let c = &mut self.cabinets[k as usize];
                 (c.render(&self.gpu, w, h), c.interactive())
             }
+            Screen::Reef => (self.reef.render(&self.gpu, w, h), self.reef.interactive()),
             Screen::Prism => (self.prism.render(&self.gpu, w, h), self.prism.interactive()),
             Screen::Crossing => (
                 self.crossing.render(&self.gpu, w, h),
@@ -541,6 +557,7 @@ impl Arcade {
                 )
             }
             Screen::Cabinet(k) => (self.cabinets[k as usize].tick(dt, self.audio.as_ref()), 12),
+            Screen::Reef => (self.reef.tick(dt, self.audio.as_ref()), 32),
             Screen::Prism => (self.prism.tick(dt, self.audio.as_ref()), 8),
             Screen::Crossing => (self.crossing.tick(dt, self.audio.as_ref()), 12),
             Screen::Climb => (self.climb.tick(dt, self.audio.as_ref()), 12),
@@ -655,6 +672,9 @@ impl ApplicationHandler<Ready> for App {
                 t.last = Instant::now();
                 if !focus && let Screen::Cabinet(k) = t.screen {
                     t.cabinets[k as usize].pause();
+                }
+                if !focus && t.screen == Screen::Reef {
+                    t.reef.pause();
                 }
                 if !focus && t.screen == Screen::Prism {
                     t.prism.focus_lost();
@@ -784,6 +804,15 @@ fn preview(file: &str, args: &[String]) {
             gpu.overlay(&reader.draw(&gpu.fonts));
             render::Scene::arcade(1200, 800, false)
         }
+        Some("reef") => {
+            let level = args
+                .get(1)
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, 3)
+                - 1;
+            reef::Reef::preview(level).render(&gpu, 1200, 800)
+        }
         Some("launcher") => {
             launcher::draw(&gpu, music::Settings::default());
             launcher::scene(1200, 800, 1., 0)
@@ -861,6 +890,7 @@ fn main() {
     for arg in args {
         match arg.as_str() {
             "--smoke-test" => app.smoke = Some(Instant::now()),
+            "--reef" => app.screen = Screen::Reef,
             "--quarry" => app.screen = Screen::Cabinet(cabinets::Kind::Quarry),
             "--ferry" => app.screen = Screen::Cabinet(cabinets::Kind::Ferry),
             "--cargo" | "--coil" => app.screen = Screen::Cabinet(cabinets::Kind::Cargo),

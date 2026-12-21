@@ -1,0 +1,372 @@
+//! Reef Sweep, a timed minefield puzzle.
+mod art;
+mod board;
+use crate::{
+    Instant,
+    audio::Audio,
+    launcher::{HOME, hit},
+    render::{Gpu, Scene},
+    storage,
+};
+pub use art::marquee;
+use board::{Board, Phase};
+use glam::{Vec2, vec2};
+use std::time::Duration;
+use winit::keyboard::KeyCode;
+
+const FILE: &str = "reef-times.txt";
+const LEVELS: [&str; 3] = ["Shallows", "Lagoon", "Trench"];
+
+#[derive(PartialEq, Clone, Copy)]
+enum Action {
+    Home,
+    Level(usize),
+    Restart,
+    Mode,
+    Sound,
+    Pause,
+    Tile(usize),
+}
+
+const BUTTONS: [(Action, f32, f32); 7] = [
+    (Action::Level(0), 348., 120.),
+    (Action::Level(1), 478., 120.),
+    (Action::Level(2), 608., 120.),
+    (Action::Mode, 753., 144.),
+    (Action::Pause, 890., 104.),
+    (Action::Restart, 1022., 140.),
+    (Action::Sound, 1144., 84.),
+];
+
+pub struct Reef {
+    board: Board,
+    level: usize,
+    best: [u64; 3],
+    elapsed: Duration,
+    started: Option<Instant>,
+    mouse: Vec2,
+    cursor: Option<usize>,
+    flag_mode: bool,
+    muted: bool,
+    tone: Option<(f32, f32, f32)>,
+    upload: bool,
+    dirty: bool,
+    shown: u64,
+    time: f32,
+}
+
+impl Reef {
+    fn new(seed: u64) -> Self {
+        Self {
+            board: Board::new(0, seed),
+            level: 0,
+            best: [0; 3],
+            elapsed: Duration::ZERO,
+            started: None,
+            mouse: Vec2::splat(-1.),
+            cursor: None,
+            flag_mode: false,
+            muted: false,
+            tone: None,
+            upload: true,
+            dirty: true,
+            shown: 0,
+            time: 0.,
+        }
+    }
+
+    pub fn load() -> Self {
+        let mut r = Self::new(fastrand::u64(..));
+        if let Some(data) = storage::load(FILE) {
+            for (slot, value) in r.best.iter_mut().zip(data.split_whitespace()) {
+                *slot = value.parse().unwrap_or(0);
+            }
+        }
+        r
+    }
+
+    pub fn show(&mut self, p: Vec2) {
+        self.upload = true;
+        self.pointer(p);
+    }
+
+    fn reset(&mut self, level: usize) {
+        self.level = level;
+        self.board = Board::new(level, fastrand::u64(..));
+        self.started = None;
+        self.elapsed = Duration::ZERO;
+        self.cursor = None;
+        self.flag_mode = false;
+        self.dirty = true;
+    }
+
+    fn seconds(&self) -> u64 {
+        let current = self.started.map_or(Duration::ZERO, |t| t.elapsed());
+        (self.elapsed + current).as_secs_f64().ceil() as u64
+    }
+
+    fn stop(&mut self) {
+        if let Some(start) = self.started.take() {
+            self.elapsed += start.elapsed();
+        }
+    }
+
+    pub fn paused(&self) -> bool {
+        self.board.phase == Phase::Paused
+    }
+    pub fn pause(&mut self) {
+        if self.board.phase == Phase::Playing {
+            self.stop();
+            self.board.phase = Phase::Paused;
+            self.dirty = true;
+        }
+    }
+
+    fn toggle_pause(&mut self) {
+        if self.paused() {
+            self.started = Some(Instant::now());
+            self.board.phase = Phase::Playing;
+            self.dirty = true;
+        } else {
+            self.pause()
+        }
+    }
+
+    fn play(&mut self, i: usize, mark: bool) {
+        let previous = self.board.phase;
+        let changed = if mark {
+            self.board.mark(i)
+        } else {
+            self.board.reveal(i)
+        };
+        if !changed {
+            return;
+        }
+        if self.started.is_none() && !mark {
+            self.started = Some(Instant::now());
+        }
+        self.dirty |= mark || self.board.phase != previous;
+        self.tone = Some(match self.board.phase {
+            Phase::Lost(_) => {
+                self.stop();
+                (250., 32., 0.5)
+            }
+            Phase::Won => {
+                self.stop();
+                let seconds = self.seconds().max(1);
+                let record = &mut self.best[self.level];
+                if *record == 0 || seconds < *record {
+                    *record = seconds;
+                    let [a, b, c] = self.best;
+                    if let Err(e) = storage::save(FILE, &format!("{a} {b} {c}")) {
+                        eprintln!("Could not save Reef Sweep times: {e}");
+                    }
+                }
+                (490., 1680., 0.52)
+            }
+            _ if mark => (550., 890., 0.09),
+            _ => (410., 620., 0.07),
+        });
+    }
+
+    fn grid(&self) -> (Vec2, f32) {
+        let size = if self.level == 0 { 64. } else { 36. };
+        (vec2(600. - self.board.cols as f32 * size * 0.5, 158.), size)
+    }
+
+    fn enabled(&self, action: Action) -> bool {
+        match action {
+            Action::Pause => matches!(self.board.phase, Phase::Playing | Phase::Paused),
+            Action::Mode => self.board.active(),
+            _ => true,
+        }
+    }
+
+    fn target(&self) -> Option<Action> {
+        if HOME.hit(self.mouse) {
+            return Some(Action::Home);
+        }
+        for (action, x, w) in BUTTONS {
+            if self.enabled(action) && hit(self.mouse, x, 48., w, 46.) {
+                return Some(action);
+            }
+        }
+        if self.paused() && hit(self.mouse, 600., 446., 360., 110.) {
+            return Some(Action::Pause);
+        }
+        if !self.board.active() {
+            return None;
+        }
+        let (origin, size) = self.grid();
+        let p = (self.mouse - origin) / size;
+        if p.x >= 0. && p.y >= 0. && p.x < self.board.cols as f32 && p.y < self.board.rows as f32 {
+            Some(Action::Tile(p.y as usize * self.board.cols + p.x as usize))
+        } else {
+            None
+        }
+    }
+
+    pub fn pointer(&mut self, p: Vec2) {
+        self.mouse = p;
+        self.cursor = match self.target() {
+            Some(Action::Tile(i)) => Some(i),
+            _ => None,
+        };
+    }
+    pub fn interactive(&self) -> bool {
+        self.target().is_some()
+    }
+
+    pub fn click(&mut self, right: bool) -> bool {
+        match self.target() {
+            Some(Action::Tile(i)) => self.play(i, right || self.flag_mode),
+            _ if right => {}
+            Some(Action::Home) => {
+                self.pause();
+                return true;
+            }
+            Some(Action::Level(level)) => self.reset(level),
+            Some(Action::Restart) => self.reset(self.level),
+            Some(Action::Mode) => {
+                self.flag_mode = !self.flag_mode;
+                self.dirty = true;
+            }
+            Some(Action::Sound) => {
+                self.muted = !self.muted;
+                self.dirty = true;
+            }
+            Some(Action::Pause) => self.toggle_pause(),
+            None => {}
+        }
+        false
+    }
+
+    pub fn key(&mut self, key: KeyCode) -> bool {
+        use KeyCode::*;
+        match key {
+            Escape | F1 => {
+                self.pause();
+                return true;
+            }
+            KeyP => self.toggle_pause(),
+            KeyR => self.reset(self.level),
+            KeyM => {
+                self.muted = !self.muted;
+                self.dirty = true;
+            }
+            Digit1 => self.reset(0),
+            Digit2 => self.reset(1),
+            Digit3 => self.reset(2),
+            Space | Enter if self.paused() => self.toggle_pause(),
+            Space | Enter if !self.board.active() => self.reset(self.level),
+            _ if self.board.active() => {
+                let w = self.board.cols;
+                let i = self.cursor.unwrap_or(self.board.rows / 2 * w + w / 2);
+                self.cursor = Some(match key {
+                    ArrowLeft if !i.is_multiple_of(w) => i - 1,
+                    ArrowRight if i % w + 1 < w => i + 1,
+                    ArrowUp if i >= w => i - w,
+                    ArrowDown if i + w < self.board.cells.len() => i + w,
+                    KeyF | Space | Enter => {
+                        self.play(i, key == KeyF);
+                        i
+                    }
+                    _ => i,
+                });
+            }
+            _ => {}
+        }
+        false
+    }
+
+    pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
+        if let Some((a, b, len)) = self.tone.take()
+            && !self.muted
+            && let Some(out) = audio
+        {
+            out.sweep(a, b, len);
+        }
+        if !self.paused() {
+            self.time += dt;
+        }
+        !self.paused() || self.dirty
+    }
+
+    pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
+        let seconds = self.seconds();
+        if std::mem::take(&mut self.upload) {
+            self.upload_art(gpu);
+            self.dirty = true;
+        }
+        if std::mem::take(&mut self.dirty) || self.shown != seconds {
+            self.shown = seconds;
+            self.header(gpu);
+        }
+        self.scene(w, h)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn preview(level: usize) -> Self {
+        let mut r = Self::new(184);
+        r.level = level;
+        r.board = Board::new(level, 184);
+        r.board.reveal(r.board.cells.len() / 2);
+        for i in 0..r.board.cells.len() {
+            if r.board.cells[i].mine && r.board.flags < 3 {
+                r.board.mark(i);
+            }
+        }
+        r.elapsed = Duration::from_secs(24);
+        r
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pointer_flag_pause_and_return_preserve_play() {
+        let mut r = Reef::new(15);
+        r.pointer(vec2(344., 190.));
+        r.click(true);
+        assert_eq!(r.board.flags, 1);
+        assert!(r.started.is_none());
+        r.pointer(vec2(600., 446.));
+        r.click(false);
+        assert!(r.board.cells[40].open);
+        assert!(r.key(KeyCode::Escape));
+        assert!(r.paused() && r.started.is_none());
+        let elapsed = r.elapsed;
+        r.show(vec2(600., 446.));
+        r.tick(5., None);
+        assert_eq!(r.elapsed, elapsed);
+        r.click(false);
+        assert!(r.started.is_some());
+        assert!(r.board.cells[0].flagged);
+        r.key(KeyCode::KeyR);
+        assert_eq!(r.board.phase, Phase::Ready);
+        assert_eq!(r.seconds(), 0);
+    }
+
+    #[test]
+    fn keyboard_navigation_and_grid_edges_match_each_difficulty() {
+        let mut r = Reef::new(15);
+        for level in 0..3 {
+            r.reset(level);
+            let (p, k) = r.grid();
+            r.pointer(p);
+            r.key(KeyCode::ArrowLeft);
+            assert_eq!(r.cursor, Some(0));
+            r.key(KeyCode::KeyF);
+            r.key(KeyCode::ArrowRight);
+            r.key(KeyCode::Space);
+            assert!(r.board.cells[0].flagged && r.board.cells[1].open);
+            let edge = p + vec2(r.board.cols as f32, r.board.rows as f32) * k;
+            r.pointer(edge - Vec2::ONE);
+            assert_eq!(r.cursor, Some(r.board.cells.len() - 1));
+            r.pointer(edge);
+            assert_eq!(r.cursor, None);
+            assert!(r.scene(1200, 800).fits_vertex_buffer());
+        }
+    }
+}

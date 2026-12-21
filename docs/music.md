@@ -10,6 +10,7 @@ the original recordings, including alternate arrangements. Times are rounded for
 | --- | --- | --- |
 | Launcher | [Vintage Menu](https://opengameart.org/content/vintage-menu) | The long lo-fi arrangement gives the home screen room to breathe. It repeats after about 5:19. |
 | Moonridge Solitaire | [Snowland Town](https://opengameart.org/content/snowland-town) | The calm, wintry melody leaves space for card sounds. The longer 118.59 s loop continues across deals and deck changes. |
+| Reef Sweep | Pleasant Creek | The gentle loop continues while the board is open and softens during a pause. |
 | Acorn Ascent | [Pleasant Creek](https://opengameart.org/content/pleasant-creek) | The bright woodland theme links the eight stages. Its 101.54 s loop continues through each rescue. |
 | Puddle Dash | [Flowerbed Fields](https://opengameart.org/content/flowerbed-fields-loop) | A cheerful chiptune keeps a steady pulse across road, railway and river. The 105.93 s loop continues between frogs. |
 | Prism Break | [Techno DRIVE!!!](https://opengameart.org/content/techno-drive) | The original 88 s electronic loop gives the ball a steady beat and keeps moving between serves. |

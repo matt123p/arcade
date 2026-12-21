@@ -1,6 +1,6 @@
 # Moonridge Arcade
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the arrow keys and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash, **6** for Volt Vixen, **7** for Prism Break, **8** for Comet Quarry, **9** for Ember Ferry or **C** for Cargo Cove.
+Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the arrow keys and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash, **6** for Volt Vixen, **7** for Prism Break, **8** for Comet Quarry, **9** for Ember Ferry, **C** for Cargo Cove or **M** for Reef Sweep.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
 
@@ -51,6 +51,23 @@ In **Volt Vixen**, **Comet Quarry**, **Ember Ferry** and **Cargo Cove**, click t
 
 The [soundtrack guide](docs/music.md) links to the recordings and explains the music for each game, lap and wave.
 
+## Reef Sweep
+
+![Reef Sweep in the Shallows](docs/ReefSweep.png)
+
+Press **M** from the launcher. Reveal every safe tile to clear the reef. The first reveal and its immediate neighbors are always safe. Each number counts mines in the eight surrounding positions, including diagonals.
+
+| Key | Board | Size | Mines |
+| --- | --- | --- | --- |
+| **1** | Shallows | 9 × 9 | 10 |
+| **2** | Lagoon | 16 × 16 | 40 |
+| **3** | Trench | 30 × 16 | 99 |
+
+- Click to reveal a tile. Right-click to place or remove a flag, or click **Reveal mode** to switch to **Flag mode**. With the keyboard, use the arrows, **Space** to reveal and **F** to flag.
+- Click an open number when its flag count matches to reveal the other neighbors. A misplaced flag can expose a mine.
+- **P** pauses and hides the board. **Esc** returns to the arcade with the game paused. **R** or **New board** starts fresh.
+- The timer starts on the first reveal. Your fastest clear for each difficulty is saved locally in `reef-times.txt`.
+
 ## Comet Quarry
 
 ![Comet Quarry with glowing rock outlines and loose diamond-shaped gems](docs/CometQuarry.png)
@@ -99,12 +116,12 @@ Move the paddle with the **mouse**, **← / →** or **A / D**. Follow the dotte
 
 Press **6**, then **Space** to launch. Fly with the **arrow keys** or **WASD**. Hold **Z** to shoot left and **X** or **Space** to shoot right. Hold **Z** and **X** together to cover both sides at a slower rate. Gold chevrons warn of drones approaching from behind.
 
-The [four drone types](docs/VoltFleet.png) appear above the Start button. Blue darts fly straight without shooting. Pink wasps weave and aim single shots. Purple squids fire pairs with a gap down the middle. Orange tanks take five hits and fire three-shot fans. Your first flight begins with a single dart, and the first rear attack comes in wave six. Later districts mix larger groups and faster fire.
+The [four drone types](docs/VoltFleet.png) appear above the Start button. Blue darts fly straight without shooting. Pink wasps weave and aim single shots. Purple squids fire pairs with a gap down the middle. Orange tanks take five hits and fire three-shot fans. Each level keeps a steady pace until you beat its guardian. Level one sends a single dart per wave. Wasps join in level two, squids in level three, rear attacks in level four and tanks in level five. The [fireballs from destroyed drones](docs/VoltBlast.png) are harmless.
 
 - Fly into the [glowing hexagons](docs/VoltPowerups.png). The green fan adds spread shots and the gold bolt speeds up your guns for nine seconds each. The cyan shield protects you for four seconds. The bars along the top show how long each effect lasts. Different powers stack, and collecting the same one refreshes it.
 - The first drone you destroy on screen drops a pickup, then every third kill after that. Guardians drop one at half health. Losing a life clears your gun upgrades.
 - Destroy six drones to light up **C READY**. Press **C** to clear hostile shots, destroy drones and briefly shield your jet. Save it for a guardian to damage its core.
-- The strip across the sky fills as you fly. At the end of each district, aim at the guardian’s central reactor. Dodge the fox mask’s aimed fans in Kitsune, the manta’s rotating rings in Tidal and the horned skull’s alternating bursts in Inferno. Each guardian fires faster below half health.
+- The strip across the sky fills as you fly. At the end of each district, aim at the guardian’s central reactor. On your first run through the districts, dodge the fox mask’s single aimed shots in Kitsune, the manta’s six-shot rings in Tidal and the horned skull’s three-shot fans in Inferno. Guardians keep their firing rhythm even after dropping a power-up.
 - A drone earns 150 points, a tank 350 and a guardian 3,000. Clearing a district adds 500 points per remaining life and restores one life, up to three. The districts repeat with tougher enemies.
 - **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the arcade and **L** opens the local top ten.
 
@@ -345,6 +362,8 @@ cargo run --release --locked -- --shooter
 cargo run --release --locked -- --climb
 cargo run --release --locked -- --crossing
 cargo run --release --locked -- --volt
+cargo run --release --locked -- --reef
+cargo run --release --locked -- --preview target/reef.png reef 1
 cargo run --release --locked -- --prism
 cargo run --release --locked -- --quarry
 cargo run --release --locked -- --ferry
@@ -371,6 +390,7 @@ The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
 - `src/cabinets/` contains Volt Vixen, Comet Quarry, Ember Ferry and Cargo Cove. They share stage controls, the music picker, scoring and life-loss timing.
 - `src/neon.rs` and `src/neon.wgsl` animate the backgrounds for Nova Patrol and Prism Break.
+- `src/reef/` contains Reef Sweep board generation, clue logic, controls and underwater artwork.
 - `src/prism/` contains Prism Break physics, court layouts, paddle controls and graphics.
 - `src/music/` contains the soundtrack cues, streaming Vorbis decoder and playback controls.
 - `src/crossing/` contains Puddle Dash movement, traffic, river currents and animated models. It shares the stage controls and score display in `src/stage_ui.rs` with Acorn Ascent.

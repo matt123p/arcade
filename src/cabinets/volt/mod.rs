@@ -47,28 +47,16 @@ impl Hull {
     }
 }
 
-// Introduce one attack at a time before mixing them in later districts.
-fn formation(wave: usize, difficulty: f32) -> &'static [Hull] {
+// Only clearing a guardian changes the roster. Waves vary the flight lanes.
+fn formation(level: u32) -> &'static [Hull] {
     use Hull::*;
-    if difficulty == 0. {
-        return match wave {
-            0 => &[Dart],
-            1 => &[Dart, Dart],
-            2 => &[Dart, Wasp],
-            3 => &[Wasp, Dart],
-            4 => &[Dart, Squid],
-            5 => &[Dart, Wasp, Dart],
-            6 => &[Dart, Tank, Dart],
-            7 => &[Wasp, Squid, Wasp],
-            _ => &[Squid, Tank, Wasp],
-        };
-    }
-    match wave % 4 {
-        0 if difficulty < 2. => &[Wasp, Squid],
-        0 => &[Wasp, Squid, Dart],
-        1 => &[Dart, Tank, Wasp],
-        2 => &[Squid, Wasp, Squid],
-        _ if difficulty < 3. => &[Wasp, Tank, Squid],
+    match level {
+        1 => &[Dart],
+        2 => &[Dart, Wasp],
+        3 => &[Wasp, Squid],
+        4 => &[Dart, Wasp, Squid],
+        5 => &[Wasp, Squid, Tank],
+        6 => &[Dart, Wasp, Squid, Tank],
         _ => &[Wasp, Tank, Squid, Wasp],
     }
 }
@@ -93,7 +81,7 @@ struct Guardian {
 
 pub(super) struct Flight {
     district: usize,
-    difficulty: f32,
+    level: u32,
     time: f32,
     wave: usize,
     jet: Vec2,
@@ -116,7 +104,7 @@ impl Flight {
     pub fn new(stage: u32) -> Self {
         Self {
             district: (stage as usize - 1) % 3,
-            difficulty: (stage - 1).min(8) as f32,
+            level: stage.min(9),
             time: 0.,
             wave: 0,
             jet: vec2(204., 417.),
@@ -192,11 +180,7 @@ impl Flight {
             if self.guardian.is_none() {
                 self.hostile.clear();
                 self.drones.clear();
-                let max = if self.difficulty == 0. {
-                    76
-                } else {
-                    92 + self.difficulty as u32 * 18
-                };
+                let max = 66 + 14 * (self.level - 1);
                 self.guardian = Some(Guardian {
                     p: vec2(1330., 417.),
                     hp: max,
@@ -211,12 +195,8 @@ impl Flight {
         if self.wave >= 9 || self.time < self.wave as f32 * 2.5 {
             return;
         }
-        let group = formation(self.wave, self.difficulty);
-        let rear = if self.difficulty == 0. {
-            self.wave == 5
-        } else {
-            (self.wave + self.district) % 3 == 2
-        };
+        let group = formation(self.level);
+        let rear = self.level >= 4 && (self.wave + self.district) % 3 == 2;
         let dir = if rear { 1. } else { -1. };
         let center = [417., 315., 510., 360., 460.][(self.wave + self.district) % 5];
         for (j, &hull) in group.iter().enumerate() {
@@ -233,7 +213,7 @@ impl Flight {
                     lane,
                 ),
                 lane,
-                speed: dir * (speed + self.difficulty * 10. + self.wave as f32 * 3.),
+                speed: dir * (speed * (0.85 + 0.07 * (self.level - 1) as f32)),
                 age: 0.,
                 cooldown: delay + j as f32 * 0.35,
                 hull,
@@ -244,11 +224,8 @@ impl Flight {
     }
 
     fn attack(&mut self) {
-        let speed = if self.difficulty == 0. {
-            130. + 2. * self.time.min(ARRIVAL)
-        } else {
-            178. + 14. * self.difficulty
-        };
+        let tier = (self.level - 1) as f32;
+        let speed = 130. + 18. * tier;
         for d in &mut self.drones {
             d.age += STEP;
             d.p.x += d.speed * STEP;
@@ -274,7 +251,7 @@ impl Flight {
                         velocity: Vec2::from_angle(aim + offset) * speed,
                     });
                 }
-                d.cooldown = reload * (1. - self.difficulty * 0.04);
+                d.cooldown = reload * (1. - tier * 0.035);
             }
         }
         self.drones
@@ -283,33 +260,30 @@ impl Flight {
         let t = self.time - ARRIVAL;
         g.p = vec2(
             920. + 410. * (1. - t).max(0.).powi(2) + 68. * (t * 1.4).sin(),
-            417. + if self.difficulty == 0. {
-                124. * (t * 0.65).sin()
-            } else {
-                178. * (t * 0.88).sin()
-            },
+            417. + (110. + 12. * tier.min(5.)) * (t * (0.58 + 0.06 * tier)).sin(),
         );
         g.flash -= STEP;
         g.cooldown -= STEP;
         if g.cooldown > 0. {
             return;
         }
-        let angry = g.hp * 2 < g.max;
         let aim = (self.jet - g.p).to_angle();
         let (n, start, interval, delay) = match self.district {
-            0 if self.difficulty == 0. => (3, aim - 0.33, 0.33, 1.45),
-            0 => (5, aim - 0.48, 0.24, 1.05),
-            1 => (14, t * 0.7, TAU / 14., 0.86),
+            0 if self.level == 1 => (1, aim, 0., 1.8),
+            1 if self.level == 2 => (6, t * 0.55, TAU / 6., 1.6),
+            2 if self.level == 3 => (3, aim - 0.32, 0.32, 1.35),
+            0 => (5, aim - 0.48, 0.24, 1.15),
+            1 => (14, t * 0.7, TAU / 14., 1.),
             _ if g.volley % 4 == 3 => (18, t, TAU / 18., 1.1),
-            _ => (3, aim - 0.16, 0.16, 0.45),
+            _ => (3, aim - 0.16, 0.16, 0.55),
         };
         for i in 0..n {
             self.hostile.push(Shot {
                 p: g.p,
-                velocity: Vec2::from_angle(start + i as f32 * interval) * speed * 1.18,
+                velocity: Vec2::from_angle(start + i as f32 * interval) * speed,
             });
         }
-        g.cooldown = delay * if angry { 0.74 } else { 1. };
+        g.cooldown = delay;
         g.volley += 1;
     }
 
@@ -426,7 +400,7 @@ impl Flight {
                 for i in 0..12 {
                     e.bursts.push((
                         g.p + Vec2::from_angle(i as f32 * 2.4) * (i as f32 * 8.),
-                        -0.057 * i as f32,
+                        -0.047 * i as f32,
                     ));
                 }
                 e.points += 3000;
@@ -486,34 +460,50 @@ mod tests {
     use crate::cabinets::{Cabinet, Kind, World};
 
     #[test]
-    fn opening_teaches_straight_fire_before_aimed_shots_and_rear_attacks() {
+    fn each_level_keeps_the_same_roster_and_speeds_until_the_guardian() {
+        for level in 1..=9 {
+            let mut v = Flight::new(level);
+            let mut speeds = Vec::new();
+            for wave in 0..9 {
+                v.time = wave as f32 * 2.5;
+                v.drones.clear();
+                v.spawn();
+                let hulls: Vec<_> = v.drones.iter().map(|d| d.hull).collect();
+                assert_eq!(hulls, formation(level));
+                let current: Vec<_> = v.drones.iter().map(|d| d.speed.abs()).collect();
+                if wave == 0 {
+                    speeds = current;
+                } else {
+                    assert_eq!(current, speeds);
+                }
+                if level < 4 {
+                    assert!(v.drones.iter().all(|d| d.speed < 0.));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn first_level_is_unarmed_and_has_time_to_collect_spread() {
         let mut v = Flight::new(1);
-        let mut events = Events::default();
+        let mut e = Events::default();
         let input = Input {
             fire: true,
             ..Default::default()
         };
-        for _ in 0..120 * 6 {
-            assert!(matches!(v.step(&input, &mut events), Outcome::Play));
+        for _ in 0..120 * 23 {
+            v.step(&input, &mut e);
             assert!(v.hostile.is_empty());
-            assert!(v.drones.iter().all(|d| d.speed < 0.));
+            if (7. ..8.).contains(&v.time) {
+                assert!(v.spread > 0.);
+            }
+            assert!(v.drones.iter().all(|d| d.hull == Hull::Dart));
         }
-        assert!(v.spread > 0.);
-        for _ in 0..120 * 7 {
-            v.step(&Input::default(), &mut events);
-        }
-        assert!(v.drones.iter().any(|d| d.speed > 0.));
-        assert!(!v.hostile.is_empty());
+        assert!(v.kills > 0);
     }
 
     #[test]
-    fn later_formations_add_firepower_and_each_hull_has_its_own_volley() {
-        let count = |stage| {
-            (0..9)
-                .map(|wave| formation(wave, stage).len())
-                .sum::<usize>()
-        };
-        assert!(count(0.) < count(1.) && count(1.) < count(2.) && count(2.) < count(3.));
+    fn each_hull_has_its_own_volley() {
         for (hull, shots) in [
             (Hull::Dart, 0),
             (Hull::Wasp, 1),
@@ -580,7 +570,7 @@ mod tests {
     fn drops_cycle_and_guardian_bonus_only_triggers_once() {
         let mut v = Flight::new(1);
         let mut e = Events::default();
-        for wave in 0..4 {
+        for wave in 0..7 {
             v.time = wave as f32 * 2.5;
             v.spawn();
             for d in &mut v.drones {
@@ -644,7 +634,7 @@ mod tests {
 
     #[test]
     fn guardian_volley_and_clear_for_each_district() {
-        for (stage, count) in [(1, 3), (2, 14), (3, 3), (4, 5)] {
+        for (stage, count) in [(1, 1), (2, 6), (3, 3), (4, 5), (5, 14)] {
             let mut c = Cabinet::new(Kind::Volt, stage);
             c.start();
             c.lives = 2;
@@ -656,12 +646,24 @@ mod tests {
             v.guardian.as_mut().unwrap().cooldown = 0.;
             v.attack();
             assert_eq!(v.hostile.len(), count);
+            let delay = v.guardian.as_ref().unwrap().cooldown;
             v.guardian.as_mut().unwrap().hp = 18;
+            v.guardian.as_mut().unwrap().cooldown = 0.;
+            v.attack();
+            assert_eq!(v.guardian.as_ref().unwrap().cooldown, delay);
             v.charge = FULL;
             c.input.pulse = true;
             c.step();
             assert!(c.clear > 0.);
             assert_eq!(c.events.bursts.len(), 12);
+            // Even overlapping fireballs must fit the shared GPU buffer and
+            // the last delayed blast must finish before the new level starts.
+            let mut scene = crate::render::Scene::arcade(1200, 800, true);
+            for &(p, age) in &c.events.bursts {
+                assert!(c.kind.burst_duration() - age <= c.clear);
+                explosion(&mut scene, p, 0.4);
+            }
+            assert!(scene.fits_vertex_buffer());
             assert_eq!(c.events.points, 4000);
             c.tick(1.2, None);
             assert_eq!((c.stage, c.lives), (stage + 1, 3));

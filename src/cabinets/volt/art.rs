@@ -415,33 +415,70 @@ fn badge(s: &mut Scene, p: Vec2, power: Power, size: f32) {
     }
 }
 
+// Keep the blast behind the jet, pickups and both kinds of ammunition.
 pub fn explosion(s: &mut Scene, p: Vec2, u: f32) {
-    let r = u.sqrt() * 67.;
-    ring(s, p, Vec2::splat(r), 184., color(GOLD, 1. - u));
-    for i in 0..19 {
-        let d = Vec2::from_angle(i as f32 * 2.4);
-        let a = p + d * r * (0.52 + (i % 5) as f32 * 0.24) + Vec2::Y * u * u * 26.;
+    const Z: f32 = 90.;
+    let phase = p.x * 0.13 + p.y * 0.31;
+    let shock = u.sqrt() * 131.;
+    ring(s, p, Vec2::splat(shock), Z, color(GOLD, (1. - u).powi(2)));
+    for i in 0..32 {
+        let d = Vec2::from_angle(phase + i as f32 * 2.4);
+        let a = p + d * shock * (0.65 + (i % 5) as f32 * 0.24) + Vec2::Y * u * u * 62.;
         streak(
             s,
             a,
-            a + d * 27. * (1. - u),
-            6. * (1. - u),
-            185.,
+            a + d * 39. * (1. - u),
+            5. * (1. - u),
+            Z,
             color([PINK, GOLD, WHITE][i % 3], 1. - u),
         );
-        if i % 3 == 0 {
-            disk(s, p + d * r * 0.44, 22. * (1. - u), 186., 0xff4928);
-        }
     }
-    disk(s, p, 27. * (1. - u), 187., GOLD);
-    disk(s, p, 19. * (1. - u), 188., WHITE);
-    s.beam(
-        p - Vec2::X * r,
-        p + Vec2::X * r,
-        5. * (1. - u).max(0.02),
-        189.,
-        GOLD,
-    );
+
+    // Stagger ignition so secondary fireballs bloom through the first flash.
+    for i in 0..15 {
+        let delay = (i % 5) as f32 * 0.048;
+        let age = (u - delay) / (1. - delay);
+        if age <= 0. {
+            continue;
+        }
+        let d = Vec2::from_angle(phase + i as f32 * 2.4);
+        let travel = 60. + (i % 4) as f32 * 24.;
+        let center = p + d * travel * (1. - (1. - age).powi(3)) - Vec2::Y * age * age * 34.;
+        let radius = (30. + (i % 3) as f32 * 6.) * (age * 8.).min(1.) * (1. - age);
+        let tail = center - d * radius * 1.8;
+        facet(
+            s,
+            [
+                tail,
+                center + d.perp() * radius * 0.82,
+                center - d.perp() * radius * 0.82,
+            ],
+            Z,
+            0xe92b33,
+        );
+        disk(s, center, radius, Z, 0xe92b33);
+        disk(s, center - d * radius * 0.14, radius * 0.81, Z, 0xff711f);
+        disk(s, center - d * radius * 0.27, radius * 0.58, Z, GOLD);
+        disk(
+            s,
+            center - d * radius * 0.36,
+            radius * 0.37 * (1. - age),
+            Z,
+            WHITE,
+        );
+    }
+    let core = 50. * (1. - u).powi(2);
+    disk(s, p, core, Z, GOLD);
+    disk(s, p, core * 0.71, Z, WHITE);
+    if u < 0.48 {
+        s.beam(
+            p - Vec2::X * shock,
+            p + Vec2::X * shock,
+            7. * (1. - u / 0.48).max(0.02),
+            Z,
+            GOLD,
+        );
+    }
 }
 
 impl Flight {
