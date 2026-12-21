@@ -16,9 +16,9 @@ the original recordings, including alternate arrangements. Times are rounded for
 
 ## Pick a soundtrack
 
-Comet Quarry starts with **Rain of Lasers**, Ember Ferry with **Battle in the Stars** and Cargo Cove with **Flowerbed Fields**. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 14 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
+Volt Vixen starts with [Hot Roadway · Climax](https://opengameart.org/content/hot-roadway), Comet Quarry with **Rain of Lasers**, Ember Ferry with **Battle in the Stars** and Cargo Cove with **Flowerbed Fields**. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 14 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
 
-Selections are saved separately in `quarry-music.txt`, `ferry-music.txt` and `coil-music.txt`. The web version uses the corresponding browser storage keys.
+Selections are saved separately in `volt-music.txt`, `quarry-music.txt`, `ferry-music.txt` and `coil-music.txt`. The web version uses the corresponding browser storage keys.
 
 ## Pocket Rally
 
@@ -49,14 +49,6 @@ once, then repeats Brave Pilots until launch. Losing a ship leaves the music run
 | 13 onward | Epic End | 113.14 |
 
 A new personal best earns Victory Tune. Otherwise Defeated plays once at game over.
-
-## Sunset GT
-
-[Hot Roadway](https://opengameart.org/content/hot-roadway) gives Coral Causeway,
-Alpine Pass and Midnight Quay the same race theme. Leave the grid clear for the countdown.
-At green, loop the 160 BPM arrangement (120 s). At the start of lap two, switch to
-Climax (175 BPM, 109.71 s). Its higher tempo and extra percussion signal the final lap.
-Fade out at the finish.
 
 ## Playback and assets
 

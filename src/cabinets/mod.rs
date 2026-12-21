@@ -1,9 +1,10 @@
-//! Three fixed-screen games with shared arcade controls and separate runs.
+//! Games with shared arcade controls and separate runs.
 mod art;
 mod cargo;
 mod ferry;
 mod flight;
 mod quarry;
+pub mod volt;
 
 use crate::{
     audio::Audio,
@@ -27,8 +28,8 @@ const TRACKS: &[(&str, Theme)] = &[
     ("Epic End", Theme::Epic),
     ("Techno DRIVE!!!", Theme::Prism),
     ("Pure Raceway", Theme::Pocket),
-    ("Hot Roadway", Theme::Sunset),
-    ("Hot Roadway · Climax", Theme::SunsetFinal),
+    ("Hot Roadway", Theme::Roadway),
+    ("Hot Roadway · Climax", Theme::RoadwayClimax),
     ("Racing Game Menu", Theme::Garage),
     ("Flowerbed Fields", Theme::Puddle),
     ("Pleasant Creek", Theme::Acorn),
@@ -42,15 +43,17 @@ pub enum Kind {
     Quarry,
     Ferry,
     Cargo,
+    Volt,
 }
 
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Quarry, Self::Ferry, Self::Cargo];
+    pub const ALL: [Self; 4] = [Self::Quarry, Self::Ferry, Self::Cargo, Self::Volt];
     pub fn title(self) -> &'static str {
         match self {
             Self::Quarry => "Comet Quarry",
             Self::Ferry => "Ember Ferry",
             Self::Cargo => "Cargo Cove",
+            Self::Volt => "Volt Vixen",
         }
     }
     // Cargo Cove keeps the original coil storage keys for existing saves.
@@ -59,6 +62,7 @@ impl Kind {
             Self::Quarry => "quarry-scores.txt",
             Self::Ferry => "ferry-scores.txt",
             Self::Cargo => "coil-scores.txt",
+            Self::Volt => "volt-scores.txt",
         }
     }
     fn playlist(self) -> &'static str {
@@ -66,6 +70,7 @@ impl Kind {
             Self::Quarry => "quarry-music.txt",
             Self::Ferry => "ferry-music.txt",
             Self::Cargo => "coil-music.txt",
+            Self::Volt => "volt-music.txt",
         }
     }
     fn default_track(self) -> Theme {
@@ -73,6 +78,7 @@ impl Kind {
             Self::Quarry => Theme::Lasers,
             Self::Ferry => Theme::Stars,
             Self::Cargo => Theme::Puddle,
+            Self::Volt => Theme::RoadwayClimax,
         }
     }
     fn track(self, saved: Option<&str>) -> usize {
@@ -92,19 +98,22 @@ enum World {
     Quarry(quarry::Quarry),
     Ferry(ferry::Ferry),
     Cargo(cargo::Harbour),
+    Volt(volt::Flight),
 }
 impl World {
     fn new(k: Kind, stage: u32) -> Self {
         match k {
             Kind::Quarry => Self::Quarry(quarry::Quarry::new(stage)),
             Kind::Ferry => Self::Ferry(ferry::Ferry::new(stage)),
+            Kind::Volt => Self::Volt(volt::Flight::new(stage)),
             Kind::Cargo => Self::Cargo(cargo::Harbour::new(stage)),
         }
     }
-    fn backdrop(&self, c: &mut Canvas, stage: u32) {
+    fn backdrop(&self, c: &mut Canvas, stage: u32, fonts: &crate::canvas::Fonts) {
         match self {
             Self::Quarry(_) => quarry::backdrop(c, stage),
             Self::Ferry(f) => f.backdrop(c, stage),
+            Self::Volt(v) => v.backdrop(c, fonts),
             Self::Cargo(g) => g.backdrop(c, stage),
         }
     }
@@ -112,6 +121,7 @@ impl World {
         match self {
             Self::Quarry(q) => q.draw(s, t, hit.is_some()),
             Self::Ferry(f) => f.draw(s, t, hit.is_some()),
+            Self::Volt(v) => v.draw(s, t, hit.is_some()),
             Self::Cargo(g) => g.draw(s, t, hit),
         }
         if let Some(i) = hit {
@@ -122,6 +132,7 @@ impl World {
         match self {
             Self::Quarry(q) => q.respawn(),
             Self::Ferry(f) => f.respawn(),
+            Self::Volt(v) => v.respawn(),
             Self::Cargo(g) => g.respawn(),
         }
     }
@@ -134,6 +145,8 @@ struct Input {
     up: bool,
     down: bool,
     fire: bool,
+    reverse: bool,
+    pulse: bool,
 }
 #[derive(Default)]
 struct Events {
@@ -346,6 +359,9 @@ impl Cabinet {
                     KeyW | ArrowUp => self.input.up = down,
                     KeyS | ArrowDown => self.input.down = down,
                     Space => self.input.fire = down,
+                    KeyX if self.kind == Kind::Volt => self.input.fire = down,
+                    KeyZ => self.input.reverse = down,
+                    KeyC => self.input.pulse = down,
                     _ => {}
                 }
             }
@@ -380,6 +396,9 @@ impl Cabinet {
         if self.clear > 0. {
             self.clear -= STEP;
             if self.clear <= 0. {
+                if self.kind == Kind::Volt {
+                    self.lives = (self.lives + 1).min(3);
+                }
                 self.stage += 1;
                 self.world = World::new(self.kind, self.stage);
                 self.upload = true;
@@ -389,6 +408,7 @@ impl Cabinet {
         let outcome = match &mut self.world {
             World::Quarry(q) => q.step(&self.input, &mut self.events),
             World::Ferry(f) => f.step(&self.input, &mut self.events),
+            World::Volt(v) => v.step(&self.input, &mut self.events),
             World::Cargo(g) => g.step(&self.input, &mut self.events),
         };
         match outcome {
@@ -426,7 +446,7 @@ impl Cabinet {
     pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
         if std::mem::take(&mut self.upload) {
             let mut c = Canvas::new(1200, 800, 2);
-            self.world.backdrop(&mut c, self.stage);
+            self.world.backdrop(&mut c, self.stage, &gpu.fonts);
             gpu.circuit(&c.img);
         }
         let (bg, desc, tip, controls, stat, count, notice) = match &self.world {
@@ -448,6 +468,18 @@ impl Cabinet {
                 f.pods.len(),
                 "Crew rescued!",
             ),
+            World::Volt(v) => {
+                let (stat, count) = v.meter();
+                (
+                    0x1b103c,
+                    "Catch the hexagons for spread fire, rapid fire and shields.",
+                    "Six kills charge a pulse. Press C to wipe out enemy fire.",
+                    "Arrows Move    Z Left    X Right    C Pulse",
+                    stat,
+                    count,
+                    "Guardian offline!",
+                )
+            }
             World::Cargo(g) => (
                 0x103850,
                 "Tow eight crates. Avoid the docks, piers and your barges.",
@@ -473,7 +505,18 @@ impl Cabinet {
             track: self.track,
             selector: self.selector(),
         };
-        if std::mem::take(&mut self.board.dirty) || self.display.as_ref() != Some(&display) {
+        let board_changed = std::mem::take(&mut self.board.dirty);
+        if board_changed || self.display.as_ref() != Some(&display) {
+            // Frequent score and charge changes leave the playfield and footer intact.
+            let header_only = !board_changed
+                && !self.board.visible()
+                && display.hud.phase == Phase::Playing
+                && self.display.as_ref().is_some_and(|old| {
+                    old.hud.phase == Phase::Playing
+                        && old.hud.notice == display.hud.notice
+                        && old.track == display.track
+                        && old.selector == display.selector
+                });
             let style = stage_ui::Style::Cabinet {
                 bg,
                 name: self.kind.title(),
@@ -484,6 +527,7 @@ impl Cabinet {
                 count,
                 track: TRACKS[self.track].0,
                 selector: display.selector,
+                header_only,
             };
             gpu.overlay(&stage_ui::overlay(
                 &gpu.fonts,
@@ -495,8 +539,17 @@ impl Cabinet {
         }
         let mut s = Scene::arcade(w, h, true);
         self.world.draw(&mut s, self.time, self.hit);
+        if self.kind == Kind::Volt && self.phase == Phase::Ready {
+            volt::lineup(&mut s, self.time);
+        }
         for &(p, age) in &self.events.bursts {
-            art::sparkle(&mut s, p, age / 0.36);
+            if self.kind == Kind::Volt {
+                if age >= 0. {
+                    volt::explosion(&mut s, p, age / 0.36);
+                }
+            } else {
+                art::sparkle(&mut s, p, age / 0.36);
+            }
         }
         s.mask_sides();
         s.controls(true);
@@ -515,6 +568,7 @@ impl Cabinet {
                         c.input.up = i > 65 && i < 123;
                     }
                     World::Ferry(f) => c.input = f.demo(),
+                    World::Volt(v) => c.input = v.demo(),
                     World::Cargo(g) => g.demo(i),
                 }
                 c.tick(STEP, None);
@@ -527,6 +581,7 @@ pub fn attract(s: &mut Scene, k: Kind, x: f32, t: f32) {
     match k {
         Kind::Quarry => quarry::attract(s, x, t),
         Kind::Ferry => ferry::attract(s, x, t),
+        Kind::Volt => volt::attract(s, x, t),
         Kind::Cargo => cargo::attract(s, x, t),
     }
 }

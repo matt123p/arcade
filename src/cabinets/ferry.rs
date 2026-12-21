@@ -423,6 +423,7 @@ impl Ferry {
             up: v.y > aim_y,
             down: v.x.abs() > aim_x.abs() + 38. || p.x > 1050.,
             fire: true,
+            ..Default::default()
         }
     }
 }

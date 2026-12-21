@@ -180,49 +180,6 @@ impl Scene {
         std::mem::size_of_val(self.vertices.as_slice()) as u64 <= VERTEX_BUFFER_BYTES
     }
 
-    pub fn drive(w: u32, h: u32) -> Self {
-        let mut s = Self::arcade(w, h, true);
-        // Leave the depth interval between the sky and the 2D HUD for the road.
-        for v in &mut s.vertices {
-            v.position[2] = 0.9999;
-        }
-        s
-    }
-
-    // Camera coordinates are in metres with +Z forward and +Y up. Keep W
-    // until rasterisation so the GPU clips faces that cross the eye plane.
-    pub fn perspective(&mut self, points: [Vec3; 3], focal: f32, color: [f32; 4]) {
-        let scale = 2. / self.extent;
-        self.vertices.extend(points.map(|p| Vertex {
-            position: [
-                p.x * focal * scale.x,
-                (p.y * focal + 126. * p.z) * scale.y,
-                0.98 * p.z - 0.32,
-            ],
-            uv: [p.z, 0.],
-            tint: color,
-            kind: -8,
-        }));
-    }
-
-    pub fn mask_drive(&mut self) {
-        self.mask_sides();
-        let height = (self.extent.y - 800.) / 2.;
-        if height > 0. {
-            for y in [-height / 2., 800. + height / 2.] {
-                self.flat(
-                    vec2(600., y),
-                    vec2(1200., height),
-                    600.,
-                    Vec2::ZERO,
-                    Vec2::ONE,
-                    [0.046, 0.07, 0.13, 1.],
-                    -1,
-                );
-            }
-        }
-    }
-
     // Orthographic mesh vertices. XY is in screen units, Z is distance toward the camera.
     pub fn triangle(&mut self, points: [Vec3; 3], rgba: [f32; 4]) {
         let verts = points.map(|v| {
@@ -287,6 +244,37 @@ impl Scene {
                     -1,
                 );
             }
+        }
+    }
+
+    pub fn circuit_piece(&mut self, center: Vec2, size: Vec2) {
+        let canvas = vec2(1200., 800.);
+        self.flat(
+            center,
+            size,
+            -99.,
+            (center - size * 0.5) / canvas,
+            (center + size * 0.5) / canvas,
+            [1.; 4],
+            -7,
+        );
+    }
+
+    pub fn fps(&mut self) {
+        let size = vec2(crate::fps::WIDTH as f32, crate::fps::HEIGHT as f32);
+        let corner = vec2(600., 400.) + self.extent * 0.5 - Vec2::splat(12.);
+        let first = self.vertices.len();
+        self.flat(
+            corner - size * 0.5,
+            size,
+            0.,
+            Vec2::ZERO,
+            Vec2::ONE,
+            [1.; 4],
+            -33,
+        );
+        for v in &mut self.vertices[first..] {
+            v.position[2] = 0.;
         }
     }
 
@@ -483,6 +471,7 @@ pub struct Gpu {
     bindings: gpu::BindGroup,
     controls: gpu::Texture,
     circuit: gpu::Texture,
+    fps: gpu::Texture,
     atlas: gpu::Texture,
     loaded: Option<Theme>,
     buffer: gpu::Buffer,
@@ -545,7 +534,10 @@ impl Gpu {
             .await
             .expect("No compatible 3D graphics adapter");
         let limits = if adapter.get_info().backend == Backend::Gl {
-            Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits())
+            Limits {
+                max_color_attachments: 1,
+                ..Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits())
+            }
         } else {
             Limits::default()
         };
@@ -598,6 +590,11 @@ impl Gpu {
         ));
         let circuit = device.create_texture(&texture(
             [2400, 1600, 1],
+            TextureFormat::Rgba8Unorm,
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        ));
+        let fps = device.create_texture(&texture(
+            [crate::fps::WIDTH * 2, crate::fps::HEIGHT * 2, 1],
             TextureFormat::Rgba8Unorm,
             TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
         ));
@@ -662,6 +659,10 @@ impl Gpu {
                         &circuit.create_view(&Default::default()),
                     ),
                 },
+                BindGroupEntry {
+                    binding: 5,
+                    resource: BindingResource::TextureView(&fps.create_view(&Default::default())),
+                },
             ],
         });
         let buffer = device.create_buffer(&BufferDescriptor {
@@ -678,6 +679,7 @@ impl Gpu {
             bindings,
             controls,
             circuit,
+            fps,
             atlas,
             loaded: None,
             buffer,
@@ -771,16 +773,23 @@ impl Gpu {
     pub fn circuit(&self, img: &tiny_skia::Pixmap) {
         self.upload(&self.circuit, img);
     }
+    pub fn fps(&self, img: &tiny_skia::Pixmap) {
+        self.upload(&self.fps, img);
+    }
     fn upload(&self, target: &gpu::Texture, img: &tiny_skia::Pixmap) {
         self.queue.write_texture(
             target.as_image_copy(),
             img.data(),
             gpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(2400 * 4),
+                bytes_per_row: Some(img.width() * 4),
                 rows_per_image: None,
             },
-            target.size(),
+            gpu::Extent3d {
+                width: img.width(),
+                height: img.height(),
+                depth_or_array_layers: 1,
+            },
         );
     }
 

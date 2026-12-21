@@ -6,7 +6,7 @@ use crate::{
     solitaire::{art, theme::Theme},
 };
 use glam::{Vec2, vec2};
-use tiny_skia::{FillRule, FilterQuality, Mask, Pixmap, PixmapPaint, Transform};
+use tiny_skia::{FillRule, FilterQuality, Mask, PixmapPaint, Transform};
 pub const PAPER: u32 = 0xfffae8;
 pub const GOLD: u32 = 0xffda80;
 pub const MINT: u32 = 0x69eed7;
@@ -167,7 +167,11 @@ pub fn music_button(p: Vec2) -> Option<Change> {
         .find(|&(x, w, _)| hit(p, x, 670., w, 44.))
         .map(|(_, _, action)| action)
 }
-pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
+pub fn draw(gpu: &crate::Gpu, music: Settings) {
+    let f = &gpu.fonts;
+    // Games replace the circuit texture on entry. In the launcher it holds
+    // transparent selection frames, so changing tiles needs only one quad.
+    let mut highlights = Canvas::new(1200, 800, 2);
     let mut c = Canvas::new(1200, 800, 2);
     background(&mut c);
     crate::about::button(&mut c, f, "About", 1085., 64., 122., false);
@@ -207,7 +211,6 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             MINT, GOLD, 0xff96dd, 0xb8ef85, 0x79ccff, 0xff887e, 0x68eaff, 0xc5a1ff, 0xffad64,
             0xbfef67,
         ][i];
-        let hot = selected == i;
         let frame = rounded(x - TILE_W / 2., y, TILE_W, TILE_H, 18.);
         c.fill(
             &rounded(x - TILE_W / 2., y + 7., TILE_W, TILE_H, 18.),
@@ -220,7 +223,7 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             [0x111539, 0x4a257d, 0xdd549d],
             [0x42c0cb, 0xffebb0, 0x75b865],
             [0x142a53, 0x17788f, 0x30bdc2],
-            [0x443ba0, 0xfc665b, 0xffc563],
+            [0x130e46, 0x9224a6, 0xff598d],
             [0x101936, 0x543589, 0xef6097],
             [0x080c20, 0x141542, 0x342963],
             [0x1c0c2d, 0x4f173d, 0x270c2b],
@@ -319,7 +322,7 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
         } else if i == 4 {
             crate::crossing::marquee(&mut c, x);
         } else if i == 5 {
-            crate::gt::marquee(&mut c, x);
+            crate::cabinets::volt::marquee(&mut c, x);
         } else if i == 6 {
             for i in -4..=4 {
                 let d = i as f32 * 26.;
@@ -417,7 +420,7 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
                 "Nova Patrol",
                 "Acorn Ascent",
                 "Puddle Dash",
-                "Sunset GT",
+                crate::cabinets::Kind::Volt.title(),
                 "Prism Break",
             ][i]
         } else {
@@ -430,7 +433,7 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             "SPACE SHOOTER",
             "PLATFORMER",
             "CROSSING",
-            "DRIFT RACING",
+            "JET SHOOTER",
             "BRICK BREAKER",
             "SPACE MINING",
             "RESCUE FLIGHT",
@@ -446,22 +449,22 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
             edge,
             0.32,
         );
-        c.stroke(
-            &frame,
-            if hot { 4. } else { 1.8 },
-            if hot { edge } else { 0x7c95b6 },
-            255,
-        );
-        c.dot(x - 82., y + 23., 15., if hot { edge } else { INK }, 255);
-        c.text(
-            &f.sans,
-            ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C"][i],
-            x - 82.,
-            y + 23.,
-            16.,
-            if hot { INK } else { PAPER },
-            0.,
-        );
+        for (layer, width, border, badge, digit) in [
+            (&mut c, 1.8, 0x7c95b6, INK, PAPER),
+            (&mut highlights, 4., edge, edge, INK),
+        ] {
+            layer.stroke(&frame, width, border, 255);
+            layer.dot(x - 82., y + 23., 15., badge, 255);
+            layer.text(
+                &f.sans,
+                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C"][i],
+                x - 82.,
+                y + 23.,
+                16.,
+                digit,
+                0.,
+            );
+        }
     }
     let accent = if music.volume() == 0 { MUTED } else { MINT };
     for (x, w, _) in MUSIC_BUTTONS {
@@ -516,14 +519,15 @@ pub fn draw(f: &Fonts, selected: usize, music: Settings) -> Pixmap {
     );
     c.text(
         &f.sans,
-        "In any game    ·    0  Music on / off    ·    − / +  Volume    ·    M  Effects",
+        "In any game    ·    0  Music on / off    ·    − / +  Volume    ·    M  Effects    ·    F3  FPS",
         600.,
         764.,
         14.,
         MUTED,
         0.,
     );
-    c.img
+    gpu.overlay(&c.img);
+    gpu.circuit(&highlights.img);
 }
 
 pub fn starlight(s: &mut Scene, t: f32, garage: bool) {
@@ -574,8 +578,10 @@ fn night_sky(s: &mut Scene, t: f32) {
     }
 }
 
-pub fn scene(w: u32, h: u32, t: f32) -> Scene {
+pub fn scene(w: u32, h: u32, t: f32, selected: usize) -> Scene {
     let mut scene = Scene::arcade(w, h, false);
+    let center = tile(selected) + vec2(0., TILE_H * 0.5);
+    scene.circuit_piece(center, vec2(TILE_W + 8., TILE_H + 8.));
     night_sky(&mut scene, t);
     for i in 1..crate::Arcade::GAMES.len() {
         let Vec2 { x, y } = tile(i);
@@ -597,7 +603,7 @@ pub fn scene(w: u32, h: u32, t: f32) -> Scene {
             2 => crate::shooter::attract(s, x, t),
             3 => crate::climb::attract(s, x, t),
             4 => crate::crossing::attract(s, x, t),
-            5 => crate::gt::attract(s, x, t),
+            5 => crate::cabinets::volt::attract(s, x, t),
             6 => crate::prism::attract(s, x, t),
             _ => crate::cabinets::attract(s, crate::cabinets::Kind::ALL[i - 7], x, t),
         });
@@ -607,7 +613,7 @@ pub fn scene(w: u32, h: u32, t: f32) -> Scene {
 
 #[cfg(test)]
 mod tests {
-    use crate::{climb, crossing, gt, prism, shooter, solitaire};
+    use crate::{climb, crossing, prism, shooter, solitaire};
     use glam::vec2;
     use winit::keyboard::KeyCode;
 
@@ -625,7 +631,7 @@ mod tests {
         }
         assert_eq!(super::choice(vec2(595., 670.)), None);
         for t in [0., 1., 3., 12.] {
-            assert!(super::scene(1200, 800, t).fits_vertex_buffer());
+            assert!(super::scene(1200, 800, t, 0).fits_vertex_buffer());
         }
     }
     #[test]
@@ -651,16 +657,6 @@ mod tests {
         assert!(!prism.interactive());
         prism.pointer(vec2(1055., 719.));
         assert!(prism.interactive() && prism.click() && prism.paused());
-
-        let mut gt = gt::Tour::preview("gt", 0, 0.);
-        gt.pointer(home);
-        assert!(gt.click());
-        gt.key(KeyCode::Enter, true);
-        assert!(!gt.interactive());
-        gt.pointer(vec2(1118., 47.));
-        assert!(!gt.click() && gt.paused());
-        gt.pointer(home);
-        assert!(gt.click());
 
         let mut initials = shooter::Patrol::preview("initials", 1, None);
         initials.pointer(home);

@@ -47,22 +47,19 @@ One deliberate directional input or click initiates a hop. Keep the railway warn
 
 Pair each weather change with an outfit, idle reaction, traffic silhouettes, current or log patterns and a mechanical difference. Existing stages use shifting currents, paired summer cars, wind, a second train, accumulating snow, ice skids and telegraphed lightning. Keep the stage hint accurate. Check that weather effects leave safe surfaces and warnings visible. See `weather.rs`, `objects.rs` and `frog.rs`. Run the crossing tests after altering lane timing.
 
-## Sunset GT · src/gt
-
-Choose circuit with left/right, paint with C and start with Return. Accelerate during the grid countdown, steer with arrows or WASD, drift with Space and boost with Shift. The racing HUD has Pause in the upper right. Home appears on the menu, pause and results screens. P resumes and G selects a circuit from pause or results. Keep chase camera, handling feedback, lap times, position and score distinct. Each circuit has its own board with finishing place as the secondary value.
-
 ## Prism Break · src/prism
 
 Keep the home icon in the right panel outside the paddle area. Pointer movement and keyboard steering share control without fighting. Serve with Space or a court click. Preserve the aim guide, end-of-paddle angles, power-up indicators, chain multiplier and faster court cycles. Check high-speed corners, the last brick, simultaneous balls and the shield at the 240 Hz simulation step.
 
 The shield stays armed until it saves a ball or a new court starts. Flicker for the earliest projected miss, including side-wall bounces, and cancel the warning on a late catch. Start the break at the point of contact and disable protection immediately. During the final three seconds of the wide paddle, animate the two extensions while keeping the hitting surface fixed. Compare `shield 1 0.50` and `shield 1 0.86` in previews.
 
-## Comet Quarry, Ember Ferry and Cargo Cove · src/cabinets
+## Volt Vixen, Comet Quarry, Ember Ferry and Cargo Cove · src/cabinets
 
-The launcher keys are 8, 9 and C. Keep the three `Cabinet` instances independent. Each has its own music choice, score table and paused run. The footer arrows and bracket keys switch tracks and save the chosen name per game. Respect the global mute and volume. Route input to the score table before the track picker.
+The launcher keys are 6, 8, 9 and C. Keep the four `Cabinet` instances independent. Each has its own music choice, score table and paused run. The footer arrows and bracket keys switch tracks and save the chosen name per game. Respect the global mute and volume. Route input to the score table before the track picker.
 
 Comet Quarry and Ember Ferry use glowing vector outlines in play and on their launcher tiles. Use `Scene::beam` and `art::trace` for the moving shapes. Keep distant lines dimmer than the rocks, cave edges and ships.
 
+- Volt Vixen uses Z and X for two-way fire and C for a charged pulse. Check the rear warning, guardian attacks, life recovery and stage progression.
 - Comet Quarry uses thrust, inertia and wraparound. Test shooting and collisions across both seams, fragment splitting, gem pickups and the two-second spawn shield.
 - Ember Ferry uses gravity, fuel, self-levelling and tilted thrust. Preserve rescued pods and destroyed sentries across life loss. Show green approach lights when a landing is safe. Test a full flight through to the next stage.
 - Cargo Cove accepts two queued turns and rejects reversals. Allow a move into the cell vacated by the last barge. Keep floating crates distinct from loaded barges. Check that every crate is reachable, the spawn is clear and a crash preserves the crate count. Preserve the original coil storage keys for scores and music.

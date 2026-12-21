@@ -17,6 +17,7 @@ pub enum Style {
         count: usize,
         track: &'static str,
         selector: i8,
+        header_only: bool,
     },
     Climb(&'static str),
     Crossing(&'static str, &'static str),
@@ -71,36 +72,10 @@ pub fn track_button(p: Vec2) -> i8 {
         .map_or(0, |(_, dir)| dir)
 }
 
-pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
-    let (bg, name, desc, tip, controls) = match style {
-        Style::Cabinet {
-            bg,
-            name,
-            desc,
-            tip,
-            controls,
-            ..
-        } => (bg, name, desc, tip, controls),
-        Style::Climb(_) => (
-            0x123a40,
-            "Acorn Ascent",
-            "Dodge the acorns and reach the chick at the red flag.",
-            "Brown acorns fall through gaps. Golden ones jump across.",
-            "← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump / bounce",
-        ),
-        Style::Crossing(_, hint) => (
-            0x102441,
-            "Puddle Dash",
-            "Dodge traffic and trains. Ride logs to all three lily pads.",
-            hint,
-            "Arrows / WASD / click",
-        ),
-    };
-    let mut c = Canvas::new(1200, 800, 2);
+fn header(c: &mut Canvas, f: &Fonts, h: &Hud, board: &Board, style: &Style, bg: u32) {
     let font = &f.sans;
     c.fill(&rounded(0., 0., 1200., 84., 0.), bg, 255);
-    c.fill(&rounded(0., 750., 1200., 50., 0.), bg, 255);
-    HOME.draw(&mut c, h.hover == Some(Button::Arcade));
+    HOME.draw(c, h.hover == Some(Button::Arcade));
     for (b, x, w, label) in [
         (
             Button::Sound,
@@ -153,16 +128,55 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         c.dot(x + 5., 51., 7., color, 255);
         c.poly(&[(x - 11.5, 54.), (x + 11.5, 54.), (x, 67.)], color);
     }
+    if let Style::Cabinet { stat, count, .. } = style {
+        c.text(font, stat, 124., 24., 12., MINT, 1.5);
+        c.text(font, &count.to_string(), 124., 55., 25., PAPER, 0.);
+    }
+}
+
+pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
+    let (bg, name, desc, tip, controls) = match style {
+        Style::Cabinet {
+            bg,
+            name,
+            desc,
+            tip,
+            controls,
+            ..
+        } => (bg, name, desc, tip, controls),
+        Style::Climb(_) => (
+            0x123a40,
+            "Acorn Ascent",
+            "Dodge the acorns and reach the chick at the red flag.",
+            "Brown acorns fall through gaps. Golden ones jump across.",
+            "← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump / bounce",
+        ),
+        Style::Crossing(_, hint) => (
+            0x102441,
+            "Puddle Dash",
+            "Dodge traffic and trains. Ride logs to all three lily pads.",
+            hint,
+            "Arrows / WASD / click",
+        ),
+    };
+    let compact = matches!(
+        style,
+        Style::Cabinet {
+            header_only: true,
+            ..
+        }
+    );
+    let mut c = Canvas::new(1200, if compact { 84 } else { 800 }, 2);
+    let font = &f.sans;
+    header(&mut c, f, h, board, &style, bg);
+    if compact {
+        return c.img;
+    }
+    c.fill(&rounded(0., 750., 1200., 50., 0.), bg, 255);
     let center = match style {
         Style::Cabinet {
-            stat,
-            count,
-            track,
-            selector,
-            ..
+            track, selector, ..
         } => {
-            c.text(font, stat, 124., 24., 12., MINT, 1.5);
-            c.text(font, &count.to_string(), 124., 55., 25., PAPER, 0.);
             c.text(
                 font,
                 "MUSIC     [  PREV     ]  NEXT",
@@ -265,4 +279,47 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
     }
     board.draw(&mut c, f, &name.to_uppercase(), "STAGE");
     c.img
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn score_updates_match_the_top_of_the_full_overlay() {
+        let fonts = Fonts::new();
+        let board = Board::default();
+        let hud = Hud {
+            phase: Phase::Playing,
+            stage: 2,
+            score: 1250,
+            lives: 2,
+            notice: None,
+            muted: false,
+            hover: None,
+        };
+        let draw = |header_only| {
+            overlay(
+                &fonts,
+                &hud,
+                &board,
+                Style::Cabinet {
+                    bg: 0x1b103c,
+                    name: "Volt Vixen",
+                    desc: "",
+                    tip: "",
+                    controls: "",
+                    stat: "C READY",
+                    count: 6,
+                    track: "Hot Roadway",
+                    selector: 0,
+                    header_only,
+                },
+            )
+        };
+        let full = draw(false);
+        let strip = draw(true);
+        assert_eq!((strip.width(), strip.height()), (full.width(), 168));
+        assert!(full.data().starts_with(strip.data()));
+    }
 }

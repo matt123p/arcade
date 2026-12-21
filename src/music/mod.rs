@@ -59,8 +59,8 @@ soundtrack! {
     Defeated => "defeated", None;
     Acorn => "creek", Some(clip!("creek"));
     Puddle => "flowerbed", Some(clip!("flowerbed"));
-    Sunset => "hot", Some(clip!("hot"));
-    SunsetFinal => "hot_fast", Some(clip!("hot_fast"));
+    Roadway => "hot", Some(clip!("hot"));
+    RoadwayClimax => "hot_fast", Some(clip!("hot_fast"));
     Prism => "techno", Some(clip!("techno"));
 }
 

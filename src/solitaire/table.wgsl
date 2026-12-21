@@ -1,3 +1,4 @@
+@group(0) @binding(5) var fps: texture_2d<f32>;
 @group(0) @binding(0) var atlas: texture_2d_array<f32>;
 @group(0) @binding(1) var filtered: sampler;
 @group(0) @binding(2) var landscape: texture_2d<f32>;
@@ -13,7 +14,6 @@ struct Varying {
 
 @vertex fn vs(@location(0) pos:vec3f, @location(1) uv:vec2f,
               @location(2) tint:vec4f, @location(3) kind:i32) -> Varying {
-    if kind == -8 { return Varying(vec4f(pos,uv.x),vec2f(0.),tint,-1); }
     return Varying(vec4f(pos,1.),uv,tint,kind);
 }
 
@@ -145,6 +145,11 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
     // Compute derivatives before fragment-dependent branches for portable mip selection.
     let dx=dpdx(i.uv);
     let dy=dpdy(i.uv);
+    // Most launcher fragments are solid mesh colors or cached artwork.
+    if i.kind == -1 { return i.tint; }
+    if i.kind == -3 { return textureSampleLevel(controls,filtered,i.uv,0.) * i.tint; }
+    if i.kind == -7 { return textureSampleLevel(circuit,filtered,i.uv,0.); }
+    if i.kind == -33 { return textureSampleLevel(fps,filtered,i.uv,0.); }
     if i.kind == -32 {
         let d = length(vec2f(max(abs(i.uv.x) - i.tint.w, 0.), i.uv.y));
         let edge = max(0.32, 0.55 * length(dx));
@@ -185,15 +190,12 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
         let hue = mix(vec3f(0.22,0.93,0.8),vec3f(0.52,0.42,1.),smoothstep(0.,0.36,h));
         return vec4f(hue,1.)*(0.21*veil*rays*fade);
     }
-    if i.kind == -7 { return textureSampleLevel(circuit,filtered,i.uv,0.); }
-    if i.kind == -1 { return i.tint; }
     if i.kind == -2 {
         let sky = textureSampleLevel(landscape,filtered,i.uv,0.).rgb;
         let value = dot(sky,vec3f(0.25,0.55,0.2));
         let tinted = value * (vec3f(0.37) + 2.0*i.tint.rgb);
         return vec4f(mix(sky,tinted,i.tint.a),1.);
     }
-    if i.kind == -3 { return textureSampleLevel(controls,filtered,i.uv,0.) * i.tint; }
     // Signed distance from a rounded card. Shadows widen as the card lifts.
     let d = abs(i.uv) - vec2f(54.,76.);
     let edge = length(max(d,vec2f(0.))) + min(max(d.x,d.y),0.) - 8.;

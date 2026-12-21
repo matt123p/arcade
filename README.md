@@ -1,12 +1,14 @@
 # Moonridge Arcade
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the arrow keys and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash, **6** for Sunset GT, **7** for Prism Break, **8** for Comet Quarry, **9** for Ember Ferry or **C** for Cargo Cove.
+Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the arrow keys and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash, **6** for Volt Vixen, **7** for Prism Break, **8** for Comet Quarry, **9** for Ember Ferry or **C** for Cargo Cove.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
 
-Click the **four gold squares** to return to the launcher. Look at the top left, or at the bottom of the side panel in Prism Break. In Pocket Rally, return to the garage first. In Sunset GT, pause the race to reveal the button.
+Click the **four gold squares** to return to the launcher. Look at the top left, or at the bottom of the side panel in Prism Break. In Pocket Rally, return to the garage first.
 
 When you lose a life in an arcade game, the action pauses briefly to show what happened. The last hit stays visible a little longer before the game shows your result or asks for initials.
+
+Press **F3** anywhere to show or hide the FPS counter and its rolling 30-second chart. The overlay starts off and samples rendered frames every quarter second.
 
 ## Play in a browser
 
@@ -45,7 +47,7 @@ Click **Music** in the launcher or press **0** anywhere to mute or restore the m
 
 Tracks crossfade as you switch games and resume where you left them. Music gets quieter when you pause a race or an action game and fades out when you switch to another app.
 
-In **Comet Quarry**, **Ember Ferry** and **Cargo Cove**, click the music arrows at the bottom right or press **[** and **]**. Each game remembers its own choice of 14 tracks or **No music**. You can change the track before starting, while playing or during a pause.
+In **Volt Vixen**, **Comet Quarry**, **Ember Ferry** and **Cargo Cove**, click the music arrows at the bottom right or press **[** and **]**. Each game remembers its own choice of 14 tracks or **No music**. You can change the track before starting, while playing or during a pause.
 
 The [soundtrack guide](docs/music.md) links to the recordings and explains the music for each game, lap and wave.
 
@@ -91,31 +93,20 @@ Move the paddle with the **mouse**, **← / →** or **A / D**. Follow the dotte
 - **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the arcade. The run pauses when you leave the court.
 - **L** shows the local top ten. Enter three initials after a qualifying run and press **Return** to save them in `prism-scores.txt`.
 
-## Sunset GT
+## Volt Vixen
 
-Race six rivals over two laps from a 3D chase camera. Use **← / →** on the starting screen to choose the palm-lined Coral Causeway, the switchbacks of Alpine Pass or the neon streets of Midnight Quay. Press **C** to change paint and **Return** to start the countdown.
+![Volt Vixen facing the Tidal guardian](docs/VoltVixen.png)
 
-Spectators clap, jump and wave flags as you pass the grandstands. Listen for louder cheers on the starting straight and when you drift or boost past the crowd. Press **M** to mute the crowd and other race effects while keeping the music on.
+Press **6**, then **Space** to launch. Fly with the **arrow keys** or **WASD**. Hold **Z** to shoot left and **X** or **Space** to shoot right. Hold **Z** and **X** together to cover both sides at a slower rate. Gold chevrons warn of drones approaching from behind.
 
-![Spectators cheering on the starting straight at Coral Causeway](docs/SunsetGT.png)
+The [four drone types](docs/VoltFleet.png) appear above the Start button. Blue darts fly straight without shooting. Pink wasps weave and aim single shots. Purple squids fire pairs with a gap down the middle. Orange tanks take five hits and fire three-shot fans. Your first flight begins with a single dart, and the first rear attack comes in wave six. Later districts mix larger groups and faster fire.
 
-| Control | Action |
-| --- | --- |
-| **↑** or **W** | Hold to accelerate. You can start holding during the countdown. |
-| **↓** or **S** | Brake before a tight bend. |
-| **← / →** or **A / D** | Steer. Tap for small corrections. At high speed the front tyres can run out of grip and the car runs wide. |
-| **Space** while steering | Tap the handbrake above 80 km/h to slide the rear out. Release it and steer against the slide to catch the car. |
-| **Shift** | Spend five lit bars for a 2.2-second nitro boost above 36 km/h. |
-| **P** | Pause or resume. Press **G** while paused or after finishing to choose another circuit. |
-| **M** / **L** / **Esc** | Toggle effects, see this circuit’s scores or return to the arcade. |
-
-Watch for **BRAKE** and the suggested corner speed. Slow down while the car is straight, release the brake as you turn and accelerate as the road opens up. The other drivers’ brake lights also give you a clue. Yellow chevrons mark the bends and the mint dot on the map is your car.
-
-**Understeer** sends smoke out beside the front wheels as the car runs wide. Ease off the throttle and unwind some steering. **Oversteer** brings the rear around. Watch for smoke behind the rear wheels and countersteer to straighten out. Skid marks trace the path of the sliding tyres. A controlled slide through the turn earns drift points and nitro. Braking or hitting the barrier cancels a boost. Hard wall hits also delay acceleration.
-
-![Drifting through Midnight Quay](docs/MidnightQuay.png)
-
-Each circuit has its own local top ten. First place earns 14,000 points, with 2,000 fewer per place down to seventh. Drifts add up to 5,000 points. The time bonus awards 100 points per second under the course target, calculated as the two-lap distance at 46 metres per second plus 20 seconds. After the initials screen, close the table to see your time, best lap and drift points.
+- Fly into the [glowing hexagons](docs/VoltPowerups.png). The green fan adds spread shots and the gold bolt speeds up your guns for nine seconds each. The cyan shield protects you for four seconds. The bars along the top show how long each effect lasts. Different powers stack, and collecting the same one refreshes it.
+- The first drone you destroy on screen drops a pickup, then every third kill after that. Guardians drop one at half health. Losing a life clears your gun upgrades.
+- Destroy six drones to light up **C READY**. Press **C** to clear hostile shots, destroy drones and briefly shield your jet. Save it for a guardian to damage its core.
+- The strip across the sky fills as you fly. At the end of each district, aim at the guardian’s central reactor. Dodge the fox mask’s aimed fans in Kitsune, the manta’s rotating rings in Tidal and the horned skull’s alternating bursts in Inferno. Each guardian fires faster below half health.
+- A drone earns 150 points, a tank 350 and a guardian 3,000. Clearing a district adds 500 points per remaining life and restores one life, up to three. The districts repeat with tougher enemies.
+- **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the arcade and **L** opens the local top ten.
 
 ## Puddle Dash
 
@@ -159,13 +150,13 @@ Rescue the chick at the red flag across eight woodland stages. The route changes
 
 ## Arcade high scores
 
-Nova Patrol, Acorn Ascent, Puddle Dash, Prism Break, Comet Quarry, Ember Ferry and Cargo Cove each keep a local top ten. Sunset GT keeps one per circuit. Press **L** to open the table, or click **Best** where available. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
+Nova Patrol, Acorn Ascent, Puddle Dash, Volt Vixen, Prism Break, Comet Quarry, Ember Ferry and Cargo Cove each keep a local top ten. Press **L** to open the table, or click **Best** where available. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
 
-At game over, a qualifying score brings up three letters. Type your initials, or use **← / →** to choose a letter and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip. The table highlights your entry and shows your finishing place, wave or stage. Earlier scores win ties.
+At game over, a qualifying score brings up three letters. Type your initials, or use **← / →** to choose a letter and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip. The table highlights your entry and shows your wave or stage. Earlier scores win ties.
 
 ![Three-letter arcade initials entry](docs/Initials.png)
 
-The tables start empty. Moonridge stores confirmed entries in `nova-scores.txt`, `acorn-scores.txt`, `puddle-scores.txt`, `prism-scores.txt`, `quarry-scores.txt`, `ferry-scores.txt` and `coil-scores.txt` in the same folder as the Solitaire saves. Sunset GT uses `gt-coral.txt`, `gt-alpine.txt` and `gt-quay.txt` in that folder. Nova Patrol keeps its existing personal best separately.
+The tables start empty. Moonridge stores confirmed entries in `nova-scores.txt`, `acorn-scores.txt`, `puddle-scores.txt`, `volt-scores.txt`, `prism-scores.txt`, `quarry-scores.txt`, `ferry-scores.txt` and `coil-scores.txt` in the same folder as the Solitaire saves. Nova Patrol keeps its existing personal best separately.
 
 ## Nova Patrol
 
@@ -353,7 +344,7 @@ cargo run --release --locked -- --racing
 cargo run --release --locked -- --shooter
 cargo run --release --locked -- --climb
 cargo run --release --locked -- --crossing
-cargo run --release --locked -- --gt
+cargo run --release --locked -- --volt
 cargo run --release --locked -- --prism
 cargo run --release --locked -- --quarry
 cargo run --release --locked -- --ferry
@@ -362,8 +353,7 @@ cargo run --release --locked -- --preview target/quarry.png quarry 1 5.5
 cargo run --release --locked -- --preview target/ferry.png ferry 1 3.53
 cargo run --release --locked -- --preview target/cargo.png cargo 1 2.82
 cargo run --release --locked -- --preview target/prism.png breakout 8 3.5
-cargo run --release --locked -- --preview target/drive.png drive 3 10.04
-cargo run --release --locked -- --preview target/front.png skid 1 8.92
+cargo run --release --locked -- --preview target/volt.png volt 2 26.25
 cargo run --release --locked -- --preview target/puddle.png crossing
 cargo run --release --locked -- --preview target/ascent.png ascent 7
 cargo run --release --locked -- --preview target/battle.png battle 5 3.35
@@ -379,10 +369,9 @@ The macOS script builds for the local CPU, generates the icon, and ad-hoc signs 
 The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, menus, animation, life loss, scoring, sound and integration for new and existing games. Invoke it in Codex with `$moonridge-arcade`.
 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
-- `src/cabinets/` contains Comet Quarry, Ember Ferry and Cargo Cove. They share stage controls, the music picker, scoring and life-loss timing.
+- `src/cabinets/` contains Volt Vixen, Comet Quarry, Ember Ferry and Cargo Cove. They share stage controls, the music picker, scoring and life-loss timing.
 - `src/neon.rs` and `src/neon.wgsl` animate the backgrounds for Nova Patrol and Prism Break.
 - `src/prism/` contains Prism Break physics, court layouts, paddle controls and graphics.
-- `src/gt/` contains Sunset GT circuit geometry, vehicle simulation, perspective meshes and race instruments.
 - `src/music/` contains the soundtrack cues, streaming Vorbis decoder and playback controls.
 - `src/crossing/` contains Puddle Dash movement, traffic, river currents and animated models. It shares the stage controls and score display in `src/stage_ui.rs` with Acorn Ascent.
 - `src/climb/` contains Acorn Ascent movement, collisions, stage layouts, character models and interface.
@@ -392,6 +381,6 @@ The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, 
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
 - `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
-The preview command renders an isolated scene without updating saved games. For `quarry`, `ferry` and `cargo`, pass a stage number and optionally elapsed seconds. Omit seconds to see the start panel. For `battle`, `patrol`, `prism` and `breakout`, add a wave or court number and elapsed seconds (up to 30) to preview the animated scenery. Previews keep a fixed order so you can reproduce a screenshot. Levels 1–10 use the original colours, followed by ten each in Sunset, Lagoon, Electric Violet and Citrus. Try `battle 5 3.35` for the black hole or `breakout 8 3.5` for the mirrorball.
+The preview command renders an isolated scene without updating saved games. For `volt`, `quarry`, `ferry` and `cargo`, pass a stage number and optionally elapsed seconds. Omit seconds to see the start panel. For `battle`, `patrol`, `prism` and `breakout`, add a wave or court number and elapsed seconds (up to 30) to preview the animated scenery. Previews keep a fixed order so you can reproduce a screenshot. Levels 1–10 use the original colours, followed by ten each in Sunset, Lagoon, Electric Violet and Citrus. Try `battle 5 3.35` for the black hole or `breakout 8 3.5` for the mirrorball.
 
-Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Use `gt` for the Sunset GT menu, `drive` for a simulated race or `skid` to see the effects of running at full throttle. All three take a circuit number from 1 to 3. For `drive` and `skid`, an optional second number sets the elapsed seconds. Use `prism` for a ready serve or `breakout` for a rally in progress. Try `shield 1 0.50` to see the wide paddle and a threatened force field, then `shield 1 0.86` to see it break. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. For `race`, pass the elapsed race time in seconds after the course number. For `results`, the time starts when the last player finishes. Try `results 7 0.86` for the finish banner or `results 7 4.2` for the podium. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Try `volt 2 26.25` for the Tidal guardian. Use `prism` for a ready serve or `breakout` for a rally in progress. Try `shield 1 0.50` to see the wide paddle and a threatened force field, then `shield 1 0.86` to see it break. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. For `race`, pass the elapsed race time in seconds after the course number. For `results`, the time starts when the last player finishes. Try `results 7 0.86` for the finish banner or `results 7 4.2` for the podium. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

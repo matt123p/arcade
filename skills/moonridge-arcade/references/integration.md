@@ -23,7 +23,7 @@ Use the shared stereo music stream. Register Ogg Vorbis clips from `assets/music
 
 ## Scores, initials and storage
 
-1. Use a distinct stable filename and `Board::load` for a persistent points table. Use `Board::default()` for tests and previews. Existing tables are nova-scores, acorn-scores, puddle-scores, prism-scores, quarry-scores, ferry-scores, coil-scores, gt-coral, gt-alpine and gt-quay, each with the `.txt` extension. Nova also stores `nova-best.txt`.
+1. Use a distinct stable filename and `Board::load` for a persistent points table. Use `Board::default()` for tests and previews. Existing tables are nova-scores, acorn-scores, puddle-scores, prism-scores, quarry-scores, ferry-scores, coil-scores and volt-scores, each with the `.txt` extension. Nova also stores `nova-best.txt`.
 2. On the transition into Over or Result, call `Board::finish(points, stage)` once. The second argument can be the wave or place. Use the matching column label in `Board::draw`. The board accepts positive top-ten scores in descending order and preserves earlier ties. Do not record abandoned runs or award again on redraw.
 3. Pause before `Board::open`. While visible, route clicks and pointer affordances to the board and send key-down events to `Board::key` with both physical code and logical key. Keep simulation controls inactive. Draw the board last and honour its dirty state. Close back to the prior paused or completed state.
 4. The editor has three A–Z letters. Type logical letters, choose a position with left/right, cycle with up/down or click the arrows. Return confirms once, highlights the saved row and opens the table. Esc skips entry or closes the table. Only confirmation creates a pending save.
