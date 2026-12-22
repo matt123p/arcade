@@ -1,10 +1,20 @@
 //! A bidirectional jet shooter. Each district ends at a moving reactor.
 mod art;
+#[cfg(test)]
+mod playtest;
 use super::{Events, Input, Outcome, STEP};
 use crate::stage_ui::BossStatus;
 pub use art::{attract, explosion, lineup, marquee};
 use glam::{Vec2, vec2};
 use std::f32::consts::TAU;
+
+// Levels 2–5 each introduce one new wave enemy. Later levels add one
+// encounter mechanic at a time, independent of the rotating district art.
+const ESCORT_LEVEL: u32 = 6;
+const RING_LEVEL: u32 = 7;
+const REAR_LEVEL: u32 = 8;
+const SPLIT_LEVEL: u32 = 9;
+const REINFORCEMENT_LEVEL: u32 = 10;
 
 const ARRIVAL: f32 = 24.;
 const FIRST_REINFORCEMENT: f32 = 12.;
@@ -75,17 +85,23 @@ impl Hull {
     }
 }
 
-// Only clearing a guardian changes the roster. Waves vary the flight lanes.
-fn formation(level: u32) -> &'static [Hull] {
+// Plan each wave before applying rear attack and live threat limits.
+fn formation(level: u32, wave: usize) -> &'static [Hull] {
     use Hull::*;
     match level {
         1 => &[Dart],
         2 => &[Dart, Wasp],
         3 => &[Wasp, Squid],
-        4 => &[Dart, Wasp, Squid, Cruiser],
-        5 => &[Wasp, Squid, Tank, Cruiser],
-        6 => &[Dart, Wasp, Cruiser, Tank],
-        _ => &[Wasp, Tank, Squid, Cruiser],
+        4 => match wave % 3 {
+            0 => &[Wasp, Squid],
+            1 if wave == 4 => &[Dart, Cruiser],
+            1 => &[Dart, Wasp],
+            _ => &[Wasp],
+        },
+        5 if wave % 3 == 1 => &[Wasp, Tank],
+        5 => &[Wasp, Squid, Cruiser],
+        6.. if wave % 3 == 0 => &[Wasp, Tank],
+        _ => &[Wasp, Squid, Cruiser],
     }
 }
 
@@ -95,7 +111,24 @@ enum Path {
     Bounce { vy: f32 },
 }
 
+// One unit is a live bomb. A hull also occupies flight lanes and can fire
+// again. Count incoming enemies before they cross the edge, including a
+// surcharge for attacks from behind.
+impl Drone {
+    fn threat(&self) -> usize {
+        let weight = match self.hull {
+            Hull::Dart => 2,
+            Hull::Wasp | Hull::Escort | Hull::Shard => 3,
+            Hull::Squid => 4,
+            Hull::Tank => 5,
+            Hull::Cruiser => 6,
+        };
+        weight + usize::from(matches!(self.path, Path::Lane(_)) && self.speed > 0.)
+    }
+}
+
 struct Drone {
+    fired: bool,
     p: Vec2,
     speed: f32,
     path: Path,
@@ -118,6 +151,7 @@ struct Guardian {
 impl Guardian {
     fn escort(&self, slot: u32) -> Drone {
         Drone {
+            fired: false,
             p: self.p,
             speed: -1.,
             path: Path::Orbit { slot },
@@ -156,7 +190,7 @@ impl Flight {
     pub fn new(stage: u32) -> Self {
         Self {
             district: (stage as usize - 1) % 3,
-            level: stage.min(9),
+            level: stage.min(REINFORCEMENT_LEVEL),
             time: 0.,
             wave: 0,
             jet: vec2(204., 417.),
@@ -180,6 +214,7 @@ impl Flight {
 
     pub(super) fn next_stage(&self, stage: u32) -> Self {
         Self {
+            kills: self.kills,
             spread: self.spread.max(0.),
             rapid: self.rapid.max(0.),
             ..Self::new(stage)
@@ -229,7 +264,13 @@ impl Flight {
             if item.p.distance(self.jet) > 32. {
                 return item.age < 7.;
             }
-            let pitch = match item.power {
+            // A second pickup always fills the other pair of barrels.
+            let power = match (self.spread > 0., self.rapid > 0.) {
+                (true, false) => Power::Rapid,
+                (false, true) => Power::Spread,
+                _ => item.power,
+            };
+            let pitch = match power {
                 Power::Spread => {
                     self.spread = GUN_TIME;
                     1120.
@@ -252,12 +293,13 @@ impl Flight {
 
     fn split_core(&mut self, center: Vec2) {
         self.split = true;
-        let count = 3 + (self.level - 5) / 2;
+        let count = 3 + (self.level - SPLIT_LEVEL);
         for i in 0..count {
             let angle = TAU * (i as f32 + 0.35) / count as f32;
             let dir = Vec2::from_angle(angle);
-            let velocity = dir * (335. + 16. * (self.level - 5) as f32);
+            let velocity = dir * (310. + 10. * (self.level - SPLIT_LEVEL) as f32);
             self.drones.push(Drone {
+                fired: false,
                 p: center + dir * 52.,
                 speed: velocity.x,
                 path: Path::Bounce { vy: velocity.y },
@@ -269,30 +311,44 @@ impl Flight {
         }
     }
 
+    fn limit(&self) -> usize {
+        [9, 13, 17, 20, 23, 26, 27, 28, 29, 29][self.level as usize - 1]
+    }
+
+    fn pressure(&self) -> usize {
+        self.hostile.len()
+            + self.drones.iter().map(Drone::threat).sum::<usize>()
+            + if self.guardian.is_some() { 4 } else { 0 }
+    }
+
+    fn bomb_speed(&self) -> f32 {
+        130. + 14. * (self.level - 1).min(4) as f32 + 4. * self.level.saturating_sub(5) as f32
+    }
+
     fn spawn(&mut self) {
         if self.split {
             return;
         }
         if self.time >= ARRIVAL {
+            let available = self.limit().saturating_sub(self.pressure());
             if let Some(g) = &mut self.guardian {
-                if g.escort_count > 0 && self.time >= g.next_reinforcement {
+                if self.level >= REINFORCEMENT_LEVEL && self.time >= g.next_reinforcement {
                     g.next_reinforcement = self.time + REINFORCEMENT_INTERVAL;
                     // Refill only a vacant orbit. Leave surviving escorts in
                     // place with their current health and firing cooldown.
                     if let Some(slot) = (0..g.escort_count).find(|&slot| {
                         !self.drones.iter().any(|d| matches!(d.path, Path::Orbit { slot: occupied } if occupied == slot))
                     }) {
-                        self.drones.push(g.escort(slot));
+                        let escort = g.escort(slot);
+                        if escort.threat() <= available {
+                            self.drones.push(escort);
+                        }
                     }
                 }
             } else {
                 self.hostile.clear();
                 self.drones.clear();
-                let max = if self.level == 1 {
-                    66
-                } else {
-                    3 * (66 + 14 * (self.level - 1))
-                };
+                let max = 66 + 22 * (self.level - 1).min(4) + 10 * self.level.saturating_sub(5);
                 let guardian = Guardian {
                     p: vec2(1330., 417.),
                     hp: max,
@@ -300,11 +356,7 @@ impl Flight {
                     cooldown: 1.1,
                     volley: 0,
                     flash: 0.,
-                    escort_count: if self.level >= 3 {
-                        2 + (self.level - 3) / 2
-                    } else {
-                        0
-                    },
+                    escort_count: if self.level >= ESCORT_LEVEL { 2 } else { 0 },
                     next_reinforcement: self.time + FIRST_REINFORCEMENT,
                 };
                 self.drones
@@ -316,8 +368,19 @@ impl Flight {
         if self.wave >= 9 || self.time < self.wave as f32 * 2.5 {
             return;
         }
-        let group = formation(self.level);
-        let rear = self.level >= 4 && (self.wave + self.district) % 3 == 2;
+        let group = formation(self.level, self.wave);
+        let rear = match self.level {
+            REAR_LEVEL | SPLIT_LEVEL => self.wave == 5,
+            level if level > REAR_LEVEL => (self.wave + self.district) % 3 == 2,
+            _ => false,
+        };
+        let group = if rear {
+            // Give the player one wasp to practise reversing fire on.
+            let size = if self.level == REAR_LEVEL { 1 } else { 2 };
+            &group[..size]
+        } else {
+            group
+        };
         let dir = if rear { 1. } else { -1. };
         let center = [417., 315., 510., 360., 460.][(self.wave + self.district) % 5];
         for (j, &hull) in group.iter().enumerate() {
@@ -330,30 +393,35 @@ impl Flight {
                 Hull::Cruiser => (119., 2.4),
                 Hull::Escort | Hull::Shard => unreachable!("guardian-only enemy"),
             };
-            self.drones.push(Drone {
+            let drone = Drone {
+                fired: false,
                 p: vec2(
                     600. - dir * (if rear { 810. } else { 630. } + j as f32 * 83.),
                     lane,
                 ),
                 path: Path::Lane(lane),
-                speed: dir * (speed * (0.85 + 0.07 * (self.level - 1) as f32)),
+                speed: dir * (speed * (0.85 + 0.07 * (self.level - 1).min(5) as f32)),
                 age: 0.,
                 cooldown: delay + j as f32 * 0.35,
                 hull,
                 hp: hull.hp(),
-            });
+            };
+            if self.pressure() + drone.threat() <= self.limit() {
+                self.drones.push(drone);
+            }
         }
         self.wave += 1;
     }
 
     fn attack(&mut self) {
         let tier = (self.level - 1) as f32;
-        let speed = 130. + 18. * tier;
+        let speed = self.bomb_speed();
+        let mut available = self.limit().saturating_sub(self.pressure());
         let t = self.time - ARRIVAL;
         if let Some(g) = &mut self.guardian {
             g.p = vec2(
                 920. + 410. * (1. - t).max(0.).powi(2) + 68. * (t * 1.4).sin(),
-                417. + (110. + 12. * tier.min(5.)) * (t * (0.58 + 0.06 * tier)).sin(),
+                417. + (110. + 12. * tier.min(5.)) * (t * (0.58 + 0.06 * tier.min(4.))).sin(),
             );
         }
         for d in &mut self.drones {
@@ -407,6 +475,12 @@ impl Flight {
                     Hull::Escort => (&[0.], 4.2),
                     Hull::Shard => (&[0.], 2.8),
                 };
+                if angles.len() > available {
+                    d.cooldown = 0.25;
+                    continue;
+                }
+                available -= angles.len();
+                d.fired = true;
                 let aim = (self.jet - d.p).to_angle();
                 for offset in angles {
                     self.hostile.push(Shot {
@@ -427,15 +501,24 @@ impl Flight {
             return;
         }
         let aim = (self.jet - g.p).to_angle();
-        let (n, start, interval, delay) = match self.district {
-            0 if self.level == 1 => (1, aim, 0., 1.8),
-            1 if self.level == 2 => (6, t * 0.55, TAU / 6., 1.6),
-            2 if self.level == 3 => (3, aim - 0.32, 0.32, 1.35),
-            0 => (5, aim - 0.48, 0.24, 1.15),
-            1 => (14, t * 0.7, TAU / 14., 1.),
-            _ if g.volley % 4 == 3 => (18, t, TAU / 18., 1.1),
-            _ => (3, aim - 0.16, 0.16, 0.55),
+        // Reuse familiar wave attacks until rings are the new lesson.
+        let (n, start, interval, delay) = match self.level {
+            1 | 2 => (1, aim, 0., 1.8 - tier * 0.2),
+            3 | 4 => (2, aim - 0.19, 0.38, 1.4),
+            RING_LEVEL => (6, t * 0.55, TAU / 6., 1.6),
+            level if level > RING_LEVEL && (level == SPLIT_LEVEL || self.district == 1) => {
+                (8, t * 0.65, TAU / 8., 1.25)
+            }
+            level if level > RING_LEVEL && self.district == 2 && g.volley % 4 == 3 => {
+                (10, t, TAU / 10., 1.3)
+            }
+            _ => (3, aim - 0.28, 0.28, 1.25),
         };
+        // Keep fans and rings intact, delaying them until there is room.
+        if n > available {
+            g.cooldown = 0.2;
+            return;
+        }
         for i in 0..n {
             self.hostile.push(Shot {
                 p: g.p,
@@ -475,21 +558,15 @@ impl Flight {
             self.facing = if input.reverse { -1. } else { 1. };
             for dir in [-1., 1.] {
                 if (dir < 0. && input.reverse) || (dir > 0. && input.fire) {
-                    let angles: &[f32] = if self.spread > 0. {
-                        &[-194., -19., 19., 194.]
-                    } else {
-                        &[-19., 19.]
+                    let guns: &[(f32, f32)] = match (self.spread > 0., self.rapid > 0.) {
+                        (false, false) => &[(0., 0.)],
+                        (true, true) => &[(-18., -116.), (-10., -10.), (10., 10.), (18., 116.)],
+                        (true, false) => &[(-12., -10.), (12., 10.)],
+                        (false, true) => &[(-10., -10.), (10., 10.)],
                     };
-                    for &vy in angles {
-                        let barrel = if vy.abs() > 100. {
-                            18.
-                        } else if self.rapid > 0. {
-                            10.
-                        } else {
-                            6.
-                        };
+                    for &(barrel, vy) in guns {
                         self.shots.push(Shot {
-                            p: self.jet + vec2(dir * 22., vy.signum() * barrel) * scale,
+                            p: self.jet + vec2(dir * 22., barrel) * scale,
                             velocity: vec2(dir * 910., vy),
                         });
                     }
@@ -522,11 +599,9 @@ impl Flight {
         let mut damage = if pulse { 18 } else { 0 };
         self.shots.retain_mut(|b| {
             b.p += b.velocity * STEP;
-            if let Some(d) = self
-                .drones
-                .iter_mut()
-                .find(|d| d.hp > 0 && d.p.distance(b.p) < d.hull.radius())
-            {
+            if let Some(d) = self.drones.iter_mut().find(|d| {
+                d.hp > 0 && (0. ..=1200.).contains(&d.p.x) && d.p.distance(b.p) < d.hull.radius()
+            }) {
                 d.hp -= 1;
                 return false;
             }
@@ -538,19 +613,29 @@ impl Flight {
             }
             (0. ..=1200.).contains(&b.p.x) && (84. ..=750.).contains(&b.p.y)
         });
+        let speed = self.bomb_speed();
         self.drones.retain(|d| {
             if d.hp > 0 {
                 return true;
             }
             if (0. ..=1200.).contains(&d.p.x) {
-                if self.kills.is_multiple_of(DROP_INTERVAL) {
-                    self.pickups.push(Pickup {
+                // A gun kill trades a still-unfired drone for one aimed bomb.
+                // Pulses stay safe, and close kills never create unavoidable hits.
+                let delta = self.jet - d.p;
+                if !pulse && !d.fired && matches!(d.path, Path::Lane(_)) && delta.length() > 170. {
+                    self.hostile.push(Shot {
                         p: d.p,
-                        power: [Power::Spread, Power::Rapid][self.kills / DROP_INTERVAL % 2],
-                        age: 0.,
+                        velocity: delta.normalize() * speed,
                     });
                 }
                 self.kills += 1;
+                if self.kills.is_multiple_of(DROP_INTERVAL) {
+                    self.pickups.push(Pickup {
+                        p: d.p,
+                        power: [Power::Rapid, Power::Spread][self.kills / DROP_INTERVAL % 2],
+                        age: 0.,
+                    });
+                }
             }
             e.points += match d.hull {
                 Hull::Cruiser => 600,
@@ -573,7 +658,8 @@ impl Flight {
         {
             let previous = g.hp;
             g.hp = g.hp.saturating_sub(damage);
-            if previous > g.max / 2 && g.hp <= g.max / 2 && g.hp > 0 {
+            if self.kills >= DROP_INTERVAL && previous > g.max / 2 && g.hp <= g.max / 2 && g.hp > 0
+            {
                 self.pickups.push(Pickup {
                     p: g.p,
                     power: [Power::Rapid, Power::Spread, Power::Spread][self.district],
@@ -594,7 +680,7 @@ impl Flight {
                 let center = g.p;
                 self.guardian = None;
                 self.drones.clear();
-                if self.level >= 5 {
+                if self.level >= SPLIT_LEVEL {
                     self.split_core(center);
                     self.grace = self.grace.max(0.65);
                     return Outcome::Play;
@@ -673,46 +759,119 @@ mod tests {
     use crate::cabinets::{Cabinet, Kind, World};
 
     #[test]
-    fn each_level_keeps_the_same_roster_and_speeds_until_the_guardian() {
-        for level in 1..=9 {
-            let mut v = Flight::new(level);
-            let mut speeds = Vec::new();
+    fn level_four_introduces_one_cruiser() {
+        let mut v = Flight::new(4);
+        let (mut total, mut rear, mut cruisers) = (0, 0, 0);
+        for wave in 0..9 {
+            v.time = wave as f32 * 2.5;
+            v.drones.clear();
+            v.spawn();
+            assert!(v.drones.len() <= 2);
+            total += v.drones.len();
+            rear += v.drones.iter().filter(|d| d.speed > 0.).count();
+            cruisers += v
+                .drones
+                .iter()
+                .filter(|d| d.hull == Hull::Cruiser && d.speed < 0.)
+                .count();
+        }
+        assert_eq!((total, rear, cruisers), (15, 0, 1));
+    }
+
+    #[test]
+    fn wave_enemy_and_left_entry_unlocks_follow_the_level_schedule() {
+        for stage in 1..=13 {
+            let mut v = Flight::new(stage);
+            let mut rear = 0;
+            let mut hulls = Vec::new();
             for wave in 0..9 {
                 v.time = wave as f32 * 2.5;
                 v.drones.clear();
                 v.spawn();
-                let hulls: Vec<_> = v.drones.iter().map(|d| d.hull).collect();
-                assert_eq!(hulls, formation(level));
-                let current: Vec<_> = v.drones.iter().map(|d| d.speed.abs()).collect();
-                if wave == 0 {
-                    speeds = current;
-                } else {
-                    assert_eq!(current, speeds);
+                for d in &v.drones {
+                    if d.p.x < 0. {
+                        assert!(d.speed > 0.);
+                        if stage == 8 {
+                            assert_eq!(d.hull, Hull::Wasp);
+                        }
+                        rear += 1;
+                    } else {
+                        assert!(d.p.x > 1200. && d.speed < 0.);
+                    }
+                    hulls.push(d.hull);
                 }
-                if level < 4 {
-                    assert!(v.drones.iter().all(|d| d.speed < 0.));
+            }
+            assert_eq!(
+                rear,
+                match stage {
+                    1..=7 => 0,
+                    8 => 1,
+                    9 => 2,
+                    _ => 6,
+                }
+            );
+            for (first, hull) in [
+                (2, Hull::Wasp),
+                (3, Hull::Squid),
+                (4, Hull::Cruiser),
+                (5, Hull::Tank),
+            ] {
+                if stage <= first {
+                    assert_eq!(hulls.contains(&hull), stage == first);
                 }
             }
         }
     }
 
     #[test]
-    fn first_level_is_unarmed_and_has_time_to_collect_spread() {
+    fn stationary_fire_draws_a_countershot_even_on_level_one() {
         let mut v = Flight::new(1);
         let mut e = Events::default();
         let input = Input {
             fire: true,
             ..Default::default()
         };
-        for _ in 0..120 * 23 {
-            v.step(&input, &mut e);
-            assert!(v.hostile.is_empty());
-            if (7. ..8.).contains(&v.time) {
-                assert!(v.spread > 0.);
+        for _ in 0..120 * 12 {
+            if matches!(v.step(&input, &mut e), Outcome::Crash(_)) {
+                assert!(v.kills > 0 && v.pickups.is_empty());
+                return;
             }
-            assert!(v.drones.iter().all(|d| d.hull == Hull::Dart));
         }
-        assert!(v.kills > 0);
+        panic!("a stationary jet escaped");
+    }
+
+    #[test]
+    fn a_close_or_already_fired_drone_does_not_counterattack() {
+        for (distance, fired) in [(100., false), (500., true)] {
+            let mut v = Flight::new(1);
+            v.spawn();
+            let d = &mut v.drones[0];
+            d.p.x = v.jet.x + distance;
+            d.fired = fired;
+            d.hp = 0;
+            v.step(&Input::default(), &mut Events::default());
+            assert!(v.hostile.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_full_budget_delays_the_whole_volley() {
+        let mut v = Flight::new(7);
+        v.time = ARRIVAL + 1.;
+        v.spawn();
+        v.guardian.as_mut().unwrap().cooldown = 0.;
+        v.hostile.resize_with(v.limit() - v.pressure(), || Shot {
+            p: Vec2::ZERO,
+            velocity: Vec2::ZERO,
+        });
+        v.attack();
+        assert_eq!(v.guardian.as_ref().unwrap().volley, 0);
+        assert_eq!(v.pressure(), v.limit());
+        v.hostile.clear();
+        for _ in 0..30 {
+            v.attack();
+        }
+        assert_eq!(v.hostile.len(), 6);
     }
 
     #[test]
@@ -724,8 +883,9 @@ mod tests {
             (Hull::Tank, 3),
             (Hull::Cruiser, 4),
         ] {
-            let mut v = Flight::new(1);
+            let mut v = Flight::new(2);
             v.spawn();
+            v.drones.truncate(1);
             let d = &mut v.drones[0];
             d.hull = hull;
             d.cooldown = 0.;
@@ -772,7 +932,7 @@ mod tests {
         v.spread = STEP;
         v.reload = 0.;
         v.step(&both, &mut e);
-        assert_eq!(v.shots.len(), 4);
+        assert_eq!(v.shots.len(), 2);
         assert!(v.reload > 0.11);
     }
 
@@ -816,10 +976,11 @@ mod tests {
                 d.hp = 0;
             }
             v.step(&Input::default(), &mut e);
+            assert_eq!(v.pickups.len(), (wave + 1) / DROP_INTERVAL);
         }
         assert_eq!(
             v.pickups.iter().map(|p| p.power).collect::<Vec<_>>(),
-            [Power::Spread, Power::Rapid]
+            [Power::Spread]
         );
         v.pickups.clear();
         v.time = ARRIVAL;
@@ -839,6 +1000,57 @@ mod tests {
     }
 
     #[test]
+    fn an_early_guardian_bonus_cannot_bypass_the_eighth_kill() {
+        let mut v = Flight::new(1);
+        v.kills = 7;
+        v.time = ARRIVAL;
+        v.spawn();
+        let g = v.guardian.as_mut().unwrap();
+        g.hp = g.max / 2 + 1;
+        v.charge = FULL;
+        v.step(
+            &Input {
+                pulse: true,
+                ..Default::default()
+            },
+            &mut Events::default(),
+        );
+        assert!(v.pickups.is_empty());
+        let mut next = v.next_stage(2);
+        next.spawn();
+        next.drones[0].p.x = 600.;
+        next.drones[0].hp = 0;
+        next.step(&Input::default(), &mut Events::default());
+        assert_eq!(next.pickups.len(), 1);
+    }
+
+    #[test]
+    fn repeated_pickups_progress_from_single_to_twin_to_narrow_fan() {
+        let mut v = Flight::new(1);
+        let mut e = Events::default();
+        for expected in [1, 2, 4] {
+            if expected > 1 {
+                v.pickups.push(Pickup {
+                    p: v.jet,
+                    power: Power::Spread,
+                    age: 0.,
+                });
+            }
+            v.shots.clear();
+            v.reload = 0.;
+            v.step(
+                &Input {
+                    fire: true,
+                    ..Default::default()
+                },
+                &mut e,
+            );
+            assert_eq!(v.shots.len(), expected);
+            assert!(v.shots.iter().all(|b| b.velocity.y.abs() <= 116.));
+        }
+    }
+
+    #[test]
     fn dual_fire_and_pulse_have_separate_costs() {
         let mut v = Flight::new(1);
         let mut e = Events::default();
@@ -850,8 +1062,8 @@ mod tests {
             },
             &mut e,
         );
-        assert_eq!(v.shots.iter().filter(|b| b.velocity.x < 0.).count(), 2);
-        assert_eq!(v.shots.iter().filter(|b| b.velocity.x > 0.).count(), 2);
+        assert_eq!(v.shots.iter().filter(|b| b.velocity.x < 0.).count(), 1);
+        assert_eq!(v.shots.iter().filter(|b| b.velocity.x > 0.).count(), 1);
         let pulse = Input {
             pulse: true,
             ..Default::default()
@@ -906,7 +1118,7 @@ mod tests {
             let World::Volt(v) = &mut c.world else {
                 unreachable!()
             };
-            assert_eq!(v.shots.len(), 2);
+            assert_eq!(v.shots.len(), 1);
             c.tick(BREAK_TIME + 0.05, None);
             let World::Volt(v) = &mut c.world else {
                 unreachable!()
@@ -962,7 +1174,7 @@ mod tests {
 
     #[test]
     fn pause_freezes_reinforcement_timer() {
-        let mut c = Cabinet::new(Kind::Volt, 3);
+        let mut c = Cabinet::new(Kind::Volt, 10);
         c.start();
         let World::Volt(v) = &mut c.world else {
             unreachable!()
@@ -987,7 +1199,7 @@ mod tests {
 
     #[test]
     fn long_fights_refill_one_empty_orbit_at_a_time() {
-        for stage in 1..=9 {
+        for stage in 1..=12 {
             let mut v = Flight::new(stage);
             v.time = ARRIVAL;
             v.spawn();
@@ -997,6 +1209,11 @@ mod tests {
             v.spawn();
             assert!(v.drones.is_empty());
             v.time = ARRIVAL + FIRST_REINFORCEMENT;
+            if stage < 10 {
+                v.spawn();
+                assert!(v.drones.is_empty());
+                continue;
+            }
             for expected in 1..=count + 1 {
                 v.spawn();
                 v.spawn();
@@ -1025,7 +1242,7 @@ mod tests {
 
     #[test]
     fn escorts_orbit_and_shards_survive_respawn_until_destroyed() {
-        for level in 3..=9 {
+        for level in 6..=10 {
             let mut v = Flight::new(level);
             let mut e = Events::default();
             v.time = ARRIVAL + 1.;
@@ -1043,7 +1260,7 @@ mod tests {
                 velocity: Vec2::ZERO,
             });
             let result = v.step(&Input::default(), &mut e);
-            if level < 5 {
+            if level < 9 {
                 assert!(matches!(result, Outcome::Clear));
                 continue;
             }
@@ -1088,7 +1305,17 @@ mod tests {
 
     #[test]
     fn guardian_volley_and_clear_for_each_district() {
-        for (stage, count) in [(1, 1), (2, 6), (3, 3), (4, 5), (5, 14)] {
+        for (stage, count) in [
+            (1, 1),
+            (2, 1),
+            (3, 2),
+            (4, 2),
+            (5, 3),
+            (6, 3),
+            (7, 6),
+            (8, 8),
+            (9, 8),
+        ] {
             let mut c = Cabinet::new(Kind::Volt, stage);
             c.start();
             c.lives = 2;
@@ -1097,13 +1324,14 @@ mod tests {
             };
             v.time = ARRIVAL + 1.;
             v.spawn();
-            let expected_hp = [66, 240, 282, 324, 366][stage as usize - 1];
+            let expected_hp = [66, 88, 110, 132, 154, 164, 174, 184, 194][stage as usize - 1];
             assert_eq!(v.guardian.as_ref().unwrap().hp, expected_hp);
             let escorts = v.drones.len();
-            assert_eq!(escorts, [0, 0, 2, 2, 3][stage as usize - 1]);
+            assert_eq!(escorts, [0, 0, 0, 0, 0, 2, 2, 2, 2][stage as usize - 1]);
             v.guardian.as_mut().unwrap().cooldown = 0.;
             v.attack();
             assert_eq!(v.hostile.len(), count);
+            v.hostile.clear();
             let delay = v.guardian.as_ref().unwrap().cooldown;
             v.guardian.as_mut().unwrap().hp = 18;
             v.guardian.as_mut().unwrap().cooldown = 0.;
@@ -1114,7 +1342,7 @@ mod tests {
             c.step();
             let mut expected_points = 4000 + escorts as u32 * 350;
             assert_eq!(c.events.bursts.len(), 12 + escorts);
-            if stage >= 5 {
+            if stage >= 9 {
                 assert_eq!(c.clear, 0.);
                 let World::Volt(v) = &mut c.world else {
                     unreachable!()
@@ -1155,13 +1383,15 @@ mod tests {
 
     #[test]
     fn all_waves_and_guardians_are_reachable_and_vulnerable_to_gunfire() {
-        for stage in 1..=9 {
+        for stage in 1..=12 {
             let mut v = Flight::new(stage);
             let mut e = Events::default();
             let mut cleared = false;
             for _ in 0..120 * 180 {
                 let input = v.demo();
-                match v.step(&input, &mut e) {
+                let outcome = v.step(&input, &mut e);
+                assert!(v.pressure() <= v.limit());
+                match outcome {
                     Outcome::Clear => {
                         cleared = true;
                         break;

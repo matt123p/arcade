@@ -20,7 +20,8 @@ use crate::{
 use glam::Vec2;
 use winit::keyboard::{Key, KeyCode};
 
-const STEP: f32 = 1. / 120.;
+const TICKS_PER_SECOND: u32 = 120;
+const STEP: f32 = 1. / TICKS_PER_SECOND as f32;
 const TRACKS: &[Theme] = &[
     Theme::Heroes,
     Theme::Stars,
@@ -187,6 +188,7 @@ enum Outcome {
 
 #[derive(PartialEq)]
 struct Display {
+    flight_seconds: Option<u32>,
     boss_status: Option<stage_ui::BossStatus>,
     hud: Hud,
     count: usize,
@@ -206,6 +208,7 @@ pub struct Cabinet {
     input: Input,
     elapsed: f32,
     time: f32,
+    played_ticks: u32,
     board: Board,
     mouse: Vec2,
     muted: bool,
@@ -228,6 +231,7 @@ impl Cabinet {
             events: Events::default(),
             elapsed: 0.,
             time: 0.,
+            played_ticks: 0,
             board: Board::default(),
             mouse: Vec2::splat(-100.),
             muted: false,
@@ -282,6 +286,7 @@ impl Cabinet {
         self.hit = None;
         self.clear = 0.;
         self.time = 0.;
+        self.played_ticks = 0;
         self.elapsed = 0.;
         self.input = Input::default();
         self.events = Events::default();
@@ -391,6 +396,9 @@ impl Cabinet {
         }
         false
     }
+    fn flight_seconds(&self) -> Option<u32> {
+        (self.kind == Kind::Volt).then_some(self.played_ticks / TICKS_PER_SECOND)
+    }
     fn step(&mut self) {
         if self.paused() || self.board.visible() {
             return;
@@ -408,7 +416,11 @@ impl Cabinet {
                 self.hit = None;
                 if self.lives == 0 {
                     self.phase = Phase::Over;
-                    self.board.finish(self.events.points, self.stage);
+                    self.board.finish_with_time(
+                        self.events.points,
+                        self.stage,
+                        self.flight_seconds(),
+                    );
                 } else {
                     self.world.respawn();
                 }
@@ -430,6 +442,7 @@ impl Cabinet {
             }
             return;
         }
+        self.played_ticks += 1;
         let outcome = match &mut self.world {
             World::Quarry(q) => q.step(&self.input, &mut self.events),
             World::Ferry(f) => f.step(&self.input, &mut self.events),
@@ -497,7 +510,7 @@ impl Cabinet {
                 let (stat, count) = v.meter();
                 (
                     0x1b103c,
-                    "Extra guns absorb one bomb hit. Avoid alien collisions.",
+                    "Dodge return fire. Every eight kills drop a gun upgrade.",
                     "Six kills charge a pulse. Press C to wipe out enemy fire.",
                     "Arrows Move    Z Left    X Right    C Pulse",
                     stat,
@@ -525,6 +538,7 @@ impl Cabinet {
             hover: stage_ui::button(self.mouse, self.phase),
         };
         let display = Display {
+            flight_seconds: self.flight_seconds(),
             boss_status: match &self.world {
                 World::Volt(v) => v.boss_status(),
                 _ => None,
@@ -548,6 +562,7 @@ impl Cabinet {
                 });
             let style = stage_ui::Style::Cabinet {
                 boss_status: display.boss_status,
+                flight_seconds: display.flight_seconds,
                 bg,
                 name: self.kind.title(),
                 desc,
@@ -701,6 +716,30 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn flight_clock_counts_only_active_play_across_stages() {
+        let mut c = Cabinet::new(Kind::Volt, 1);
+        c.tick(1., None);
+        assert_eq!(c.flight_seconds(), Some(0));
+        c.start();
+        for _ in 0..TICKS_PER_SECOND {
+            c.step();
+        }
+        c.pause();
+        c.tick(2., None);
+        assert_eq!(c.flight_seconds(), Some(1));
+        press(&mut c, KeyP);
+        c.clear = STEP;
+        c.step();
+        assert_eq!(c.stage, 2);
+        for _ in 0..TICKS_PER_SECOND {
+            c.step();
+        }
+        assert_eq!(c.flight_seconds(), Some(2));
+        c.restart();
+        assert_eq!(c.flight_seconds(), Some(0));
+    }
+
     #[test]
     fn focus_home_and_scoreboards_preserve_each_run() {
         for k in Kind::ALL {

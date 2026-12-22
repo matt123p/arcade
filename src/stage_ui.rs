@@ -16,6 +16,7 @@ pub enum BossStatus {
 pub enum Style {
     Cabinet {
         boss_status: Option<BossStatus>,
+        flight_seconds: Option<u32>,
         bg: u32,
         name: &'static str,
         desc: &'static str,
@@ -150,6 +151,22 @@ fn header(c: &mut Canvas, f: &Fonts, h: &Hud, board: &Board, style: &Style, bg: 
     } else {
         c.text(font, "STAGE", 622., 24., 12., GOLD, 2.);
         c.text(font, &format!("{:02}", h.stage), 622., 55., 26., PAPER, 1.);
+    }
+    if let Style::Cabinet {
+        flight_seconds: Some(seconds),
+        ..
+    } = style
+    {
+        c.text(font, "TIME", 900., 24., 12., GOLD, 2.);
+        c.text(
+            font,
+            &crate::canvas::timer(*seconds),
+            900.,
+            55.,
+            18.,
+            PAPER,
+            0.,
+        );
     }
     for i in 0..3 {
         let x = 770. + i as f32 * 34.;
@@ -344,7 +361,19 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         c.fill(&rounded(377., 357., 446., 86., 21.), bg, 247);
         c.text(&f.serif, notice, 600., 400., 36., GOLD, 0.);
     }
-    board.draw(&mut c, f, &name.to_uppercase(), "STAGE");
+    board.draw(
+        &mut c,
+        f,
+        &name.to_uppercase(),
+        "STAGE",
+        matches!(
+            style,
+            Style::Cabinet {
+                flight_seconds: Some(_),
+                ..
+            }
+        ),
+    );
     c.img
 }
 
@@ -371,7 +400,8 @@ mod tests {
                 &hud,
                 &board,
                 Style::Cabinet {
-                    boss_status: Some(BossStatus::Guardian(282, 282)),
+                    boss_status: Some(BossStatus::Guardian(110, 110)),
+                    flight_seconds: Some(95),
                     bg: 0x1b103c,
                     name: "Volt Vixen",
                     desc: "",

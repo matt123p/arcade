@@ -531,7 +531,7 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
             Phase::Playing => {}
         }
     }
-    board.draw(&mut c, f, "PRISM BREAK", "COURT");
+    board.draw(&mut c, f, "PRISM BREAK", "COURT", false);
     c.img
 }
 

@@ -446,6 +446,6 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
     } else {
         c.text(&f.sans,"A / D  or  ←  →  to steer    ·    Hold Space to fire    ·    Drag to steer and fire    ·    B for lights    ·    P to pause    ·    L for scores    ·    Esc for Arcade",600.,776.,15.,0xd4d7ff,0.);
     }
-    board.draw(&mut c, f, "NOVA PATROL", "WAVE");
+    board.draw(&mut c, f, "NOVA PATROL", "WAVE", false);
     c.img
 }

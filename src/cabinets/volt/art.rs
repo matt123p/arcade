@@ -653,7 +653,7 @@ impl Flight {
         }
         for b in &self.shots {
             let a = b.p - b.velocity * 0.036;
-            let tint = if b.velocity.y.abs() > 100. {
+            let tint = if b.velocity.y.abs() > 100. || (self.spread > 0. && self.rapid <= 0.) {
                 0x87ff65
             } else if self.rapid > 0. {
                 GOLD

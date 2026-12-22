@@ -23,6 +23,7 @@ struct Row {
     initials: [u8; 3],
     points: u32,
     stage: u32,
+    seconds: Option<u32>,
 }
 impl Row {
     fn name(&self) -> &str {
@@ -33,6 +34,10 @@ impl Row {
         let initials: [u8; 3] = fields.next()?.as_bytes().try_into().ok()?;
         let points = fields.next()?.parse().ok()?;
         let stage = fields.next()?.parse().ok()?;
+        let seconds = match fields.next() {
+            Some(s) => Some(s.parse().ok()?),
+            None => None,
+        };
         (initials.iter().all(u8::is_ascii_uppercase)
             && points > 0
             && stage > 0
@@ -41,6 +46,7 @@ impl Row {
             initials,
             points,
             stage,
+            seconds,
         })
     }
 }
@@ -79,7 +85,11 @@ impl Board {
     fn encode(&self) -> String {
         let mut data = String::new();
         for r in &self.rows {
-            writeln!(data, "{} {} {}", r.name(), r.points, r.stage).unwrap();
+            write!(data, "{} {} {}", r.name(), r.points, r.stage).unwrap();
+            if let Some(seconds) = r.seconds {
+                write!(data, " {seconds}").unwrap();
+            }
+            data.push('\n');
         }
         data
     }
@@ -109,12 +119,16 @@ impl Board {
         i
     }
     pub fn finish(&mut self, points: u32, stage: u32) {
+        self.finish_with_time(points, stage, None);
+    }
+    pub fn finish_with_time(&mut self, points: u32, stage: u32, seconds: Option<u32>) {
         if points > 0 && self.rank(points) < LIMIT {
             self.view = View::Initials {
                 row: Row {
                     initials: default_initials(),
                     points,
                     stage,
+                    seconds,
                 },
                 cursor: 0,
             };
@@ -209,7 +223,7 @@ impl Board {
         }
         self.confirm();
     }
-    pub fn draw(&self, c: &mut Canvas, f: &Fonts, title: &str, stage: &str) {
+    pub fn draw(&self, c: &mut Canvas, f: &Fonts, title: &str, stage: &str, timed: bool) {
         const DARK: u32 = 0x0c1531;
         let text = &f.sans;
         let button = |c: &mut Canvas, y, label: &str| {
@@ -242,6 +256,17 @@ impl Board {
                     GOLD,
                     2.,
                 );
+                if let Some(seconds) = row.seconds {
+                    c.text(
+                        text,
+                        &format!("TIME   {}", crate::canvas::timer(seconds)),
+                        600.,
+                        308.,
+                        18.,
+                        MINT,
+                        1.,
+                    );
+                }
                 for i in 0..3 {
                     let x = 494. + i as f32 * 106.;
                     let hot = i == *cursor;
@@ -285,13 +310,22 @@ impl Board {
             }
             View::Table(selected) => {
                 c.text(text, "HIGH SCORES", 600., 157., 33., PAPER, 3.);
+                let (rank, name, level) = if timed {
+                    (372., 468., 564.)
+                } else {
+                    (383., 511., 647.)
+                };
+                let time = 664.;
                 for (x, s) in [
-                    (383., "RANK"),
-                    (511., "NAME"),
-                    (647., stage),
+                    (rank, "RANK"),
+                    (name, "NAME"),
+                    (level, stage),
                     (790., "SCORE"),
                 ] {
                     c.text(text, s, x, 211., 13., MINT, 2.);
+                }
+                if timed {
+                    c.text(text, "TIME", time, 211., 13., MINT, 2.);
                 }
                 for i in 0..LIMIT {
                     let y = 249. + 39. * i as f32;
@@ -304,13 +338,23 @@ impl Board {
                         );
                     }
                     let col = if i < 3 { GOLD } else { PAPER };
-                    c.text(text, &format!("{:02}", i + 1), 383., y, 17., col, 1.);
+                    c.text(text, &format!("{:02}", i + 1), rank, y, 17., col, 1.);
+                    if timed {
+                        let duration = self
+                            .rows
+                            .get(i)
+                            .and_then(|r| r.seconds)
+                            .map(crate::canvas::timer)
+                            .unwrap_or_else(|| "—".into());
+                        let tint = if i < self.rows.len() { col } else { 0x536889 };
+                        c.text(text, &duration, time, y, 17., tint, 0.);
+                    }
                     if let Some(r) = self.rows.get(i) {
-                        c.text(text, r.name(), 511., y, 20., col, 3.);
-                        c.text(text, &format!("{:02}", r.stage), 647., y, 18., col, 1.);
+                        c.text(text, r.name(), name, y, 20., col, 3.);
+                        c.text(text, &format!("{:02}", r.stage), level, y, 18., col, 1.);
                         c.text(text, &format!("{:06}", r.points), 790., y, 18., col, 1.);
                     } else {
-                        for x in [511., 647., 790.] {
+                        for x in [name, level, 790.] {
                             c.text(text, "—", x, y, 16., 0x536889, 0.);
                         }
                     }
@@ -328,6 +372,16 @@ mod tests {
     use glam::vec2;
     use winit::keyboard::NamedKey;
     const ENTER: Key = Key::Named(NamedKey::Enter);
+
+    #[test]
+    fn timed_scores_keep_legacy_rows_and_rank_by_points() {
+        let mut b = Board::decode("OLD 480 3");
+        b.finish_with_time(500, 2, Some(87));
+        b.key(KeyCode::Enter, &ENTER);
+        let saved = b.encode();
+        assert!(saved.ends_with(" 500 2 87\nOLD 480 3\n"));
+        assert_eq!(Board::decode(&saved).rows, b.rows);
+    }
 
     #[test]
     fn typing_uses_logical_letters_and_confirm_only_saves_once() {
