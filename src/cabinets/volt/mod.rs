@@ -8,13 +8,12 @@ pub use art::{attract, explosion, lineup, marquee};
 use glam::{Vec2, vec2};
 use std::f32::consts::TAU;
 
-// Levels 2–5 each introduce one new wave enemy. Later levels add one
-// encounter mechanic at a time, independent of the rotating district art.
-const ESCORT_LEVEL: u32 = 6;
-const RING_LEVEL: u32 = 7;
+// Pair wave and guardian challenges independently of the rotating district art.
+const ESCORT_LEVEL: u32 = 4;
+const SPLIT_LEVEL: u32 = 6;
+const REINFORCEMENT_LEVEL: u32 = 7;
 const REAR_LEVEL: u32 = 8;
-const SPLIT_LEVEL: u32 = 9;
-const REINFORCEMENT_LEVEL: u32 = 10;
+const LIMITS: [usize; 10] = [9, 13, 17, 20, 23, 26, 27, 28, 29, 29];
 
 const ARRIVAL: f32 = 24.;
 const FIRST_REINFORCEMENT: f32 = 12.;
@@ -190,7 +189,7 @@ impl Flight {
     pub fn new(stage: u32) -> Self {
         Self {
             district: (stage as usize - 1) % 3,
-            level: stage.min(REINFORCEMENT_LEVEL),
+            level: stage.min(LIMITS.len() as u32),
             time: 0.,
             wave: 0,
             jet: vec2(204., 417.),
@@ -293,11 +292,11 @@ impl Flight {
 
     fn split_core(&mut self, center: Vec2) {
         self.split = true;
-        let count = 3 + (self.level - SPLIT_LEVEL);
+        let count = 2 + (self.level - SPLIT_LEVEL) / 2;
         for i in 0..count {
             let angle = TAU * (i as f32 + 0.35) / count as f32;
             let dir = Vec2::from_angle(angle);
-            let velocity = dir * (310. + 10. * (self.level - SPLIT_LEVEL) as f32);
+            let velocity = dir * (280. + 10. * (self.level - SPLIT_LEVEL) as f32);
             self.drones.push(Drone {
                 fired: false,
                 p: center + dir * 52.,
@@ -312,7 +311,7 @@ impl Flight {
     }
 
     fn limit(&self) -> usize {
-        [9, 13, 17, 20, 23, 26, 27, 28, 29, 29][self.level as usize - 1]
+        LIMITS[self.level as usize - 1]
     }
 
     fn pressure(&self) -> usize {
@@ -348,7 +347,7 @@ impl Flight {
             } else {
                 self.hostile.clear();
                 self.drones.clear();
-                let max = 66 + 22 * (self.level - 1).min(4) + 10 * self.level.saturating_sub(5);
+                let max = 66 + 22 * (self.level - 1).min(3) + 6 * self.level.saturating_sub(4);
                 let guardian = Guardian {
                     p: vec2(1330., 417.),
                     hp: max,
@@ -356,7 +355,11 @@ impl Flight {
                     cooldown: 1.1,
                     volley: 0,
                     flash: 0.,
-                    escort_count: if self.level >= ESCORT_LEVEL { 2 } else { 0 },
+                    escort_count: match self.level {
+                        REAR_LEVEL.. => 2,
+                        ESCORT_LEVEL.. => 1,
+                        _ => 0,
+                    },
                     next_reinforcement: self.time + FIRST_REINFORCEMENT,
                 };
                 self.drones
@@ -370,7 +373,7 @@ impl Flight {
         }
         let group = formation(self.level, self.wave);
         let rear = match self.level {
-            REAR_LEVEL | SPLIT_LEVEL => self.wave == 5,
+            REAR_LEVEL | 9 => self.wave == 5,
             level if level > REAR_LEVEL => (self.wave + self.district) % 3 == 2,
             _ => false,
         };
@@ -473,6 +476,7 @@ impl Flight {
                     Hull::Tank => (&[-0.32, 0., 0.32], 2.65),
                     Hull::Cruiser => (&[-0.42, -0.14, 0.14, 0.42], 2.4),
                     Hull::Escort => (&[0.], 4.2),
+                    Hull::Shard if self.level == SPLIT_LEVEL => continue,
                     Hull::Shard => (&[0.], 2.8),
                 };
                 if angles.len() > available {
@@ -501,17 +505,14 @@ impl Flight {
             return;
         }
         let aim = (self.jet - g.p).to_angle();
-        // Reuse familiar wave attacks until rings are the new lesson.
         let (n, start, interval, delay) = match self.level {
-            1 | 2 => (1, aim, 0., 1.8 - tier * 0.2),
-            3 | 4 => (2, aim - 0.19, 0.38, 1.4),
-            RING_LEVEL => (6, t * 0.55, TAU / 6., 1.6),
-            level if level > RING_LEVEL && (level == SPLIT_LEVEL || self.district == 1) => {
-                (8, t * 0.65, TAU / 8., 1.25)
-            }
-            level if level > RING_LEVEL && self.district == 2 && g.volley % 4 == 3 => {
-                (10, t, TAU / 10., 1.3)
-            }
+            1 => (1, aim, 0., 1.8),
+            2 => (2, aim - 0.19, 0.38, 1.6),
+            3 | 4 => (6, t * 0.55, TAU / 6., 1.6),
+            6 | 7 if g.volley % 3 != 2 => (6, t, TAU / 6., 1.55),
+            8 | 9 if g.volley % 3 != 2 => (8, t * 0.65, TAU / 8., 1.25),
+            10 if self.district == 1 => (8, t * 0.65, TAU / 8., 1.25),
+            10 if self.district == 2 && g.volley % 4 == 3 => (10, t, TAU / 10., 1.3),
             _ => (3, aim - 0.28, 0.28, 1.25),
         };
         // Keep fans and rings intact, delaying them until there is room.
@@ -856,7 +857,7 @@ mod tests {
 
     #[test]
     fn a_full_budget_delays_the_whole_volley() {
-        let mut v = Flight::new(7);
+        let mut v = Flight::new(3);
         v.time = ARRIVAL + 1.;
         v.spawn();
         v.guardian.as_mut().unwrap().cooldown = 0.;
@@ -1209,7 +1210,7 @@ mod tests {
             v.spawn();
             assert!(v.drones.is_empty());
             v.time = ARRIVAL + FIRST_REINFORCEMENT;
-            if stage < 10 {
+            if stage < 7 {
                 v.spawn();
                 assert!(v.drones.is_empty());
                 continue;
@@ -1226,7 +1227,7 @@ mod tests {
                 }
                 v.time += REINFORCEMENT_INTERVAL;
             }
-            if count > 0 {
+            if count > 1 {
                 v.drones.remove(0);
                 v.drones[0].hp = 1;
                 v.spawn();
@@ -1241,8 +1242,37 @@ mod tests {
     }
 
     #[test]
+    fn fragments_only_fire_after_their_introductory_level() {
+        for stage in [6, 7] {
+            let mut v = Flight::new(stage);
+            v.split_core(vec2(900., 417.));
+            for d in &mut v.drones {
+                d.cooldown = 0.;
+            }
+            v.attack();
+            assert_eq!(v.hostile.len(), if stage == 6 { 0 } else { 2 });
+        }
+    }
+
+    #[test]
+    fn guardians_mix_fans_into_rings_from_level_six() {
+        for stage in 6..=9 {
+            let mut v = Flight::new(stage);
+            v.time = ARRIVAL + 1.;
+            v.spawn();
+            let ring = if stage < 8 { 6 } else { 8 };
+            for expected in [ring, ring, 3, ring] {
+                v.guardian.as_mut().unwrap().cooldown = 0.;
+                v.hostile.clear();
+                v.attack();
+                assert_eq!(v.hostile.len(), expected);
+            }
+        }
+    }
+
+    #[test]
     fn escorts_orbit_and_shards_survive_respawn_until_destroyed() {
-        for level in 6..=10 {
+        for level in 4..=10 {
             let mut v = Flight::new(level);
             let mut e = Events::default();
             v.time = ARRIVAL + 1.;
@@ -1260,13 +1290,13 @@ mod tests {
                 velocity: Vec2::ZERO,
             });
             let result = v.step(&Input::default(), &mut e);
-            if level < 9 {
+            if level < 6 {
                 assert!(matches!(result, Outcome::Clear));
                 continue;
             }
             assert!(matches!(result, Outcome::Play));
             let count = v.drones.len();
-            assert!(count >= 3);
+            assert!(count >= 2);
             v.respawn();
             v.charge = FULL;
             v.step(
@@ -1307,11 +1337,11 @@ mod tests {
     fn guardian_volley_and_clear_for_each_district() {
         for (stage, count) in [
             (1, 1),
-            (2, 1),
-            (3, 2),
-            (4, 2),
+            (2, 2),
+            (3, 6),
+            (4, 6),
             (5, 3),
-            (6, 3),
+            (6, 6),
             (7, 6),
             (8, 8),
             (9, 8),
@@ -1324,10 +1354,10 @@ mod tests {
             };
             v.time = ARRIVAL + 1.;
             v.spawn();
-            let expected_hp = [66, 88, 110, 132, 154, 164, 174, 184, 194][stage as usize - 1];
+            let expected_hp = [66, 88, 110, 132, 138, 144, 150, 156, 162][stage as usize - 1];
             assert_eq!(v.guardian.as_ref().unwrap().hp, expected_hp);
             let escorts = v.drones.len();
-            assert_eq!(escorts, [0, 0, 0, 0, 0, 2, 2, 2, 2][stage as usize - 1]);
+            assert_eq!(escorts, [0, 0, 0, 1, 1, 1, 1, 2, 2][stage as usize - 1]);
             v.guardian.as_mut().unwrap().cooldown = 0.;
             v.attack();
             assert_eq!(v.hostile.len(), count);
@@ -1342,13 +1372,13 @@ mod tests {
             c.step();
             let mut expected_points = 4000 + escorts as u32 * 350;
             assert_eq!(c.events.bursts.len(), 12 + escorts);
-            if stage >= 9 {
+            if stage >= 6 {
                 assert_eq!(c.clear, 0.);
                 let World::Volt(v) = &mut c.world else {
                     unreachable!()
                 };
                 assert!(v.guardian.is_none());
-                assert_eq!(v.drones.len(), 3);
+                assert_eq!(v.drones.len(), if stage < 8 { 2 } else { 3 });
                 for d in &v.drones {
                     assert_eq!(d.hull, Hull::Shard);
                     for _ in 0..d.hp {

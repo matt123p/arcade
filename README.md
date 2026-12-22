@@ -126,18 +126,18 @@ Press **6**, then **Space** to launch. Fly with the **arrow keys** or **WASD**. 
 
 The [five wave enemies](docs/VoltFleet.png) appear above the Start button. Blue darts fly straight. Pink wasps weave and aim single shots. Purple squids fire pairs with a gap down the middle. Orange tanks take five hits and fire three-shot fans. Teal cruisers take 14 hits and fire four shots at once.
 
-| Level | New challenge |
-| --- | --- |
-| 1 | Dodge return fire from straight-flying darts. |
-| 2 | Track weaving wasps. |
-| 3 | Slip between the squid’s paired shots. |
-| 4 | Face one armored cruiser. Each wave has at most two aliens. |
-| 5 | Dodge the tank’s three-shot fan. |
-| 6 | Shoot down [escorts](docs/VoltEscorts.png) orbiting the guardian. |
-| 7 | Find a gap in the guardian’s expanding rings of bombs. |
-| 8 | Watch for one wasp entering from the left. Hold **Z** to fire back. |
-| 9 | Destroy the [fragments](docs/VoltFragments.png) that break away from the reactor. |
-| 10 | Defeat the guardian before it replaces fallen escorts. |
+| Level | First challenge | Second challenge |
+| --- | --- | --- |
+| 1 | Line up straight-flying darts. | Dodge return fire after a kill. |
+| 2 | Track weaving wasps. | Slip between the guardian’s paired shots. |
+| 3 | Dodge squids firing from moving lanes. | Find gaps in expanding rings of bombs. |
+| 4 | Take down one armored cruiser. | Target the guardian’s orbiting [escort](docs/VoltEscorts.png). |
+| 5 | Dodge the tank’s three-shot fan. | Handle formations of up to three aliens. |
+| 6 | Watch for an aimed fan after every two rings. | Destroy the bouncing [reactor fragments](docs/VoltFragments.png). |
+| 7 | Clear replacement escorts. | Dodge fire from the fragments. |
+| 8 | Hold **Z** to shoot the first wasp arriving from the left. | Fight two escorts orbiting the guardian. |
+
+Level nine sends a pair from the left. From level ten, three waves approach from behind and each district has its own guardian attack pattern.
 
 Each level limits the combined threat from incoming drones, guardians and live bombs. When the sky gets crowded, fewer drones enter and enemies delay their volleys.
 
@@ -148,9 +148,9 @@ Watch for return fire. If you shoot down a wave enemy before it fires, it sends 
 - Both upgrades together make your jet 40% larger. A bomb strips all active upgrades and spares your life. A direct collision with an alien still costs a life.
 - Destroy six drones to light up **C READY**. Press **C** to clear hostile shots and destroy drones. A pulse also deals 18 damage to a guardian or three damage to each surviving fragment.
 - The strip across the sky fills as you fly. At the end of each district, aim at the guardian’s central reactor.
-- Guardian health starts at 66 and rises by 22 per level through level five, then by 10 per level through level ten. The stage display shows current and maximum guardian HP.
-- Each escort takes eight hits. From level ten, the reactor checks for missing escorts after 12 seconds and every eight seconds thereafter. It can launch one replacement at a time.
-- The reactor splits into three bouncing fragments in level nine and four in later levels. Each takes six hits. Destroy them all to finish the district.
+- Guardian health starts at 66 and rises by 22 per level through level four, then by 6 per level through level ten. The stage display shows current and maximum guardian HP.
+- Each escort takes eight hits. From level seven, the reactor checks for missing escorts after 12 seconds and every eight seconds thereafter. It can launch one replacement at a time.
+- The reactor splits into two fragments at level six, three at level eight and four at level ten. Each takes six hits. Destroy them all to finish the district.
 - A basic drone earns 150 points, a tank, escort or fragment 350, a cruiser 600 and a guardian 3,000. Clearing a district adds 500 points per remaining life and restores one life, up to three. The districts repeat with tougher enemies.
 - **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the arcade and **L** opens the local top ten. Scores include active flight time across all districts. Pauses, crash animations and stage transitions stop the clock. Older scores show a dash for time.
 

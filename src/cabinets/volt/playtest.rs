@@ -1,4 +1,4 @@
-//! Reproducible flight comparisons. Run with cargo test flight_trials -- --ignored --nocapture.
+//! Reproducible flight comparisons. Run with cargo test cabinets::volt::playtest -- --ignored --nocapture.
 use super::*;
 
 fn steer(v: &Flight, reaction: f32) -> Input {
@@ -116,4 +116,47 @@ fn flight_trials() {
             seconds / 12.
         );
     }
+}
+
+// Carry gun pickups, kill progress and spare lives through a whole run.
+#[test]
+#[ignore = "plays continuous runs with different steering delays"]
+fn campaign_trials() {
+    let mut cleared = [0; 12];
+    for trial in 0..36 {
+        let mut v = Flight::new(1);
+        let mut e = Events::default();
+        let mut lives = 3;
+        v.jet.y += ((trial / 18) as f32 - 0.5) * 35.;
+        let interval = 9 + trial % 18;
+        let mut input = Input::default();
+        let mut stage = 1;
+        for tick in 0..120 * 120 * 12 {
+            if tick % interval == 0 {
+                input = steer(&v, interval as f32 * STEP);
+            }
+            let result = v.step(&input, &mut e);
+            assert!(v.pressure() <= v.limit());
+            match result {
+                Outcome::Crash(_) => {
+                    lives -= 1;
+                    if lives == 0 {
+                        break;
+                    }
+                    v.respawn();
+                }
+                Outcome::Clear => {
+                    cleared[stage - 1] += 1;
+                    if stage == 12 {
+                        break;
+                    }
+                    stage += 1;
+                    lives = (lives + 1).min(3);
+                    v = v.next_stage(stage as u32);
+                }
+                Outcome::Play => {}
+            }
+        }
+    }
+    println!("Pilots clearing each stage in sequence (36 starts): {cleared:?}");
 }
