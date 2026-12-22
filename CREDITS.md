@@ -2,10 +2,32 @@
 Copyright © 2026 Matt Pyne. Arcade code licensed under the GNU GPL version 3 or later.
 The recordings, fonts and libraries retain their own licences and copyrights.
 
-## Music from OpenGameArt
+## Music
 All recordings were level-adjusted, given short edge fades and encoded as stereo Ogg Vorbis.
-Vintage Menu and Brave Pilots also had quiet padding trimmed. The credited artists retain
-their rights except where waived under CC0. No endorsement is implied.
+Quiet padding was trimmed where needed. The credited artists retain their rights
+except where waived under CC0. No endorsement is implied.
+
+## Reef Sweep
+Bossa Antigua — Kevin MacLeod (incompetech.com) · CC BY 4.0
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700069
+
+## Volt Vixen
+Neon Underworld — Punch Deck · CC BY 3.0
+https://soundcloud.com/punch-deck
+Royalty Free Music by https://www.free-stock-music.com
+https://www.free-stock-music.com/punch-deck-neon-underworld.html
+
+## Comet Quarry
+Adrift Among Infinite Stars — Scott Buckley · CC BY 4.0
+https://www.scottbuckley.com.au/library/adrift-among-infinite-stars/
+
+## Ember Ferry
+Hitman — Kevin MacLeod (incompetech.com) · CC BY 4.0
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300013
+
+## Cargo Cove
+Cold Funk — Kevin MacLeod (incompetech.com) · CC BY 4.0
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100499
 
 ## Launcher
 Vintage Menu — iamoneabe · CC0 1.0
@@ -42,7 +64,7 @@ https://opengameart.org/content/pleasant-creek
 Flowerbed Fields — Zane Little Music · CC0 1.0
 https://opengameart.org/content/flowerbed-fields-loop
 
-## Volt Vixen
+## Additional music choices
 Hot Roadway (regular and Climax) — MintoDog · CC0 1.0
 https://opengameart.org/content/hot-roadway
 

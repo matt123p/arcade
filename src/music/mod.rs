@@ -24,12 +24,18 @@ macro_rules! clip {
 
 // The first clip plays once. The second repeats, or ends in silence.
 macro_rules! soundtrack {
-    ($($theme:ident => $first:literal, $repeat:expr;)*) => {
+    ($($theme:ident => $first:literal, $repeat:expr, $title:literal, $artist:literal;)*) => {
         #[derive(Debug,Clone,Copy,PartialEq)]
         #[repr(u8)]
         pub enum Theme { $($theme,)* Silent }
         impl Theme {
             const ALL:&[Self]=&[$(Self::$theme,)* Self::Silent];
+            pub fn title(self) -> &'static str {
+                match self { $(Self::$theme => $title,)* Self::Silent => "No music" }
+            }
+            pub fn artist(self) -> &'static str {
+                match self { $(Self::$theme => $artist,)* Self::Silent => "" }
+            }
             fn clips(self)->(Clip,Option<Clip>){
                 match self {
                     $(Self::$theme => (clip!($first),$repeat),)*
@@ -40,28 +46,68 @@ macro_rules! soundtrack {
     }
 }
 soundtrack! {
-    Launcher => "vintage", Some(clip!("vintage"));
-    Solitaire => "snowland", Some(clip!("snowland"));
-    Garage => "garage", Some(clip!("garage"));
-    Grid => "grid", None;
-    Pocket => "pure", Some(clip!("pure"));
-    FinalLap => "final", Some(clip!("pure_fast"));
-    Best => "best", Some(clip!("best_loop"));
-    Good => "good", Some(clip!("good_loop"));
-    Bad => "bad", Some(clip!("bad_loop"));
-    Nova => "sky", Some(clip!("pilots"));
-    Heroes => "heroes", Some(clip!("heroes"));
-    Stars => "stars", Some(clip!("stars"));
-    Fear => "fear", Some(clip!("fear"));
-    Lasers => "lasers", Some(clip!("lasers"));
-    Epic => "epic", Some(clip!("epic"));
-    Victory => "victory", None;
-    Defeated => "defeated", None;
-    Acorn => "creek", Some(clip!("creek"));
-    Puddle => "flowerbed", Some(clip!("flowerbed"));
-    Roadway => "hot", Some(clip!("hot"));
-    RoadwayClimax => "hot_fast", Some(clip!("hot_fast"));
-    Prism => "techno", Some(clip!("techno"));
+    Launcher => "vintage", Some(clip!("vintage")), "Vintage Menu", "iamoneabe";
+    Solitaire => "snowland", Some(clip!("snowland")), "Snowland Town", "Matthew Pablo";
+    Garage => "garage", Some(clip!("garage")), "Racing Game Menu", "MintoDog";
+    Grid => "grid", None, "Start Grid", "MintoDog";
+    Pocket => "pure", Some(clip!("pure")), "Pure Raceway", "MintoDog";
+    FinalLap => "final", Some(clip!("pure_fast")), "Final Lap", "MintoDog";
+    Best => "best", Some(clip!("best_loop")), "Race Finish Best", "MintoDog";
+    Good => "good", Some(clip!("good_loop")), "Race Finish Good", "MintoDog";
+    Bad => "bad", Some(clip!("bad_loop")), "Race Finish Bad", "MintoDog";
+    Nova => "sky", Some(clip!("pilots")), "SkyFire / Brave Pilots", "Oblidivm";
+    Heroes => "heroes", Some(clip!("heroes")), "Space Heroes", "Oblidivm";
+    Stars => "stars", Some(clip!("stars")), "Battle in the Stars", "Oblidivm";
+    Fear => "fear", Some(clip!("fear")), "Without Fear", "Oblidivm";
+    Lasers => "lasers", Some(clip!("lasers")), "Rain of Lasers", "Oblidivm";
+    Epic => "epic", Some(clip!("epic")), "Epic End", "Oblidivm";
+    Victory => "victory", None, "Victory Tune", "Oblidivm";
+    Defeated => "defeated", None, "Defeated", "Oblidivm";
+    Acorn => "creek", Some(clip!("creek")), "Pleasant Creek", "Matthew Pablo";
+    Puddle => "flowerbed", Some(clip!("flowerbed")), "Flowerbed Fields", "Zane Little Music";
+    Roadway => "hot", Some(clip!("hot")), "Hot Roadway", "MintoDog";
+    RoadwayClimax => "hot_fast", Some(clip!("hot_fast")), "Hot Roadway · Climax", "MintoDog";
+    Prism => "techno", Some(clip!("techno")), "Techno DRIVE!!!", "Centurion_of_war";
+    Bossa => "bossa", Some(clip!("bossa")), "Bossa Antigua", "Kevin MacLeod";
+    NeonUnderworld => "neon_underworld", Some(clip!("neon_underworld")), "Neon Underworld", "Punch Deck";
+    Adrift => "adrift", Some(clip!("adrift")), "Adrift Among Infinite Stars", "Scott Buckley";
+    Hitman => "hitman", Some(clip!("hitman")), "Hitman", "Kevin MacLeod";
+    ColdFunk => "cold_funk", Some(clip!("cold_funk")), "Cold Funk", "Kevin MacLeod";
+}
+
+/// Games without a title screen get one short credit per app session.
+#[derive(Default, Clone, Copy)]
+pub enum IntroCredit {
+    #[default]
+    Unseen,
+    Showing(f32),
+    Done,
+}
+
+impl IntroCredit {
+    pub fn enter(&mut self) {
+        *self = if matches!(self, Self::Unseen) {
+            Self::Showing(5.)
+        } else {
+            Self::Done
+        };
+    }
+
+    pub fn visible(self) -> bool {
+        matches!(self, Self::Showing(_))
+    }
+
+    /// Returns true when a cached footer needs repainting.
+    pub fn tick(&mut self, dt: f32) -> bool {
+        if let Self::Showing(left) = self {
+            *left -= dt;
+            if *left <= 0. {
+                *self = Self::Done;
+                return true;
+            }
+        }
+        false
+    }
 }
 
 #[derive(Default)]
@@ -257,6 +303,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn credit_expires_and_never_restarts_on_reentry() {
+        for duration in [1., 5.] {
+            let mut credit = IntroCredit::default();
+            credit.enter();
+            assert!(credit.visible());
+            assert_eq!(credit.tick(duration), duration >= 5.);
+            credit.enter();
+            assert!(!credit.visible());
+        }
+    }
+
+    #[test]
     fn volume_limits_and_mute_restore() {
         let mut settings = Settings::decode("70 true\n").unwrap();
         assert_eq!(settings.volume(), 0);
@@ -353,7 +411,7 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 27);
+        assert_eq!(count, 32);
     }
 
     #[test]

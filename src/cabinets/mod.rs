@@ -20,22 +20,27 @@ use glam::Vec2;
 use winit::keyboard::{Key, KeyCode};
 
 const STEP: f32 = 1. / 120.;
-const TRACKS: &[(&str, Theme)] = &[
-    ("Space Heroes", Theme::Heroes),
-    ("Battle in the Stars", Theme::Stars),
-    ("Without Fear", Theme::Fear),
-    ("Rain of Lasers", Theme::Lasers),
-    ("Epic End", Theme::Epic),
-    ("Techno DRIVE!!!", Theme::Prism),
-    ("Pure Raceway", Theme::Pocket),
-    ("Hot Roadway", Theme::Roadway),
-    ("Hot Roadway · Climax", Theme::RoadwayClimax),
-    ("Racing Game Menu", Theme::Garage),
-    ("Flowerbed Fields", Theme::Puddle),
-    ("Pleasant Creek", Theme::Acorn),
-    ("Snowland Town", Theme::Solitaire),
-    ("Vintage Menu", Theme::Launcher),
-    ("No music", Theme::Silent),
+const TRACKS: &[Theme] = &[
+    Theme::Heroes,
+    Theme::Stars,
+    Theme::Fear,
+    Theme::Lasers,
+    Theme::Epic,
+    Theme::Prism,
+    Theme::Pocket,
+    Theme::Roadway,
+    Theme::RoadwayClimax,
+    Theme::Garage,
+    Theme::Puddle,
+    Theme::Acorn,
+    Theme::Solitaire,
+    Theme::Launcher,
+    Theme::Bossa,
+    Theme::NeonUnderworld,
+    Theme::Adrift,
+    Theme::Hitman,
+    Theme::ColdFunk,
+    Theme::Silent,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,20 +92,20 @@ impl Kind {
     }
     fn default_track(self) -> Theme {
         match self {
-            Self::Quarry => Theme::Lasers,
-            Self::Ferry => Theme::Stars,
-            Self::Cargo => Theme::Puddle,
-            Self::Volt => Theme::RoadwayClimax,
+            Self::Quarry => Theme::Adrift,
+            Self::Ferry => Theme::Hitman,
+            Self::Cargo => Theme::ColdFunk,
+            Self::Volt => Theme::NeonUnderworld,
         }
     }
     fn track(self, saved: Option<&str>) -> usize {
         TRACKS
             .iter()
-            .position(|&(name, _)| Some(name) == saved.map(str::trim))
+            .position(|theme| Some(theme.title()) == saved.map(str::trim))
             .unwrap_or_else(|| {
                 TRACKS
                     .iter()
-                    .position(|&(_, theme)| theme == self.default_track())
+                    .position(|&theme| theme == self.default_track())
                     .unwrap()
             })
     }
@@ -241,13 +246,13 @@ impl Cabinet {
     pub fn persist(&mut self) {
         self.board.persist(self.kind.table());
         if std::mem::take(&mut self.track_dirty)
-            && let Err(e) = storage::save(self.kind.playlist(), TRACKS[self.track].0)
+            && let Err(e) = storage::save(self.kind.playlist(), TRACKS[self.track].title())
         {
             eprintln!("Could not save track for {}: {e}", self.kind.title());
         }
     }
     pub fn music(&self) -> Theme {
-        TRACKS[self.track].1
+        TRACKS[self.track]
     }
     fn change_track(&mut self, dir: i8) {
         self.track = (self.track as i32 + dir as i32).rem_euclid(TRACKS.len() as i32) as usize;
@@ -549,7 +554,7 @@ impl Cabinet {
                 controls,
                 stat,
                 count,
-                track: TRACKS[self.track].0,
+                track: self.music(),
                 selector: display.selector,
                 header_only,
             };
@@ -631,10 +636,35 @@ mod tests {
     }
 
     #[test]
+    fn default_tracks_and_saved_choices_have_matching_credits() {
+        let credits = include_str!("../../CREDITS.md");
+        for (kind, theme) in [
+            (Kind::Volt, Theme::NeonUnderworld),
+            (Kind::Quarry, Theme::Adrift),
+            (Kind::Ferry, Theme::Hitman),
+            (Kind::Cargo, Theme::ColdFunk),
+        ] {
+            assert_eq!(TRACKS[kind.track(None)], theme);
+            assert_eq!(TRACKS[kind.track(Some("Rain of Lasers"))], Theme::Lasers);
+            assert_eq!(TRACKS[kind.track(Some("No music"))], Theme::Silent);
+        }
+        for theme in [
+            Theme::Bossa,
+            Theme::NeonUnderworld,
+            Theme::Adrift,
+            Theme::Hitman,
+            Theme::ColdFunk,
+        ] {
+            assert!(credits.contains(&format!("{} — {}", theme.title(), theme.artist())));
+        }
+    }
+
+    #[test]
     fn each_music_option_plays_or_explicitly_fades_to_silence() {
         let control = crate::music::Control::default();
         let mut stream = crate::music::Stream::new(control.clone());
-        for &(name, theme) in TRACKS {
+        for &theme in TRACKS {
+            let name = theme.title();
             control.set(theme, 70);
             // Leave room for the crossfade from the previous selection.
             stream.by_ref().take(44100).for_each(drop);
@@ -650,7 +680,7 @@ mod tests {
         let initial = c.music();
         for _ in 0..TRACKS.len() {
             press(c, BracketRight);
-            assert_eq!(c.kind.track(Some(TRACKS[c.track].0)), c.track);
+            assert_eq!(c.kind.track(Some(c.music().title())), c.track);
         }
         assert_eq!(c.music(), initial);
         c.pointer(vec2(866., 775.));

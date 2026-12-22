@@ -147,6 +147,7 @@ struct Drag {
 }
 
 pub struct Play {
+    pub credit: crate::music::IntroCredit,
     pub return_to_arcade: bool,
     pub scores: HighScores,
     pub win_rank: Option<usize>,
@@ -215,6 +216,7 @@ impl Play {
             }
         }
         Self {
+            credit: Default::default(),
             return_to_arcade: false,
             scores: HighScores::default(),
             win_rank: None,
@@ -388,6 +390,7 @@ impl Play {
     }
 
     pub fn tick(&mut self, dt: f32) -> bool {
+        self.dirty |= self.credit.tick(dt);
         let mut redraw = self.time < self.duration;
         if self.animating_table() {
             let last = (self.back_time * 24.) as u32;
@@ -575,6 +578,7 @@ impl Play {
     fn deal(&mut self, seed: u64, rules: Rules) {
         let mut next = Self::with_rules(seed, rules);
         next.scores = std::mem::take(&mut self.scores);
+        next.credit = self.credit;
         next.look = self.look;
         next.muted = self.muted;
         next.mouse = self.mouse;

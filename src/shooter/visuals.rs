@@ -438,6 +438,9 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
             2.,
         );
     }
+    if h.phase == Phase::Ready {
+        crate::stage_ui::music_credit(&mut c, f, crate::music::Theme::Nova, 600., 746.);
+    }
     if h.triple && h.phase == Phase::Playing {
         c.text(&f.sans, "TRIPLE SHOT", 500., 779., 15., GOLD, 1.8);
     } else {

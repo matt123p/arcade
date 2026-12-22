@@ -166,7 +166,7 @@ impl Arcade {
                 Screen::Shooter => self.patrol.music(),
                 Screen::Climb => Theme::Acorn,
                 Screen::Crossing => Theme::Puddle,
-                Screen::Reef => Theme::Acorn,
+                Screen::Reef => Theme::Bossa,
                 Screen::Prism => Theme::Prism,
                 Screen::Cabinet(k) => self.cabinets[k as usize].music(),
             };
@@ -202,6 +202,7 @@ impl Arcade {
             }
             Screen::Solitaire => {
                 let cards = self.cards.get_or_insert_with(solitaire::load);
+                cards.credit.enter();
                 cards.dirty = true;
                 cards.pointer(self.mouse);
                 "Moonridge Solitaire"

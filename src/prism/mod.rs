@@ -30,6 +30,7 @@ enum Button {
 }
 #[derive(PartialEq)]
 struct Hud {
+    credit: bool,
     phase: Phase,
     clear_bonus: u32,
     stage: u32,
@@ -45,6 +46,7 @@ struct Hud {
 }
 
 pub struct Prism {
+    credit: crate::music::IntroCredit,
     game: Game,
     pub board: Board,
     hud: Option<Hud>,
@@ -57,6 +59,7 @@ pub struct Prism {
 impl Prism {
     fn new(board: Board) -> Self {
         Self {
+            credit: Default::default(),
             game: Game::new(),
             board,
             hud: None,
@@ -76,6 +79,7 @@ impl Prism {
         self.board.persist(TABLE);
     }
     pub fn show(&mut self, p: Vec2) {
+        self.credit.enter();
         self.mouse = p;
         self.hud = None;
         self.upload = true;
@@ -216,7 +220,7 @@ impl Prism {
                 a.sweep(start, end, length);
             }
         }
-        animate || playing
+        self.credit.tick(dt) || animate || playing
     }
     pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
         let g = &self.game;
@@ -224,6 +228,7 @@ impl Prism {
             gpu.circuit(&visuals::backdrop());
         }
         let hud = Hud {
+            credit: self.credit.visible(),
             phase: g.phase,
             clear_bonus: g.clear_bonus,
             stage: g.stage,
@@ -437,6 +442,20 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
         WHITE,
         2.,
     );
+    if h.credit {
+        let music = crate::music::Theme::Prism;
+        c.fill(&rounded(PANEL - 108., 749., 216., 46., 13.), INK, 255);
+        c.text(
+            font,
+            &format!("Music  ·  {}", music.title()),
+            PANEL,
+            762.,
+            15.,
+            ICE,
+            0.,
+        );
+        c.text(font, music.artist(), PANEL, 782., 14., WHITE, 0.);
+    }
     // Keep the gutter clear while the last ball falls past the rim.
     if h.phase != Phase::Playing || h.balls > 0 {
         c.text(

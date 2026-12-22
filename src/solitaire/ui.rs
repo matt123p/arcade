@@ -779,6 +779,9 @@ pub fn draw(p: &Play, f: &Fonts) -> Pixmap {
             c.text(&f.sans, &p.notice, 600., 704., 16., GOLD, 0.);
         }
     }
+    if p.credit.visible() && p.modal.is_none() {
+        crate::stage_ui::music_credit(&mut c, f, crate::music::Theme::Solitaire, 600., 783.);
+    }
     if home_visible(p) {
         HOME.draw(&mut c, p.hover == Some(Arcade));
     }

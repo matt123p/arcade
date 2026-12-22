@@ -53,7 +53,9 @@ Click **Music** in the launcher or press **0** anywhere to mute or restore the m
 
 Tracks crossfade as you switch games and resume where you left them. Music gets quieter when you pause a race or an action game and fades out when you switch to another app.
 
-In **Volt Vixen**, **Comet Quarry**, **Ember Ferry** and **Cargo Cove**, click the music arrows at the bottom right or press **[** and **]**. Each game remembers its own choice of 14 tracks or **No music**. You can change the track before starting, while playing or during a pause.
+In **Volt Vixen**, **Comet Quarry**, **Ember Ferry** and **Cargo Cove**, click the music arrows at the bottom right or press **[** and **]**. Each game remembers its own choice of 19 tracks or **No music**. You can change the track before starting, while playing or during a pause.
+
+Each game credits its music at the bottom of its start screen. Solitaire, Prism Break and Reef Sweep show the credit for five seconds the first time you open them in a session. Open **About** on the launcher to see all the credits and licences at any time.
 
 The [soundtrack guide](docs/music.md) links to the recordings and explains the music for each game, lap and wave.
 

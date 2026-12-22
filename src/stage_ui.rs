@@ -3,6 +3,7 @@ use crate::{
     canvas::*,
     launcher::{GOLD, HOME, MINT, MUTED, PAPER, hit},
     leaderboard::Board,
+    music::Theme,
 };
 use glam::Vec2;
 use tiny_skia::Pixmap;
@@ -22,7 +23,7 @@ pub enum Style {
         controls: &'static str,
         stat: &'static str,
         count: usize,
-        track: &'static str,
+        track: Theme,
         selector: i8,
         header_only: bool,
     },
@@ -163,6 +164,29 @@ fn header(c: &mut Canvas, f: &Fonts, h: &Hud, board: &Board, style: &Style, bg: 
     }
 }
 
+pub fn music_credit(c: &mut Canvas, f: &Fonts, track: Theme, x: f32, y: f32) {
+    if track == Theme::Silent {
+        return;
+    }
+    let label = format!("Music   ·   {}   —   {}", track.title(), track.artist());
+    let width = label
+        .chars()
+        .map(|ch| {
+            let id = f.sans.glyph_index(ch).unwrap_or_default();
+            f.sans.glyph_hor_advance(id).unwrap_or(0) as f32
+        })
+        .sum::<f32>()
+        * 15.
+        / f.sans.units_per_em() as f32
+        + 32.;
+    c.fill(
+        &rounded(x - width / 2., y - 14., width, 28., 14.),
+        0x08172e,
+        225,
+    );
+    c.text(&f.sans, &label, x, y, 15., MINT, 0.);
+}
+
 pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
     let (bg, name, desc, tip, controls) = match style {
         Style::Cabinet {
@@ -202,6 +226,7 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         return c.img;
     }
     c.fill(&rounded(0., 750., 1200., 50., 0.), bg, 255);
+    let controls_y = if h.phase == Phase::Ready { 787. } else { 775. };
     let center = match style {
         Style::Cabinet {
             track, selector, ..
@@ -215,7 +240,7 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
                 GOLD,
                 0.8,
             );
-            c.text(font, track, 1016., 784., 16., PAPER, 0.);
+            c.text(font, track.title(), 1016., 784., 16., PAPER, 0.);
             for (x, dir) in TRACK_ARROWS {
                 let hot = selector == dir;
                 c.fill(
@@ -234,12 +259,12 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
             420.
         }
         Style::Climb(level) => {
-            c.text(font, level, 130., 775., 17., GOLD, 0.);
+            c.text(font, level, 130., controls_y, 17., GOLD, 0.);
             710.
         }
         Style::Crossing(level, hint) => {
-            c.text(font, level, 118., 775., 17., GOLD, 0.);
-            c.label(font, hint, 234., 775., 15., PAPER);
+            c.text(font, level, 118., controls_y, 17., GOLD, 0.);
+            c.label(font, hint, 234., controls_y, 15., PAPER);
             912.
         }
     };
@@ -257,13 +282,26 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
             ),
         },
         center,
-        775.,
+        controls_y,
         16.,
         PAPER,
         0.,
     );
     if h.phase != Phase::Playing {
         c.fill(&rounded(0., 84., 1200., 666., 0.), bg, 60);
+        if h.phase == Phase::Ready {
+            let track = match style {
+                Style::Cabinet { track, .. } => track,
+                Style::Climb(_) => Theme::Acorn,
+                Style::Crossing(..) => Theme::Puddle,
+            };
+            let x = if matches!(style, Style::Cabinet { .. }) {
+                center
+            } else {
+                600.
+            };
+            music_credit(&mut c, f, track, x, 762.);
+        }
         let panel = rounded(310., 303., 580., 207., 22.);
         c.fill(&panel, bg, 250);
         c.stroke(&panel, 2.5, GOLD, 255);
@@ -341,7 +379,7 @@ mod tests {
                     controls: "",
                     stat: "C READY",
                     count: 6,
-                    track: "Hot Roadway",
+                    track: Theme::Roadway,
                     selector: 0,
                     header_only,
                 },

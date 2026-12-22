@@ -144,6 +144,13 @@ impl Reef {
         gpu.circuit(&c.img);
         let mut atlas = Canvas::new(1200, 800, 2);
         ocean::sprites(&mut atlas);
+        crate::stage_ui::music_credit(
+            &mut atlas,
+            &gpu.fonts,
+            crate::music::Theme::Bossa,
+            600.,
+            360.,
+        );
         for n in 0..=FOCUS {
             sprite(&mut atlas, &gpu.fonts, n);
         }
@@ -260,6 +267,9 @@ impl Reef {
         let mut s = Scene::arcade(w, h, true);
         ocean::animate(&mut s, self.time, self.grid().0.x);
         s.overlay_piece([0., 0., 1200., 148.], Vec2::ZERO, 1., 1.);
+        if self.credit.visible() {
+            s.overlay_piece([360., 344., 480., 32.], vec2(0., 373.), 1., 1.);
+        }
         if self.paused() {
             s.overlay_piece([420., 391., 360., 110.], Vec2::ZERO, 1., 1.);
         } else {

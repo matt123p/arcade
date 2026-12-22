@@ -179,6 +179,7 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
         c.label(&f.sans, power.name(), x + 26., 744., 17., power.color());
     }
     c.text(&f.sans, "Esc pauses the race", 936., 744., 16., MUTED, 0.);
+    crate::stage_ui::music_credit(c, f, r.music(), 600., 782.);
 }
 
 #[derive(PartialEq)]

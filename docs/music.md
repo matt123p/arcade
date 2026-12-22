@@ -1,6 +1,6 @@
 # Moonridge Arcade soundtrack
 
-The arcade plays local recordings from OpenGameArt. Open **About** on the home screen
+The arcade plays bundled recordings offline. Open **About** on the home screen
 for the [artist credits and recording licences](../CREDITS.md). The links below lead to
 the original recordings, including alternate arrangements. Times are rounded for reference.
 
@@ -10,14 +10,21 @@ the original recordings, including alternate arrangements. Times are rounded for
 | --- | --- | --- |
 | Launcher | [Vintage Menu](https://opengameart.org/content/vintage-menu) | The long lo-fi arrangement gives the home screen room to breathe. It repeats after about 5:19. |
 | Moonridge Solitaire | [Snowland Town](https://opengameart.org/content/snowland-town) | The calm, wintry melody leaves space for card sounds. The longer 118.59 s loop continues across deals and deck changes. |
-| Reef Sweep | Pleasant Creek | The gentle loop continues while the board is open and softens during a pause. |
+| Reef Sweep | [Bossa Antigua](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700069) | Kevin MacLeod’s relaxed guitar and bass accompany the puzzle. The track repeats after about 4:41. |
 | Acorn Ascent | [Pleasant Creek](https://opengameart.org/content/pleasant-creek) | The bright woodland theme links the eight stages. Its 101.54 s loop continues through each rescue. |
 | Puddle Dash | [Flowerbed Fields](https://opengameart.org/content/flowerbed-fields-loop) | A cheerful chiptune keeps a steady pulse across road, railway and river. The 105.93 s loop continues between frogs. |
 | Prism Break | [Techno DRIVE!!!](https://opengameart.org/content/techno-drive) | The original 88 s electronic loop gives the ball a steady beat and keeps moving between serves. |
 
 ## Pick a soundtrack
 
-Volt Vixen starts with [Hot Roadway · Climax](https://opengameart.org/content/hot-roadway), Comet Quarry with **Rain of Lasers**, Ember Ferry with **Battle in the Stars** and Cargo Cove with **Flowerbed Fields**. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 14 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
+| Game | Default track | Artist |
+| --- | --- | --- |
+| Volt Vixen | [Neon Underworld](https://www.free-stock-music.com/punch-deck-neon-underworld.html) | Punch Deck |
+| Comet Quarry | [Adrift Among Infinite Stars](https://www.scottbuckley.com.au/library/adrift-among-infinite-stars/) | Scott Buckley |
+| Ember Ferry | [Hitman](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300013) | Kevin MacLeod |
+| Cargo Cove | [Cold Funk](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100499) | Kevin MacLeod |
+
+Saved selections take precedence over these defaults. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 19 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
 
 Selections are saved separately in `volt-music.txt`, `quarry-music.txt`, `ferry-music.txt` and `coil-music.txt`. The web version uses the corresponding browser storage keys.
 
@@ -53,7 +60,7 @@ A new personal best earns Victory Tune. Otherwise Defeated plays once at game ov
 
 ## Playback and assets
 
-The executable embeds 27 stereo Ogg Vorbis files at 44.1 kHz from [assets/music](../assets/music).
+The executable embeds 32 stereo Ogg Vorbis files at 44.1 kHz from [assets/music](../assets/music).
 The mixer decodes packets as needed and repeats each loop at its file boundary.
 It fades between cues over 380 ms, remembers playheads across game switches and reduces
 volume while paused. **0** mutes or restores music, **− / +** adjust volume and **M**

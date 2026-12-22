@@ -50,6 +50,7 @@ struct Flip {
 }
 
 pub struct Reef {
+    credit: crate::music::IntroCredit,
     flips: Vec<Option<Flip>>,
     bursts: Vec<(usize, f32)>,
     board: Board,
@@ -72,6 +73,7 @@ impl Reef {
     fn new(seed: u64) -> Self {
         let board = Board::new(0, seed);
         Self {
+            credit: Default::default(),
             flips: vec![None; board.cells.len()],
             bursts: Vec::new(),
             board,
@@ -109,6 +111,7 @@ impl Reef {
     }
 
     pub fn show(&mut self, p: Vec2) {
+        self.credit.enter();
         self.upload = true;
         self.pointer(p);
     }
@@ -345,6 +348,7 @@ impl Reef {
     }
 
     pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
+        self.dirty |= self.credit.tick(dt);
         if let Some((a, b, len)) = self.tone.take()
             && !self.muted
             && let Some(out) = audio
