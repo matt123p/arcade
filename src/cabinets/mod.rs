@@ -487,7 +487,7 @@ impl Cabinet {
                 let (stat, count) = v.meter();
                 (
                     0x1b103c,
-                    "Catch the hexagons for spread fire, rapid fire and shields.",
+                    "Extra guns absorb one bomb hit. Avoid alien collisions.",
                     "Six kills charge a pulse. Press C to wipe out enemy fire.",
                     "Arrows Move    Z Left    X Right    C Pulse",
                     stat,

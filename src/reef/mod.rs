@@ -1,6 +1,7 @@
 //! Reef Sweep, a timed minefield puzzle.
 mod art;
 mod board;
+mod ocean;
 use crate::{
     Instant,
     audio::Audio,
@@ -39,7 +40,18 @@ const BUTTONS: [(Action, f32, f32); 7] = [
     (Action::Sound, 1144., 84.),
 ];
 
+const BURST: f32 = 0.52;
+const FLIP: f32 = 0.24;
+
+#[derive(Clone, Copy)]
+struct Flip {
+    from: usize,
+    start: f32,
+}
+
 pub struct Reef {
+    flips: Vec<Option<Flip>>,
+    bursts: Vec<(usize, f32)>,
     board: Board,
     level: usize,
     best: [u64; 3],
@@ -58,8 +70,11 @@ pub struct Reef {
 
 impl Reef {
     fn new(seed: u64) -> Self {
+        let board = Board::new(0, seed);
         Self {
-            board: Board::new(0, seed),
+            flips: vec![None; board.cells.len()],
+            bursts: Vec::new(),
+            board,
             level: 0,
             best: [0; 3],
             elapsed: Duration::ZERO,
@@ -83,8 +98,7 @@ impl Reef {
             .and_then(|s| s.parse::<usize>().ok())
             .filter(|&level| level < r.best.len())
         {
-            r.level = level;
-            r.board = Board::new(level, fastrand::u64(..));
+            r.set_board(level, fastrand::u64(..));
         }
         if let Some(data) = storage::load(FILE) {
             for (slot, value) in r.best.iter_mut().zip(data.split_whitespace()) {
@@ -99,14 +113,21 @@ impl Reef {
         self.pointer(p);
     }
 
+    fn set_board(&mut self, level: usize, seed: u64) {
+        self.upload |= level != self.level;
+        self.level = level;
+        self.board = Board::new(level, seed);
+        self.flips = vec![None; self.board.cells.len()];
+        self.bursts.clear();
+    }
+
     fn reset(&mut self, level: usize) {
         if level != self.level
             && let Err(e) = storage::save("reef-level.txt", &level.to_string())
         {
             eprintln!("Could not save reef level: {e}");
         }
-        self.level = level;
-        self.board = Board::new(level, fastrand::u64(..));
+        self.set_board(level, fastrand::u64(..));
         self.started = None;
         self.elapsed = Duration::ZERO;
         self.cursor = None;
@@ -147,7 +168,16 @@ impl Reef {
     }
 
     fn play(&mut self, i: usize, mark: bool) {
+        // Don't chord a clue while it still looks like a covered tile.
+        if self.board.cells[i].open
+            && self.flips[i].is_some_and(|f| self.time < f.start + FLIP * 0.35)
+        {
+            return;
+        }
         let previous = self.board.phase;
+        let before: Vec<_> = (0..self.board.cells.len())
+            .map(|n| self.sprite(n))
+            .collect();
         let changed = if mark {
             self.board.mark(i)
         } else {
@@ -155,6 +185,26 @@ impl Reef {
         };
         if !changed {
             return;
+        }
+        // Resolve the move immediately for scoring, then animate just the changed faces.
+        // A second click elsewhere can start another wave before this one finishes.
+        self.bursts.push((i, self.time));
+        let cols = self.board.cols;
+        let center = match self.board.phase {
+            Phase::Lost(n) => n,
+            _ => i,
+        };
+        for (n, from) in before.into_iter().enumerate() {
+            if self.sprite(n) != from {
+                let dx = (n % cols).abs_diff(center % cols) as f32;
+                let dy = (n / cols).abs_diff(center / cols) as f32;
+                let distance = dx.hypot(dy);
+                let delay = 0.085 * distance / (1. + 0.08 * distance);
+                self.flips[n] = Some(Flip {
+                    from,
+                    start: self.time + delay,
+                });
+            }
         }
         if self.started.is_none() && !mark {
             self.started = Some(Instant::now());
@@ -184,8 +234,9 @@ impl Reef {
     }
 
     fn grid(&self) -> (Vec2, f32) {
-        let size = if self.level == 0 { 64. } else { 36. };
-        (vec2(600. - self.board.cols as f32 * size * 0.5, 158.), size)
+        let size = if self.level == 0 { 57. } else { 32. };
+        let dimensions = vec2(self.board.cols as f32, self.board.rows as f32);
+        (vec2(600., 447.) - dimensions * size * 0.5, size)
     }
 
     fn enabled(&self, action: Action) -> bool {
@@ -302,6 +353,7 @@ impl Reef {
         }
         if !self.paused() {
             self.time += dt;
+            self.bursts.retain(|&(_, start)| self.time - start < BURST);
         }
         !self.paused() || self.dirty
     }
@@ -322,8 +374,7 @@ impl Reef {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(level: usize) -> Self {
         let mut r = Self::new(184);
-        r.level = level;
-        r.board = Board::new(level, 184);
+        r.set_board(level, 184);
         r.board.reveal(r.board.cells.len() / 2);
         for i in 0..r.board.cells.len() {
             if r.board.cells[i].mine && r.board.flags < 3 {
@@ -350,9 +401,36 @@ mod tests {
     }
 
     #[test]
+    fn reveals_spread_from_click_and_freeze_on_pause() {
+        let mut r = Reef::new(15);
+        for level in 0..3 {
+            r.set_board(level, 15);
+            let i = r.board.cols * (r.board.rows / 2) + r.board.cols / 2;
+            r.play(i, false);
+            assert_eq!(r.flips[i].unwrap().start, r.time);
+            assert!(r.flips[i + 1].unwrap().start > r.time);
+            assert!(r.flips[i + 1 + r.board.cols].unwrap().start > r.flips[i + 1].unwrap().start);
+            let now = r.time;
+            r.pause();
+            r.tick(1., None);
+            assert_eq!(r.time, now);
+            r.toggle_pause();
+            for _ in 0..30 {
+                r.tick(0.05, None);
+                assert!(r.scene(1200, 800).fits_vertex_buffer());
+            }
+            assert!(r.flips.iter().flatten().all(|f| f.start + FLIP < r.time));
+            r.reset(level);
+            assert!(r.flips.iter().all(Option::is_none));
+            assert!(r.bursts.is_empty());
+        }
+    }
+
+    #[test]
     fn pointer_flag_pause_and_return_preserve_play() {
         let mut r = Reef::new(15);
-        r.pointer(vec2(344., 190.));
+        let (origin, size) = r.grid();
+        r.pointer(origin + Vec2::splat(size * 0.5));
         r.click(true);
         assert_eq!(r.board.flags, 1);
         assert!(r.started.is_none());

@@ -1,4 +1,4 @@
-use super::{ARRIVAL, FULL, Flight, GUN_TIME, Guardian, Power, SHIELD_TIME};
+use super::{ARRIVAL, BREAK_TIME, FULL, Flight, GUN_TIME, Guardian, Power};
 use crate::{
     cabinets::art::{disk, facet, trace},
     canvas::{Canvas, Fonts, rounded},
@@ -126,12 +126,12 @@ impl HullArt<'_> {
 
 pub fn lineup(s: &mut Scene, t: f32) {
     use super::Hull::*;
-    for (i, hull) in [Dart, Wasp, Squid, Tank].into_iter().enumerate() {
+    for (i, hull) in [Dart, Wasp, Squid, Tank, Cruiser].into_iter().enumerate() {
         let p = vec2(
-            351. + i as f32 * 166.,
+            300. + i as f32 * 150.,
             213. + (t * 2.5 + i as f32 * 1.5).sin() * 9.,
         );
-        drone(s, p, hull, 1.85, t);
+        drone(s, p, hull, 1.55, t);
     }
 }
 
@@ -182,6 +182,27 @@ fn drone(s: &mut Scene, p: Vec2, hull: super::Hull, scale: f32, t: f32) {
                 h.plate(INK, &[(-13., 0.), (-6., 14.), (9., 16.), (13., 0.)]);
                 h.strip(0xd8adff, 2., &[(-26., 0.), (-18., 17.), (3., 23.)]);
                 h.strip(0x7affd5, 4., &[(-4., 5.), (3., 8.)]);
+            }
+            Cruiser => {
+                h.plate(INK, &[(-44., 0.), (-19., 34.), (25., 33.), (44., 0.)]);
+                h.plate(0x156976, &[(-38., 0.), (-18., 29.), (19., 30.), (37., 0.)]);
+                h.plate(0x45e6ac, &[(-35., 6.), (-15., 32.), (26., 30.), (10., 17.)]);
+                h.plate(INK, &[(-22., 0.), (0., 13.), (17., 0.)]);
+                h.strip(WHITE, 2., &[(-33., 6.), (-15., 30.), (19., 29.)]);
+                h.strip(ICE, 4., &[(-41., 16.), (-19., 16.)]);
+                h.strip(GOLD, 4., &[(-12., 2.), (1., 7.)]);
+                for x in [9., 17., 25.] {
+                    h.strip(INK, 3., &[(x, 15.), (x - 6., 24.)]);
+                }
+            }
+            Escort | Shard => {
+                let tint = if hull == Escort { 0x9aff4e } else { 0xff572d };
+                let reach = if hull == Escort { 21. } else { 29. };
+                h.plate(INK, &[(-24., 0.), (1., 20.), (reach, 12.), (10., 0.)]);
+                h.plate(tint, &[(-21., 0.), (1., 17.), (reach, 12.), (0., 9.)]);
+                h.strip(WHITE, 2., &[(-20., 0.), (0., 17.)]);
+                h.plate(GOLD, &[(-10., 0.), (0., 6.), (8., 0.)]);
+                h.strip(tint, 2., &[(12., 6.), (reach + 5. * (t * 22.).sin(), 4.)]);
             }
             Tank => {
                 h.plate(INK, &[(-24., 0.), (-24., 18.), (15., 24.), (29., 0.)]);
@@ -377,7 +398,6 @@ fn badge(s: &mut Scene, p: Vec2, power: Power, size: f32) {
     let tint = match power {
         Power::Spread => 0x87ff65,
         Power::Rapid => GOLD,
-        Power::Shield => ICE,
     };
     let at = |x, y| p + vec2(x, y) * size;
     disk(s, p, 22. * size, 191., INK);
@@ -394,21 +414,6 @@ fn badge(s: &mut Scene, p: Vec2, power: Power, size: f32) {
             s,
             &[at(4., -12.), at(-6., 1.), at(6., -1.), at(-4., 12.)],
             4. * size,
-            193.,
-            tint,
-        ),
-        Power::Shield => trace(
-            s,
-            &[
-                at(0., -11.),
-                at(10., -7.),
-                at(8., 5.),
-                at(0., 12.),
-                at(-8., 5.),
-                at(-10., -7.),
-                at(0., -11.),
-            ],
-            3. * size,
             193.,
             tint,
         ),
@@ -601,12 +606,22 @@ impl Flight {
             bar + Vec2::X * 1152. * progress,
             3.,
             101.,
-            color(if self.guardian.is_some() { PINK } else { ICE }, 1.),
+            color(
+                if self.guardian.is_some() || self.split {
+                    PINK
+                } else {
+                    ICE
+                },
+                1.,
+            ),
         );
         for d in &self.drones {
-            if d.p.x < 0. && d.speed > 0. {
+            if let super::Path::Lane(lane) = d.path
+                && d.p.x < 0.
+                && d.speed > 0.
+            {
                 for x in [10., 22.] {
-                    let p = vec2(x, d.lane);
+                    let p = vec2(x, lane);
                     trace(
                         s,
                         &[p - vec2(0., 10.), p + vec2(8., 0.), p + vec2(0., 10.)],
@@ -617,6 +632,18 @@ impl Flight {
                 }
             }
             drone(s, d.p, d.hull, -d.speed.signum(), t);
+            if d.hull.hp() >= 6 {
+                let left = d.p - vec2(20., d.hull.radius() + 6.);
+                streak(s, left, left + Vec2::X * 40., 6., 144., color(INK, 1.));
+                streak(
+                    s,
+                    left,
+                    left + Vec2::X * 40. * d.hp as f32 / d.hull.hp() as f32,
+                    3.,
+                    145.,
+                    color(GOLD, 1.),
+                );
+            }
         }
         if let Some(g) = &self.guardian {
             guardian(s, g, self.district, t);
@@ -636,12 +663,67 @@ impl Flight {
             s.beam(a, b.p, 5., 148., tint);
             s.beam(a, b.p, 1.8, 149., WHITE);
         }
+        if let Some(hit) = &self.gun_break {
+            let u = hit.age / BREAK_TIME;
+            for (active, tint, offset) in [(hit.spread, 0x87ff65, 18.), (hit.rapid, GOLD, 10.)] {
+                if !active {
+                    continue;
+                }
+                for side in [-1., 1.] {
+                    let p = hit.origin
+                        + vec2(
+                            (offset - 14.) * 18. * u,
+                            side * (offset + 104. * u) + 65. * u * u,
+                        );
+                    let axis = Vec2::from_angle(side * u * 12.) * 17. * (1. - u);
+                    streak(s, p - axis, p + axis, 7., 168., color(tint, 1. - u));
+                    streak(s, p - axis, p + axis, 2., 169., color(WHITE, 1. - u));
+                    for j in 0..8 {
+                        let dir = Vec2::from_angle(j as f32 * TAU / 8. + offset);
+                        let spark = p + dir * 52. * u;
+                        streak(s, spark, spark + dir * 10., 2., 169., color(GOLD, 1. - u));
+                    }
+                }
+            }
+        }
         if !dead {
-            jet(s, self.jet, self.facing, 1., t);
+            let scale = self.jet_scale();
+            jet(s, self.jet, self.facing, scale, t);
+            for side in [-1., 1.] {
+                let mut h = HullArt {
+                    scene: s,
+                    p: self.jet,
+                    scale: vec2(self.facing, side) * scale,
+                    z: 166.,
+                };
+                for (active, y, tint) in [
+                    (self.spread > 0., 18., 0x87ff65),
+                    (self.rapid > 0., 10., GOLD),
+                ] {
+                    if active {
+                        h.plate(
+                            INK,
+                            &[
+                                (-22., y),
+                                (-13., y + 5.),
+                                (11., y + 4.),
+                                (22., y),
+                                (11., y - 4.),
+                                (-13., y - 5.),
+                            ],
+                        );
+                        h.strip(
+                            tint,
+                            3.,
+                            &[(-17., y), (-9., y + 3.), (8., y + 3.), (14., y), (22., y)],
+                        );
+                        h.strip(WHITE, 1.7, &[(-8., y), (20., y)]);
+                    }
+                }
+            }
             for (i, (power, remaining)) in [
                 (Power::Spread, self.spread / GUN_TIME),
                 (Power::Rapid, self.rapid / GUN_TIME),
-                (Power::Shield, self.shield / SHIELD_TIME),
             ]
             .into_iter()
             .enumerate()
@@ -667,20 +749,25 @@ impl Flight {
                     color(WHITE, 1.),
                 );
             }
-            if self.shield > 0. {
-                ring(
-                    s,
-                    self.jet,
-                    Vec2::splat(40. + (t * 12.).sin() * 3.),
-                    169.,
-                    color(ICE, 0.88),
-                );
+            if self.grace > 0. {
+                // Short launch and respawn protection.
+                for i in 0..8 {
+                    let angle = t * 3. + TAU * i as f32 / 8.;
+                    let r = 41. * scale;
+                    s.beam(
+                        self.jet + Vec2::from_angle(angle) * r,
+                        self.jet + Vec2::from_angle(angle + 0.32) * r,
+                        2.,
+                        169.,
+                        ICE,
+                    );
+                }
             }
             if self.charge == FULL {
                 for i in 0..6 {
                     disk(
                         s,
-                        self.jet + Vec2::from_angle(t * 3. + TAU * i as f32 / 6.) * 35.,
+                        self.jet + Vec2::from_angle(t * 3. + TAU * i as f32 / 6.) * (35. * scale),
                         3.,
                         170.,
                         GOLD,
