@@ -6,8 +6,15 @@ use crate::{
 };
 use glam::Vec2;
 use tiny_skia::Pixmap;
+#[derive(Clone, Copy, PartialEq)]
+pub enum BossStatus {
+    Guardian(u32, u32),
+    Fragments(usize),
+}
+
 pub enum Style {
     Cabinet {
+        boss_status: Option<BossStatus>,
         bg: u32,
         name: &'static str,
         desc: &'static str,
@@ -115,11 +122,33 @@ fn header(c: &mut Canvas, f: &Fonts, h: &Hud, board: &Board, style: &Style, bg: 
     for (x, s, n) in [
         (250., "SCORE", format!("{:06}", h.score)),
         (442., "BEST   ·   L", format!("{:06}", board.best())),
-        (622., "STAGE", format!("{:02}", h.stage)),
         (804., "LIVES", String::new()),
     ] {
         c.text(font, s, x, 24., 12., GOLD, 2.);
         c.text(font, &n, x, 55., 26., PAPER, 1.);
+    }
+    if let Style::Cabinet {
+        boss_status: Some(status),
+        ..
+    } = style
+    {
+        c.text(
+            font,
+            &format!("STAGE {:02}", h.stage),
+            622.,
+            24.,
+            12.,
+            GOLD,
+            2.,
+        );
+        let label = match status {
+            BossStatus::Guardian(hp, max) => format!("HP  {hp}/{max}"),
+            BossStatus::Fragments(count) => format!("Fragments  {count}"),
+        };
+        c.text(font, &label, 622., 55., 18., MINT, 0.);
+    } else {
+        c.text(font, "STAGE", 622., 24., 12., GOLD, 2.);
+        c.text(font, &format!("{:02}", h.stage), 622., 55., 26., PAPER, 1.);
     }
     for i in 0..3 {
         let x = 770. + i as f32 * 34.;
@@ -304,6 +333,7 @@ mod tests {
                 &hud,
                 &board,
                 Style::Cabinet {
+                    boss_status: Some(BossStatus::Guardian(282, 282)),
                     bg: 0x1b103c,
                     name: "Volt Vixen",
                     desc: "",

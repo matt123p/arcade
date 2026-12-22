@@ -16,9 +16,20 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v4.7.0
+        with:
+          versionSpec: '6.8.0'
+      - name: Calculate build version
+        id: version
+        uses: gittools/actions/gitversion/execute@v4.7.0
       - name: Install Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
       - name: Build the arcade
+        env:
+          MOONRIDGE_VERSION: ${{ steps.version.outputs.fullSemVer }}
         run: ./build-web.sh
       - uses: actions/upload-pages-artifact@v4
         with:

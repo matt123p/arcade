@@ -14,6 +14,8 @@ When you lose a life in an arcade game, the action pauses briefly to show what h
 
 Press **F3** anywhere to show or hide the FPS counter and its rolling 30-second chart. The overlay starts off and samples rendered frames every quarter second.
 
+The build number below **GitHub source** comes from GitVersion on GitHub Pages. Local builds use `gitversion` when available, otherwise they show the local commit or package version.
+
 ## Build browser version
 
 From the arcade directory with a current Rust toolchain and Python 3, run
@@ -123,11 +125,11 @@ Press **6**, then **Space** to launch. Fly with the **arrow keys** or **WASD**. 
 The [five wave enemies](docs/VoltFleet.png) appear above the Start button. Blue darts fly straight without shooting. Pink wasps weave and aim single shots. Purple squids fire pairs with a gap down the middle. Orange tanks take five hits and fire three-shot fans. Teal cruisers take 14 hits and fire four shots at once. Each level keeps a steady pace until you beat its guardian. Level one sends a single dart per wave. Wasps join in level two, squids in level three, cruisers and rear attacks in level four and tanks in level five. The [fireballs from destroyed drones](docs/VoltBlast.png) are harmless.
 
 - Fly into the [glowing hexagons](docs/VoltPowerups.png). The green fan adds spread shots and the gold bolt speeds up your guns for nine seconds each. Extra guns make your jet bigger. Both gun upgrades together make you a 40% larger target until one expires. The bars along the top show how long each effect lasts. Different powers stack, and collecting the same one refreshes it.
-- The first drone you destroy on screen drops a pickup, then every third kill after that. Guardians drop one at half health. An enemy bomb blows off all active gun upgrades and spares your life. Your basic guns keep firing. A direct collision with an alien still costs a life.
+- The first drone you destroy on screen drops a pickup, then every eighth kill after that. Active guns carry over to the next district with their remaining time. Guardians drop one at half health. An enemy bomb blows off all active gun upgrades and spares your life. Your basic guns keep firing. A direct collision with an alien still costs a life.
 - Destroy six drones to light up **C READY**. Press **C** to clear hostile shots and destroy drones. A pulse also deals 18 damage to a guardian or three damage to each surviving fragment.
 - The strip across the sky fills as you fly. At the end of each district, aim at the guardian’s central reactor. On your first run through the districts, dodge the fox mask’s single aimed shots in Kitsune, the manta’s six-shot rings in Tidal and the horned skull’s three-shot fans in Inferno. Guardians keep their firing rhythm even after dropping a power-up.
-- Guardian health jumps from 66 in level one to 240 in level two, then rises by 42 per level through level nine. From level three, green escorts circle the reactor and fire aimed shots. Each takes eight hits. Destroying the reactor disables any remaining escorts.
-- From level five, the reactor splits into three to five fast red fragments. They bounce off the edges and take six hits each. Destroy them all to finish the district.
+- Guardian health jumps from 66 in level one to 240 in level two, then rises by 42 per level through level nine. The stage display shows current and maximum guardian HP. From level three, [green escorts](docs/VoltEscorts.png) circle the reactor and fire aimed shots. Each takes eight hits. After 12 seconds of fighting, the reactor launches one replacement if an escort is missing. It checks again every eight seconds until you destroy it, disabling any remaining escorts.
+- From level five, the reactor splits into three to five [fast red fragments](docs/VoltFragments.png). They bounce off the edges and take six hits each. The stage display counts down the fragments. Destroy them all to finish the district.
 - A basic drone earns 150 points, a tank, escort or fragment 350, a cruiser 600 and a guardian 3,000. Clearing a district adds 500 points per remaining life and restores one life, up to three. The districts repeat with tougher enemies.
 - **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the arcade and **L** opens the local top ten.
 

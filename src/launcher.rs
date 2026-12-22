@@ -203,6 +203,15 @@ pub fn draw(gpu: &crate::Gpu, music: Settings) {
     c.line(&[(196., 69.), (206., 59.)], 1.8, MINT, 255);
     c.line(&[(197., 59.), (206., 59.), (206., 68.)], 1.8, MINT, 255);
     crate::about::button(&mut c, f, "About", 1085., 64., 122., false);
+    c.text(
+        &f.sans,
+        concat!("Build ", env!("MOONRIDGE_BUILD")),
+        140.,
+        105.,
+        14.,
+        MUTED,
+        0.5,
+    );
     let base = c.t;
     c.t = base
         .pre_translate(600., -3.)

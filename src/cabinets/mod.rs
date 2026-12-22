@@ -181,6 +181,7 @@ enum Outcome {
 
 #[derive(PartialEq)]
 struct Display {
+    boss_status: Option<stage_ui::BossStatus>,
     hud: Hud,
     count: usize,
     track: usize,
@@ -411,11 +412,14 @@ impl Cabinet {
         if self.clear > 0. {
             self.clear -= STEP;
             if self.clear <= 0. {
-                if self.kind == Kind::Volt {
-                    self.lives = (self.lives + 1).min(3);
-                }
                 self.stage += 1;
-                self.world = World::new(self.kind, self.stage);
+                self.world = match &self.world {
+                    World::Volt(v) => {
+                        self.lives = (self.lives + 1).min(3);
+                        World::Volt(v.next_stage(self.stage))
+                    }
+                    _ => World::new(self.kind, self.stage),
+                };
                 self.upload = true;
             }
             return;
@@ -515,6 +519,10 @@ impl Cabinet {
             hover: stage_ui::button(self.mouse, self.phase),
         };
         let display = Display {
+            boss_status: match &self.world {
+                World::Volt(v) => v.boss_status(),
+                _ => None,
+            },
             hud,
             count,
             track: self.track,
@@ -533,6 +541,7 @@ impl Cabinet {
                         && old.selector == display.selector
                 });
             let style = stage_ui::Style::Cabinet {
+                boss_status: display.boss_status,
                 bg,
                 name: self.kind.title(),
                 desc,

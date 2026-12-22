@@ -1,13 +1,17 @@
 //! A bidirectional jet shooter. Each district ends at a moving reactor.
 mod art;
 use super::{Events, Input, Outcome, STEP};
+use crate::stage_ui::BossStatus;
 pub use art::{attract, explosion, lineup, marquee};
 use glam::{Vec2, vec2};
 use std::f32::consts::TAU;
 
 const ARRIVAL: f32 = 24.;
+const FIRST_REINFORCEMENT: f32 = 12.;
+const REINFORCEMENT_INTERVAL: f32 = 8.;
 const FULL: usize = 6;
 
+const DROP_INTERVAL: usize = 8;
 const GUN_TIME: f32 = 9.;
 const BREAK_TIME: f32 = 0.6;
 
@@ -87,7 +91,7 @@ fn formation(level: u32) -> &'static [Hull] {
 
 enum Path {
     Lane(f32),
-    Orbit { phase: f32 },
+    Orbit { slot: u32 },
     Bounce { vy: f32 },
 }
 
@@ -107,6 +111,22 @@ struct Guardian {
     cooldown: f32,
     volley: u32,
     flash: f32,
+    escort_count: u32,
+    next_reinforcement: f32,
+}
+
+impl Guardian {
+    fn escort(&self, slot: u32) -> Drone {
+        Drone {
+            p: self.p,
+            speed: -1.,
+            path: Path::Orbit { slot },
+            age: 0.,
+            cooldown: 2. + slot as f32 * 0.6,
+            hull: Hull::Escort,
+            hp: Hull::Escort.hp(),
+        }
+    }
 }
 
 pub(super) struct Flight {
@@ -155,6 +175,24 @@ impl Flight {
             split: false,
             shots: vec![],
             hostile: vec![],
+        }
+    }
+
+    pub(super) fn next_stage(&self, stage: u32) -> Self {
+        Self {
+            spread: self.spread.max(0.),
+            rapid: self.rapid.max(0.),
+            ..Self::new(stage)
+        }
+    }
+
+    pub(super) fn boss_status(&self) -> Option<BossStatus> {
+        if self.split && !self.drones.is_empty() {
+            Some(BossStatus::Fragments(self.drones.len()))
+        } else {
+            self.guardian
+                .as_ref()
+                .map(|g| BossStatus::Guardian(g.hp, g.max))
         }
     }
 
@@ -236,7 +274,18 @@ impl Flight {
             return;
         }
         if self.time >= ARRIVAL {
-            if self.guardian.is_none() {
+            if let Some(g) = &mut self.guardian {
+                if g.escort_count > 0 && self.time >= g.next_reinforcement {
+                    g.next_reinforcement = self.time + REINFORCEMENT_INTERVAL;
+                    // Refill only a vacant orbit. Leave surviving escorts in
+                    // place with their current health and firing cooldown.
+                    if let Some(slot) = (0..g.escort_count).find(|&slot| {
+                        !self.drones.iter().any(|d| matches!(d.path, Path::Orbit { slot: occupied } if occupied == slot))
+                    }) {
+                        self.drones.push(g.escort(slot));
+                    }
+                }
+            } else {
                 self.hostile.clear();
                 self.drones.clear();
                 let max = if self.level == 1 {
@@ -244,30 +293,23 @@ impl Flight {
                 } else {
                     3 * (66 + 14 * (self.level - 1))
                 };
-                self.guardian = Some(Guardian {
+                let guardian = Guardian {
                     p: vec2(1330., 417.),
                     hp: max,
                     max,
                     cooldown: 1.1,
                     volley: 0,
                     flash: 0.,
-                });
-                if self.level >= 3 {
-                    let count = 2 + (self.level - 3) / 2;
-                    for i in 0..count {
-                        self.drones.push(Drone {
-                            p: vec2(1330., 417.),
-                            speed: -1.,
-                            path: Path::Orbit {
-                                phase: TAU * i as f32 / count as f32,
-                            },
-                            age: 0.,
-                            cooldown: 2. + i as f32 * 0.6,
-                            hull: Hull::Escort,
-                            hp: Hull::Escort.hp(),
-                        });
-                    }
-                }
+                    escort_count: if self.level >= 3 {
+                        2 + (self.level - 3) / 2
+                    } else {
+                        0
+                    },
+                    next_reinforcement: self.time + FIRST_REINFORCEMENT,
+                };
+                self.drones
+                    .extend((0..guardian.escort_count).map(|slot| guardian.escort(slot)));
+                self.guardian = Some(guardian);
             }
             return;
         }
@@ -328,10 +370,18 @@ impl Flight {
                             _ => 0.,
                         };
                 }
-                Path::Orbit { phase } => {
-                    let center = self.guardian.as_ref().unwrap().p;
-                    let angle = *phase + t * (1.35 + tier * 0.075);
-                    d.p = center + Vec2::from_angle(angle) * vec2(180., 130.);
+                Path::Orbit { slot } => {
+                    let g = self.guardian.as_ref().unwrap();
+                    let phase = TAU * *slot as f32 / g.escort_count as f32;
+                    let angle = phase + t * (1.35 + tier * 0.075);
+                    // The initial formation flies in with the guardian.
+                    // Later escorts launch from the core into their own slot.
+                    let radius = if t >= FIRST_REINFORCEMENT {
+                        (d.age / 0.8).min(1.)
+                    } else {
+                        1.
+                    };
+                    d.p = g.p + Vec2::from_angle(angle) * vec2(180., 130.) * radius;
                     d.speed = (self.jet.x - d.p.x).signum();
                 }
                 Path::Bounce { vy } => {
@@ -493,10 +543,10 @@ impl Flight {
                 return true;
             }
             if (0. ..=1200.).contains(&d.p.x) {
-                if self.kills.is_multiple_of(3) {
+                if self.kills.is_multiple_of(DROP_INTERVAL) {
                     self.pickups.push(Pickup {
                         p: d.p,
-                        power: [Power::Spread, Power::Rapid][self.kills / 3 % 2],
+                        power: [Power::Spread, Power::Rapid][self.kills / DROP_INTERVAL % 2],
                         age: 0.,
                     });
                 }
@@ -727,10 +777,38 @@ mod tests {
     }
 
     #[test]
+    fn clear_preserves_remaining_gun_time_but_restart_resets_it() {
+        let mut c = Cabinet::new(Kind::Volt, 2);
+        c.start();
+        let World::Volt(v) = &mut c.world else {
+            unreachable!()
+        };
+        v.spread = 2.5;
+        v.rapid = 6.;
+        v.charge = FULL;
+        c.clear = STEP;
+        c.step();
+        let World::Volt(v) = &c.world else {
+            unreachable!()
+        };
+        assert_eq!((v.level, v.spread, v.rapid, v.charge), (3, 2.5, 6., 0));
+        c.step();
+        let World::Volt(v) = &c.world else {
+            unreachable!()
+        };
+        assert_eq!((v.spread, v.rapid), (2.5 - STEP, 6. - STEP));
+        c.restart();
+        let World::Volt(v) = &c.world else {
+            unreachable!()
+        };
+        assert_eq!((v.spread, v.rapid), (0., 0.));
+    }
+
+    #[test]
     fn drops_cycle_and_guardian_bonus_only_triggers_once() {
         let mut v = Flight::new(1);
         let mut e = Events::default();
-        for wave in 0..7 {
+        for wave in 0..9 {
             v.time = wave as f32 * 2.5;
             v.spawn();
             for d in &mut v.drones {
@@ -741,7 +819,7 @@ mod tests {
         }
         assert_eq!(
             v.pickups.iter().map(|p| p.power).collect::<Vec<_>>(),
-            [Power::Spread, Power::Rapid, Power::Spread]
+            [Power::Spread, Power::Rapid]
         );
         v.pickups.clear();
         v.time = ARRIVAL;
@@ -883,6 +961,69 @@ mod tests {
     }
 
     #[test]
+    fn pause_freezes_reinforcement_timer() {
+        let mut c = Cabinet::new(Kind::Volt, 3);
+        c.start();
+        let World::Volt(v) = &mut c.world else {
+            unreachable!()
+        };
+        v.time = ARRIVAL;
+        v.spawn();
+        v.drones.clear();
+        v.time = ARRIVAL + FIRST_REINFORCEMENT - STEP * 0.5;
+        c.pause();
+        c.tick(2., None);
+        let World::Volt(v) = &c.world else {
+            unreachable!()
+        };
+        assert!(v.drones.is_empty());
+        c.start();
+        c.step();
+        let World::Volt(v) = &c.world else {
+            unreachable!()
+        };
+        assert_eq!(v.drones.len(), 1);
+    }
+
+    #[test]
+    fn long_fights_refill_one_empty_orbit_at_a_time() {
+        for stage in 1..=9 {
+            let mut v = Flight::new(stage);
+            v.time = ARRIVAL;
+            v.spawn();
+            let count = v.drones.len();
+            v.drones.clear();
+            v.time += FIRST_REINFORCEMENT - STEP;
+            v.spawn();
+            assert!(v.drones.is_empty());
+            v.time = ARRIVAL + FIRST_REINFORCEMENT;
+            for expected in 1..=count + 1 {
+                v.spawn();
+                v.spawn();
+                assert_eq!(v.drones.len(), expected.min(count));
+                v.attack();
+                if expected <= count {
+                    let new = v.drones.last().unwrap();
+                    assert_eq!(new.hp, Hull::Escort.hp());
+                    assert!(new.p.distance(v.guardian.as_ref().unwrap().p) < 3.);
+                }
+                v.time += REINFORCEMENT_INTERVAL;
+            }
+            if count > 0 {
+                v.drones.remove(0);
+                v.drones[0].hp = 1;
+                v.spawn();
+                assert_eq!(v.drones.len(), count);
+                assert_eq!(v.drones[0].hp, 1);
+                assert!(matches!(
+                    v.drones.last().unwrap().path,
+                    Path::Orbit { slot: 0 }
+                ));
+            }
+        }
+    }
+
+    #[test]
     fn escorts_orbit_and_shards_survive_respawn_until_destroyed() {
         for level in 3..=9 {
             let mut v = Flight::new(level);
@@ -918,7 +1059,7 @@ mod tests {
                 },
                 &mut e,
             );
-            for _ in 0..120 * 10 {
+            for _ in 0..120 * 15 {
                 if let Outcome::Crash(_) = v.step(&Input::default(), &mut e) {
                     v.respawn();
                 }
