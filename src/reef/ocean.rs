@@ -5,6 +5,8 @@ use crate::canvas::{Canvas, path, rounded};
 use crate::launcher::{GOLD, MINT, PAPER};
 use std::f32::consts::TAU;
 
+const FRAME: f32 = 21.;
+
 fn coral(c: &mut Canvas, base: Vec2, angle: f32, len: f32, depth: usize, rng: &mut fastrand::Rng) {
     let tip = base + Vec2::from_angle(angle) * len;
     let width = len * 0.37;
@@ -167,7 +169,7 @@ pub(super) fn paint(c: &mut Canvas, (origin, size): (Vec2, f32), board: &Board) 
     let w = size * board.cols as f32;
     let h = size * board.rows as f32;
     let frame = |d: f32| rounded(origin.x - d, origin.y - d, w + 2. * d, h + 2. * d, d + 5.);
-    c.fill(&frame(21.), 0x041935, 175);
+    c.fill(&frame(FRAME), 0x041935, 175);
     c.gradient(
         &frame(17.),
         origin.y,
@@ -219,6 +221,20 @@ pub(super) fn sprites(c: &mut Canvas) {
     c.dot(594., 591., 3.7, PAPER, 219);
 }
 
+// A leg runs from beyond the screen to behind the frame or back again.
+// Work in distances from the outer edge, then mirror the right-hand lane.
+fn swim(leg: f32, width: f32, padding: f32) -> (f32, bool) {
+    let phase = leg.rem_euclid(2.);
+    let progress = 1. - (phase - 1.).abs();
+    (progress * (width + 2. * padding) - padding, phase < 1.)
+}
+
+fn visible_span(x: f32, radius: f32, width: f32) -> Option<(f32, f32)> {
+    let left = (x - radius).max(0.);
+    let right = (x + radius).min(width);
+    (left < right).then_some(((left + right) * 0.5, right - left))
+}
+
 pub(super) fn animate(s: &mut Scene, time: f32, margin: f32) {
     for i in 0..48 {
         let t = i as f32;
@@ -227,29 +243,30 @@ pub(super) fn animate(s: &mut Scene, time: f32, margin: f32) {
         let p = vec2(if i % 2 == 0 { x } else { 1200. - x }, y);
         bubble(s, p, 18. * (0.12 + (i % 7) as f32 * 0.066), 0.72);
     }
+    let width = margin - FRAME;
     for side in [0, 1] {
-        for i in 0..5 {
+        let mirror = if side == 0 { 1. } else { -1. };
+        for (i, size) in [0.36, 0.64, 0.3, 0.48, 0.75].into_iter().enumerate() {
             let phase = i as f32 * 2.41 + side as f32 * 3.1;
             let t = time * (0.56 + i as f32 * 0.045) + phase;
-            let dir = if i % 2 == 0 { 1. } else { -1. };
-            let u = 0.5 + dir * 0.45 * t.sin();
-            let x = 38. + (margin - 99.) * u;
+            let base = size * (margin / 225.).min(1.);
+            let scale = base * (1. + 0.04 * (time * 6. + phase).sin());
+            // Keep the travel distance independent of the pulsing sprite size.
+            let (x, inward) = swim(t / (TAU * 0.5) + 0.5, width, 60. * base + 12.);
+            let Some((center, span)) = visible_span(x, 56. * scale, width) else {
+                continue;
+            };
             let p = vec2(
-                if side == 0 { x } else { 1200. - x },
+                if side == 0 { center } else { 1200. - center },
                 249. + i as f32 * 51. + 19. * (t * 1.45).sin() + side as f32 * 16.,
             );
-            let right = (dir * t.cos() > 0.) != (side == 1);
+            // Crop the atlas rectangle as the fish passes behind either edge.
             let src = vec2(
-                100. + ((i + side) % 3) as f32 * 160.,
-                if right { 300. } else { 600. },
+                100. + ((i + side) % 3) as f32 * 160. + mirror * (center - x) / scale,
+                if inward == (side == 0) { 300. } else { 600. },
             );
-            let scale = [0.36, 0.64, 0.3, 0.48, 0.75][i] * (margin / 225.).min(1.);
-            s.overlay_piece(
-                [src.x - 56., src.y - 34., 112., 68.],
-                p - src,
-                scale * (1. + 0.04 * (time * 6. + phase).sin()),
-                1.,
-            );
+            let w = span / scale;
+            s.overlay_piece([src.x - w * 0.5, src.y - 34., w, 68.], p - src, scale, 1.);
         }
     }
 }
@@ -261,4 +278,26 @@ pub(super) fn bubble(s: &mut Scene, p: Vec2, radius: f32, alpha: f32) {
         radius / 18.,
         alpha,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fish_leave_view_before_changing_direction() {
+        for margin in [343.5, 344., 120.] {
+            let width = margin - FRAME;
+            let radius = 56. * 1.04;
+            for turn in [1., 2.] {
+                let (before, heading) = swim(turn - 0.001, width, 72.);
+                let (after, returning) = swim(turn + 0.001, width, 72.);
+                assert_ne!(heading, returning);
+                assert!(visible_span(before, radius, width).is_none());
+                assert!(visible_span(after, radius, width).is_none());
+            }
+            assert_eq!(visible_span(0., 20., width), Some((10., 20.)));
+            assert_eq!(visible_span(width, 20., width), Some((width - 10., 20.)));
+        }
+    }
 }

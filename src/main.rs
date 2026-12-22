@@ -247,7 +247,7 @@ impl Arcade {
         Screen::Prism,
         Screen::Cabinet(cabinets::Kind::Quarry),
         Screen::Cabinet(cabinets::Kind::Ferry),
-        Screen::Cabinet(cabinets::Kind::Cargo),
+        Screen::Cabinet(cabinets::Kind::Coil),
         Screen::Reef,
     ];
     fn launch(&mut self) {
@@ -824,7 +824,7 @@ fn preview(file: &str, args: &[String]) {
                 "volt" => cabinets::Kind::Volt,
                 "quarry" => cabinets::Kind::Quarry,
                 "ferry" => cabinets::Kind::Ferry,
-                _ => cabinets::Kind::Cargo,
+                _ => cabinets::Kind::Coil,
             };
             let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
             let seconds = args.get(2).and_then(|s| s.parse().ok());
@@ -895,7 +895,7 @@ fn main() {
             "--reef" => app.screen = Screen::Reef,
             "--quarry" => app.screen = Screen::Cabinet(cabinets::Kind::Quarry),
             "--ferry" => app.screen = Screen::Cabinet(cabinets::Kind::Ferry),
-            "--cargo" | "--coil" => app.screen = Screen::Cabinet(cabinets::Kind::Cargo),
+            "--cargo" | "--coil" => app.screen = Screen::Cabinet(cabinets::Kind::Coil),
             "--solitaire" => app.screen = Screen::Solitaire,
             "--prism" | "--breakout" => app.screen = Screen::Prism,
             "--volt" => app.screen = Screen::Cabinet(cabinets::Kind::Volt),

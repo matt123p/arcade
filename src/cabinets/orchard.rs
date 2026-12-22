@@ -1,5 +1,5 @@
-mod harbour;
-pub use harbour::attract;
+mod garden;
+pub use garden::{attract, marquee};
 
 use super::{Events, Input, Outcome, STEP};
 use glam::{IVec2, Vec2, ivec2, vec2};
@@ -8,29 +8,29 @@ use winit::keyboard::KeyCode;
 const COLS: i32 = 32;
 const ROWS: i32 = 18;
 const GOAL: usize = 8;
-const CELL: f32 = 34.;
+const CELL: f32 = 28.;
 const START: IVec2 = ivec2(10, 9);
 fn pos(cell: IVec2) -> Vec2 {
-    vec2(73., 128.) + cell.as_vec2() * CELL
+    vec2(600., 417.) + (cell.as_vec2() - vec2((COLS - 1) as f32, (ROWS - 1) as f32) * 0.5) * CELL
 }
 
-pub struct Harbour {
+pub struct Garden {
     body: VecDeque<IVec2>,
     dir: IVec2,
     turns: VecDeque<IVec2>,
-    piers: Vec<IVec2>,
-    cargo: IVec2,
+    stones: Vec<IVec2>,
+    fruit: IVec2,
     bonus: Option<(IVec2, f32)>,
     rng: fastrand::Rng,
-    pub loaded: usize,
+    pub eaten: usize,
     fraction: f32,
     speed: f32,
     wait: f32,
-    pickup: f32,
+    bite: f32,
 }
-impl Harbour {
+impl Garden {
     pub fn new(stage: u32) -> Self {
-        let mut piers = vec![];
+        let mut stones = vec![];
         for y in 1..ROWS - 1 {
             for x in 1..COLS - 1 {
                 let a = x.min(COLS - 1 - x);
@@ -43,7 +43,7 @@ impl Harbour {
                     _ => a == 5 && (5..=8).contains(&b) || b == 3 && (9..=14).contains(&a),
                 };
                 if blocked {
-                    piers.push(ivec2(x, y));
+                    stones.push(ivec2(x, y));
                 }
             }
         }
@@ -51,15 +51,15 @@ impl Harbour {
             body: VecDeque::new(),
             dir: IVec2::X,
             turns: VecDeque::new(),
-            piers,
-            cargo: ivec2(14, 9),
+            stones,
+            fruit: ivec2(14, 9),
             bonus: None,
             rng: fastrand::Rng::with_seed(175 * stage as u64),
-            loaded: 0,
+            eaten: 0,
             fraction: 0.,
             speed: 5.7 + stage.min(10) as f32 * 0.49,
             wait: 0.,
-            pickup: 0.,
+            bite: 0.,
         };
         g.respawn();
         g
@@ -70,27 +70,27 @@ impl Harbour {
         self.clear_input();
         self.wait = 0.78;
         self.fraction = 0.;
-        self.pickup = 0.;
+        self.bite = 0.;
         self.bonus = None;
-        if self.body.contains(&self.cargo) {
-            self.cargo = self.free();
+        if self.body.contains(&self.fruit) {
+            self.fruit = self.free();
         }
     }
     fn free(&mut self) -> IVec2 {
         let start = self.rng.i32(0..COLS * ROWS);
-        // A coprime stride visits every cell even when the harbour is crowded.
+        // A coprime stride visits every cell even when the garden is crowded.
         for i in 0..COLS * ROWS {
             let n = (start + 137 * i) % (COLS * ROWS);
             let cell = ivec2(n % COLS, n / COLS);
-            if !self.piers.contains(&cell)
+            if !self.stones.contains(&cell)
                 && !self.body.contains(&cell)
-                && cell != self.cargo
+                && cell != self.fruit
                 && !self.bonus.is_some_and(|(p, _)| p == cell)
             {
                 return cell;
             }
         }
-        unreachable!("eight crates cannot fill the harbour")
+        unreachable!("eight fruit cannot fill the garden")
     }
     pub fn clear_input(&mut self) {
         self.turns.clear();
@@ -148,19 +148,19 @@ impl Harbour {
                 self.bonus = None;
             }
         }
-        self.pickup = (self.pickup - STEP).max(0.);
+        self.bite = (self.bite - STEP).max(0.);
         self.fraction +=
-            STEP * (self.speed + self.loaded as f32 * 0.16) * if input.fire { 1.65 } else { 1. };
+            STEP * (self.speed + self.eaten as f32 * 0.16) * if input.fire { 1.65 } else { 1. };
 
         let next = self.body[0] + self.dir;
-        let cargo = next == self.cargo;
+        let fruit = next == self.fruit;
         let bonus = self.bonus.is_some_and(|(p, _)| p == next);
-        let occupied = self.body.len() - usize::from(!cargo && !bonus);
+        let occupied = self.body.len() - usize::from(!fruit && !bonus);
         if next.x < 0
             || next.x >= COLS
             || next.y < 0
             || next.y >= ROWS
-            || self.piers.contains(&next)
+            || self.stones.contains(&next)
             || self.body.iter().take(occupied).any(|&b| b == next)
         {
             if self.fraction < 0.18 {
@@ -174,19 +174,19 @@ impl Harbour {
         }
         self.fraction -= 1.;
         self.body.push_front(next);
-        if cargo || bonus {
-            self.pickup = 0.25;
+        if fruit || bonus {
+            self.bite = 0.25;
             if bonus {
                 e.award(400, pos(next));
                 self.bonus = None;
             } else {
                 e.award(100, pos(next));
-                self.loaded += 1;
-                if self.loaded == GOAL {
+                self.eaten += 1;
+                if self.eaten == GOAL {
                     return Outcome::Clear;
                 }
-                self.cargo = self.free();
-                if self.loaded.is_multiple_of(3) {
+                self.fruit = self.free();
+                if self.eaten.is_multiple_of(3) {
                     self.bonus = Some((self.free(), 5.));
                 }
             }
@@ -204,11 +204,24 @@ impl Harbour {
 mod tests {
     use super::*;
     #[test]
-    fn harbour_spawns_are_clear_and_connected() {
+    fn centered_grid_and_clicks_follow_the_smaller_board() {
+        let first = pos(IVec2::ZERO);
+        let last = pos(ivec2(COLS - 1, ROWS - 1));
+        assert_eq!((first + last) * 0.5, vec2(600., 417.));
+        assert_eq!(last - first, vec2(31., 17.) * CELL);
+        let mut g = Garden::new(1);
+        g.click(pos(START - IVec2::Y));
+        assert_eq!(g.dir, -IVec2::Y);
+        g.click(pos(START + IVec2::X));
+        assert_eq!(g.turns.front(), Some(&IVec2::X));
+    }
+
+    #[test]
+    fn garden_spawns_are_clear_and_connected() {
         for stage in 1..=10 {
-            let mut g = Harbour::new(stage);
-            assert!(g.body.iter().all(|p| !g.piers.contains(p)));
-            assert!(!g.piers.contains(&g.cargo));
+            let mut g = Garden::new(stage);
+            assert!(g.body.iter().all(|p| !g.stones.contains(p)));
+            assert!(!g.stones.contains(&g.fruit));
             let mut seen = std::collections::HashSet::new();
             let mut queue = vec![START];
             while let Some(p) = queue.pop() {
@@ -216,13 +229,13 @@ mod tests {
                     && p.y >= 0
                     && p.x < COLS
                     && p.y < ROWS
-                    && !g.piers.contains(&p)
+                    && !g.stones.contains(&p)
                     && seen.insert(p)
                 {
                     queue.extend([p + IVec2::X, p - IVec2::X, p + IVec2::Y, p - IVec2::Y]);
                 }
             }
-            assert_eq!(seen.len() + g.piers.len(), (ROWS * COLS) as usize);
+            assert_eq!(seen.len() + g.stones.len(), (ROWS * COLS) as usize);
             for _ in 0..100 {
                 let p = g.free();
                 assert!(seen.contains(&p) && !g.body.contains(&p));
@@ -231,7 +244,7 @@ mod tests {
     }
     #[test]
     fn buffered_turns_reject_reversals_and_tail_can_vacate() {
-        let mut g = Harbour::new(1);
+        let mut g = Garden::new(1);
         g.wait = 0.;
         g.turn(-IVec2::X);
         g.turn(-IVec2::Y);
@@ -256,34 +269,34 @@ mod tests {
         ));
     }
     #[test]
-    fn star_extends_the_tow_but_only_crates_count_towards_the_goal() {
-        let mut g = Harbour::new(1);
+    fn golden_pear_adds_a_segment_without_advancing_the_goal() {
+        let mut g = Garden::new(1);
         let mut e = Events::default();
         g.wait = 0.;
         for _ in 0..3 {
-            g.cargo = g.body[0] + g.dir;
+            g.fruit = g.body[0] + g.dir;
             g.fraction = 0.999;
             g.step(&Input::default(), &mut e);
         }
         let next = g.body[0] + g.dir;
         g.bonus.as_mut().unwrap().0 = next;
-        g.cargo = next + g.dir;
+        g.fruit = next + g.dir;
         g.fraction = 0.999;
         g.step(&Input::default(), &mut e);
-        assert_eq!((e.points, g.loaded, g.body.len()), (700, 3, 9));
+        assert_eq!((e.points, g.eaten, g.body.len()), (700, 3, 9));
         assert!(g.bonus.is_none());
         g.respawn();
-        assert_eq!((g.loaded, g.body.len()), (3, 5));
-        assert_eq!(g.cargo, next + g.dir);
+        assert_eq!((g.eaten, g.body.len()), (3, 5));
+        assert_eq!(g.fruit, next + g.dir);
     }
 
     #[test]
     fn growth_bonus_expiry_and_stage_goal() {
-        let mut g = Harbour::new(1);
+        let mut g = Garden::new(1);
         let mut e = Events::default();
         g.wait = 0.;
         for i in 1..=8 {
-            g.cargo = g.body[0] + g.dir;
+            g.fruit = g.body[0] + g.dir;
             g.fraction = 0.999;
             let out = g.step(&Input::default(), &mut e);
             assert_eq!(matches!(out, Outcome::Clear), i == 8);

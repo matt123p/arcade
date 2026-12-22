@@ -53,7 +53,7 @@ Keep the home icon in the right panel outside the paddle area. Pointer movement 
 
 The shield stays armed until it saves a ball or a new court starts. Flicker for the earliest projected miss, including side-wall bounces, and cancel the warning on a late catch. Start the break at the point of contact and disable protection immediately. During the final three seconds of the wide paddle, animate the two extensions while keeping the hitting surface fixed. Compare `shield 1 0.50` and `shield 1 0.86` in previews.
 
-## Volt Vixen, Comet Quarry, Ember Ferry and Cargo Cove · src/cabinets
+## Volt Vixen, Comet Quarry, Ember Ferry and Orchard Coil · src/cabinets
 
 The launcher keys are 6, 8, 9 and C. Keep the four `Cabinet` instances independent. Each has its own music choice, score table and paused run. The footer arrows and bracket keys switch tracks and save the chosen name per game. Respect the global mute and volume. Route input to the score table before the track picker.
 
@@ -62,6 +62,6 @@ Comet Quarry and Ember Ferry use glowing vector outlines in play and on their la
 - Volt Vixen uses Z and X for two-way fire and C for a charged pulse. Check the rear warning, guardian attacks, life recovery and stage progression.
 - Comet Quarry uses thrust, inertia and wraparound. Test shooting and collisions across both seams, fragment splitting, gem pickups and the two-second spawn shield.
 - Ember Ferry uses gravity, fuel, self-levelling and tilted thrust. Preserve rescued pods and destroyed sentries across life loss. Show green approach lights when a landing is safe. Test a full flight through to the next stage.
-- Cargo Cove accepts two queued turns and rejects reversals. Allow a move into the cell vacated by the last barge. Keep floating crates distinct from loaded barges. Check that every crate is reachable, the spawn is clear and a crash preserves the crate count. Preserve the original coil storage keys for scores and music.
+- Orchard Coil accepts two queued turns and rejects reversals. Allow a move into the cell vacated by the tail. Keep fruit distinct from the scenery. Check that every fruit is reachable, the spawn is clear and a crash preserves the fruit count. Preserve the original coil storage keys for scores and music.
 
-Use previews such as `quarry 1 5.5`, `ferry 1 3.53` and `cargo 1 2.82`. Leave off elapsed seconds for the start panels.
+Use previews such as `quarry 1 5.5`, `ferry 1 3.53` and `coil 1 2.82`. Leave off elapsed seconds for the start panels.

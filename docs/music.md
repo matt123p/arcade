@@ -22,7 +22,7 @@ the original recordings, including alternate arrangements. Times are rounded for
 | Volt Vixen | [Neon Underworld](https://www.free-stock-music.com/punch-deck-neon-underworld.html) | Punch Deck |
 | Comet Quarry | [Adrift Among Infinite Stars](https://www.scottbuckley.com.au/library/adrift-among-infinite-stars/) | Scott Buckley |
 | Ember Ferry | [Hitman](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300013) | Kevin MacLeod |
-| Cargo Cove | [Cold Funk](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100499) | Kevin MacLeod |
+| Orchard Coil | [Cold Funk](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100499) | Kevin MacLeod |
 
 Saved selections take precedence over these defaults. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 19 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
 
