@@ -312,6 +312,7 @@ impl Reef {
     pub fn key(&mut self, key: KeyCode) -> bool {
         use KeyCode::*;
         match key {
+            Escape if self.board.phase == Phase::Playing => self.pause(),
             Escape | F1 => {
                 self.pause();
                 return true;
@@ -441,6 +442,7 @@ mod tests {
         r.pointer(vec2(600., 446.));
         r.click(false);
         assert!(r.board.cells[40].open);
+        assert!(!r.key(KeyCode::Escape));
         assert!(r.key(KeyCode::Escape));
         assert!(r.paused() && r.started.is_none());
         let elapsed = r.elapsed;

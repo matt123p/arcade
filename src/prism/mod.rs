@@ -165,6 +165,7 @@ impl Prism {
     pub fn key(&mut self, code: KeyCode, down: bool) -> bool {
         use KeyCode::*;
         match code {
+            Escape if down && self.game.phase == Phase::Playing => self.game.pause(),
             Escape | F1 if down => {
                 self.game.pause();
                 return true;
@@ -460,7 +461,7 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
     if h.phase != Phase::Playing || h.balls > 0 {
         c.text(
         font,
-        "Mouse or ← → to move    ·    Space to serve    ·    B for lights    ·    P to pause    ·    L for scores",
+        "Mouse or ← → to move    ·    Space to serve    ·    B for lights    ·    Esc / P to pause    ·    L for scores",
         MID,
         783.,
         14.,

@@ -170,6 +170,7 @@ fn buttons(p: &Play) -> Vec<Control> {
     if let Some(m) = p.modal {
         return match m {
             Modal::Settings(r) => settings_buttons(p, r),
+            Modal::Paused => vec![Control(Confirm, 600., 460., 170., "Resume")],
             Modal::Help => vec![Control(Confirm, 600., 594., 166., "Got it")],
             Modal::Won => vec![
                 Control(scores, 501., 487., 178., "High scores"),
@@ -215,7 +216,7 @@ fn buttons(p: &Play) -> Vec<Control> {
 }
 
 fn home_visible(p: &Play) -> bool {
-    matches!(p.modal, None | Some(Modal::Won))
+    matches!(p.modal, None | Some(Modal::Won | Modal::Paused))
 }
 
 pub fn button_at(p: &Play, xy: Vec2) -> Option<Button> {
@@ -622,6 +623,7 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
     }
     let title = match m {
         Modal::Settings(_) => "Game settings",
+        Modal::Paused => "Paused",
         Modal::Help => "How to play",
         Modal::Won => "You won!",
         Modal::Scores(_) => "High scores",
@@ -635,6 +637,15 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
     };
     c.text(&f.serif, title, 600., title_y, 29., WHITE, -0.3);
     match m {
+        Modal::Paused => c.text(
+            &f.sans,
+            "Press Esc or Enter to resume.",
+            600.,
+            top + 118.,
+            17.,
+            MUTED,
+            0.,
+        ),
         Modal::Scores(draw_three) => high_scores(c, p, f, draw_three),
         Modal::Settings(draft) if p.modes_open => {
             let note = if draft != p.board.rules {

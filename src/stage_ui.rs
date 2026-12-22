@@ -289,14 +289,14 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         font,
         &match style {
             Style::Cabinet { .. } => {
-                format!("{controls}     ·     P Pause    L Scores    Esc Arcade")
+                format!("{controls}     ·     Esc / P Pause    L Scores")
             }
             Style::Crossing(..) => {
-                format!("{controls}   ·   P Pause   ·   L Scores   ·   Esc Arcade")
+                format!("{controls}   ·   Esc / P Pause   ·   L Scores")
             }
-            Style::Climb(_) => format!(
-                "{controls}     ·     P  Pause     ·     L  High scores     ·     Esc  Arcade"
-            ),
+            Style::Climb(_) => {
+                format!("{controls}     ·     Esc / P  Pause     ·     L  High scores")
+            }
         },
         center,
         controls_y,

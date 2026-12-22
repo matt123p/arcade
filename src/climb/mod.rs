@@ -94,6 +94,7 @@ impl Climb {
         use KeyCode::*;
         let g = &mut self.game;
         match key {
+            Escape if down && g.phase == Phase::Playing => g.pause(),
             Escape | F1 if down => {
                 g.pause();
                 return true;

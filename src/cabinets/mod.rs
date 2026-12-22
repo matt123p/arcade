@@ -356,6 +356,7 @@ impl Cabinet {
             return false;
         }
         match code {
+            Escape if down && self.phase == Phase::Playing => self.pause(),
             Escape | F1 if down => {
                 self.pause();
                 return true;
@@ -438,6 +439,9 @@ impl Cabinet {
                     }
                     _ => World::new(self.kind, self.stage),
                 };
+                if self.kind == Kind::Volt {
+                    self.pause();
+                }
                 self.upload = true;
             }
             return;
@@ -717,6 +721,18 @@ mod tests {
         }
     }
     #[test]
+    fn escape_pauses_before_returning_to_the_arcade() {
+        for kind in Kind::ALL {
+            let mut c = Cabinet::new(kind, 1);
+            c.start();
+            let key = Key::Named(NamedKey::Escape);
+            assert!(!c.key(Escape, &key, true));
+            assert!(c.paused());
+            assert!(c.key(Escape, &key, true));
+        }
+    }
+
+    #[test]
     fn flight_clock_counts_only_active_play_across_stages() {
         let mut c = Cabinet::new(Kind::Volt, 1);
         c.tick(1., None);
@@ -732,6 +748,10 @@ mod tests {
         c.clear = STEP;
         c.step();
         assert_eq!(c.stage, 2);
+        assert!(c.paused());
+        c.tick(2., None);
+        assert_eq!(c.flight_seconds(), Some(1));
+        press(&mut c, Space);
         for _ in 0..TICKS_PER_SECOND {
             c.step();
         }

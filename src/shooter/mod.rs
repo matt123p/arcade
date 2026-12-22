@@ -185,6 +185,7 @@ impl Patrol {
         use KeyCode::*;
         let g = &mut self.game;
         match key {
+            Escape if down && g.phase == Phase::Playing => g.pause(),
             Escape | F1 if down => {
                 g.pause();
                 return true;
@@ -406,6 +407,7 @@ mod tests {
         p.mouse(true);
         p.tick(0.25, None);
         assert!(p.game.x < 600.);
+        assert!(!p.key(KeyCode::Escape, true));
         assert!(p.key(KeyCode::Escape, true));
         assert_eq!(p.game.phase, Phase::Paused);
         assert!(p.game.controls.target.is_none());

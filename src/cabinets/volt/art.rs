@@ -232,9 +232,25 @@ fn drone(s: &mut Scene, p: Vec2, hull: super::Hull, scale: f32, t: f32) {
     }
 }
 
-fn guardian(s: &mut Scene, g: &Guardian, id: usize, t: f32) {
+mod guardians;
+
+fn guardian(s: &mut Scene, g: &Guardian, stage: u32, t: f32) {
     let p = g.p;
-    let tint = [PINK, 0x9670ff, 0xff6532][id];
+    let tint = match stage {
+        1 => PINK,
+        2 => 0x9670ff,
+        3 => 0xff6532,
+        4 => 0xffb83e,
+        5 => 0x69ffb9,
+        6 => ICE,
+        7 => 0xffdf55,
+        8 => GOLD,
+        9 => 0xff4292,
+        _ => 0x808080 | (stage.wrapping_mul(0x9e3779) & 0x7f7f7f),
+    };
+    if stage == 7 || stage >= 10 {
+        guardians::rotor(s, g.p, t, stage, tint);
+    }
     let porcelain = if g.flash > 0. { WHITE } else { 0xcfd6ff };
     for side in [-1., 1.] {
         let mut h = HullArt {
@@ -243,8 +259,8 @@ fn guardian(s: &mut Scene, g: &Guardian, id: usize, t: f32) {
             scale: vec2(side, 1.),
             z: 125.,
         };
-        match id {
-            0 => {
+        match stage {
+            1 => {
                 // Kitsune. Hinged ears, lacquer cheek plates and a long snout.
                 let ear = 99. + 7. * (t * 3.).sin();
                 h.plate(INK, &[(20., -46.), (ear, -137.), (82., -4.), (45., 20.)]);
@@ -263,7 +279,7 @@ fn guardian(s: &mut Scene, g: &Guardian, id: usize, t: f32) {
                 h.strip(PINK, 3., &[(60., 46.), (116., 28.)]);
                 h.strip(PINK, 2., &[(48., 58.), (104., 54.)]);
             }
-            1 => {
+            2 => {
                 // Tidal. Broad articulated fins and trailing fibre-optic tails.
                 let tip = -33. + 37. * (t * 3.).sin();
                 for j in 0..2 {
@@ -309,7 +325,7 @@ fn guardian(s: &mut Scene, g: &Guardian, id: usize, t: f32) {
                 h.strip(ICE, 5., &[(9., -23.), (37., -11.), (53., -21.)]);
                 h.strip(0x9b6bff, 3., &[(0., 76.), (37., 34.), (56., 9.)]);
             }
-            _ => {
+            3 => {
                 // Inferno. Curved horns, angular eye sockets and moving jaws.
                 let jaw = 7. * (t * 5.).sin();
                 h.plate(
@@ -373,8 +389,14 @@ fn guardian(s: &mut Scene, g: &Guardian, id: usize, t: f32) {
                     );
                 }
             }
+            4 => h.crab(t, tint),
+            5 => h.moth(t, tint),
+            6 => h.jelly(t, tint),
+            8 => h.raptor(t, tint),
+            9 => h.spider(t, tint),
+            _ => h.z = 127.,
         }
-        let y = if id == 0 { -27. } else { 9. };
+        let y = if stage == 1 { -27. } else { 9. };
         h.plate(INK, &[(0., y - 24.), (19., y), (0., y + 24.)]);
         h.strip(tint, 3., &[(0., y - 24.), (19., y), (0., y + 24.)]);
         h.plate(
@@ -646,7 +668,7 @@ impl Flight {
             }
         }
         if let Some(g) = &self.guardian {
-            guardian(s, g, self.district, t);
+            guardian(s, g, self.stage, t);
         }
         for pickup in &self.pickups {
             badge(s, pickup.p, pickup.power, 1. + 0.08 * (t * 9.).sin());

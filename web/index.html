@@ -18,6 +18,15 @@
   <p id="status" role="status">Loading Moonridge Arcade…</p>
   <script type="module">
     const canvas = document.querySelector('canvas');
+    // Let the browser handle shortcuts without also sending them to the game.
+    // Always pass keyup through so held movement keys can be released.
+    canvas.addEventListener('keydown', event => {
+      if (event.ctrlKey || event.metaKey || event.altKey || /^F[0-9]+$/.test(event.key)) {
+        event.stopImmediatePropagation();
+      } else if (event.code === 'Space' || event.code.startsWith('Arrow')) {
+        event.preventDefault();
+      }
+    }, true);
     canvas.addEventListener('contextmenu', event => event.preventDefault());
     canvas.addEventListener('pointerdown', () => canvas.focus());
     try {

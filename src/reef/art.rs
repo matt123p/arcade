@@ -140,7 +140,7 @@ impl Reef {
     pub(super) fn upload_art(&self, gpu: &Gpu) {
         let mut c = Canvas::new(1200, 800, 2);
         ocean::paint(&mut c, self.grid(), &self.board);
-        c.text(&gpu.fonts.sans,"Click / Space   Reveal      ·      Right-click / F   Flag      ·      Click a number   Clear neighbors      ·      Esc   Arcade",600.,773.,17.,PAPER,0.);
+        c.text(&gpu.fonts.sans,"Click / Space   Reveal      ·      Right-click / F   Flag      ·      Click a number   Clear neighbors      ·      Esc   Pause",600.,773.,17.,PAPER,0.);
         gpu.circuit(&c.img);
         let mut atlas = Canvas::new(1200, 800, 2);
         ocean::sprites(&mut atlas);

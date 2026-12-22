@@ -444,7 +444,7 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
     if h.triple && h.phase == Phase::Playing {
         c.text(&f.sans, "TRIPLE SHOT", 500., 779., 15., GOLD, 1.8);
     } else {
-        c.text(&f.sans,"A / D  or  ←  →  to steer    ·    Hold Space to fire    ·    Drag to steer and fire    ·    B for lights    ·    P to pause    ·    L for scores    ·    Esc for Arcade",600.,776.,15.,0xd4d7ff,0.);
+        c.text(&f.sans,"A / D  or  ←  →  to steer    ·    Hold Space to fire    ·    Drag to steer and fire    ·    B for lights    ·    Esc / P to pause    ·    L for scores",600.,776.,15.,0xd4d7ff,0.);
     }
     board.draw(&mut c, f, "NOVA PATROL", "WAVE", false);
     c.img

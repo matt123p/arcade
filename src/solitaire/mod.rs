@@ -22,7 +22,7 @@ pub fn load() -> Play {
 }
 pub fn key(g: &mut Play, key: Key) {
     match key {
-        Key::Named(NamedKey::Escape) => g.command(Button::Cancel),
+        Key::Named(NamedKey::Escape) => g.escape(),
         Key::Named(NamedKey::Enter) => g.command(Button::Confirm),
         Key::Named(NamedKey::Space) => g.draw(),
         Key::Character(s) => match s.to_lowercase().as_str() {

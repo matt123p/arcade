@@ -12,7 +12,7 @@ Click the **four gold squares** to return to the launcher. Look at the top left,
 
 When you lose a life in an arcade game, the action pauses briefly to show what happened. The last hit stays visible a little longer before the game shows your result or asks for initials.
 
-Press **F3** anywhere to show or hide the FPS counter and its rolling 30-second chart. The overlay starts off and samples rendered frames every quarter second.
+In the desktop build, press **F3** anywhere to show or hide the FPS counter and its rolling 30-second chart. The overlay starts off and samples rendered frames every quarter second.
 
 The build number below **GitHub source** comes from GitVersion on GitHub Pages. Local builds use `gitversion` when available, otherwise they show the local commit or package version.
 
@@ -27,8 +27,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory target/web
 ```
 
 Open [Moonridge Arcade](http://127.0.0.1:8080/) in a desktop browser with WebGL 2.
-Click the arcade or press a game key to start audio. The same keyboard and mouse
-controls work in the browser. The browser keeps settings, high scores and the
+Click the arcade or press a game key to start audio. Browser shortcuts such as **Ctrl+F5** remain available. Function keys go to the browser. The browser keeps settings, high scores and the
 Solitaire deal in local storage for this site and port, independently of desktop saves.
 
 The build script uses the matching `wasm-bindgen` CLI on your PATH or installs it
@@ -73,7 +72,7 @@ Press **M** from the launcher. Reveal every safe tile to clear the reef. The fir
 
 - Click to reveal a tile. Right-click to place or remove a flag, or click **Reveal mode** to switch to **Flag mode**. With the keyboard, use the arrows, **Space** to reveal and **F** to flag.
 - Click an open number when its flag count matches to reveal the other neighbors. A misplaced flag can expose a mine.
-- **P** pauses and hides the board. **Esc** returns to the arcade with the game paused. **R** or **New board** starts fresh.
+- **P** pauses and hides the board. **Esc** pauses during play. Press it again to return to the arcade. **R** or **New board** starts fresh.
 - The timer starts on the first reveal. Your fastest clear for each difficulty is saved locally in `reef-times.txt`.
 
 ## Comet Quarry
@@ -102,7 +101,7 @@ Press **C** in the arcade and **Space** to start. Steer the centipede with the *
 
 Eat eight fruits to clear the garden. Each fruit earns 100 points and grows the centipede by one segment. A golden pear appears for five seconds after the third and sixth fruits. Catch it for 400 bonus points and an extra segment. Avoid the fence, rocks and your own tail. Five garden layouts cycle as you speed up.
 
-All three games start with three lives and pay 500 points per remaining life for clearing a stage. **P** pauses or resumes, **R** restarts while paused, **L** opens the scores, and **Esc** returns to the launcher.
+All three games start with three lives and pay 500 points per remaining life for clearing a stage. **P** pauses or resumes, **R** restarts while paused, **L** opens the scores, and **Esc** pauses during play. Press it again to return to the launcher.
 
 ## Prism Break
 
@@ -115,7 +114,7 @@ Move the paddle with the **mouse**, **← / →** or **A / D**. Follow the dotte
 - Catch the capsules from diamond bricks. **Pink** adds two balls, up to five. **Blue** widens your paddle for 14 seconds. The blue ends wobble faster over the last three seconds, and you keep the full width until the timer hits zero.
 - **Gold** puts a [single-use force field](docs/PrismShield.png) across the bottom of the court. It flickers when a ball looks likely to miss and steadies if you move to catch it. A miss bounces the ball back and [shatters the field](docs/PrismShatter.png).
 - You start with three lives. You lose a life when the last ball drops. Clearing a court earns 1,000 points for each life left. Eight different layouts cycle with faster serves.
-- **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the arcade. The run pauses when you leave the court.
+- **P** pauses or resumes. Press **R** while paused to restart. **Esc** pauses during play. Press it again to return to the arcade.
 - **L** shows the local top ten. Enter three initials after a qualifying run and press **Return** to save them in `prism-scores.txt`.
 
 ## Volt Vixen
@@ -141,18 +140,19 @@ Level nine sends a pair from the left. From level ten, three waves approach from
 
 Each level limits the combined threat from incoming drones, guardians and live bombs. When the sky gets crowded, fewer drones enter and enemies delay their volleys.
 
-Watch for return fire. If you shoot down a wave enemy before it fires, it sends one bomb at your last position. Move up or down to dodge it. Close-range kills and pulses are safe from return fire. The [fireballs from destroyed drones](docs/VoltBlast.png) are harmless.
+Watch for return fire. Every other distant enemy you shoot down before it fires sends a bomb at your last position. Move up or down to dodge it. Close-range kills and pulses are safe from return fire. The [fireballs from destroyed drones](docs/VoltBlast.png) are harmless.
 
 - Start with a single shot in each firing direction. Collect a [glowing hexagon](docs/VoltPowerups.png) for twin shots. Collect another while powered up for a narrow four-shot fan. Green adds spread and gold increases firing speed. The second pickup always adds the missing upgrade. With both active, pickups refresh the matching effect.
 - Every eighth on-screen kill drops a pickup. Once you reach eight kills, guardians also drop one at half health. Each upgrade lasts nine seconds. The bars at the top show the remaining time. Kill progress and active upgrades carry over between districts.
 - Both upgrades together make your jet 40% larger. A bomb strips all active upgrades and spares your life. A direct collision with an alien still costs a life.
 - Destroy six drones to light up **C READY**. Press **C** to clear hostile shots and destroy drones. A pulse also deals 18 damage to a guardian or three damage to each surviving fragment.
-- The strip across the sky fills as you fly. At the end of each district, aim at the guardian’s central reactor.
+- Each level starts paused after a clear. Your jet keeps its position and facing. Press Space, Enter or P to continue.
+- The strip across the sky fills as you fly. At the end of each district, aim at the guardian’s central reactor. The fox, manta and horned skull give way to a crab, moth, jellyfish, solar rotor, raptor and spider. From level ten, rotating stations vary their solar arrays and orbit each level.
 - Guardian health starts at 66 and rises by 22 per level through level four, then by 6 per level through level ten. The stage display shows current and maximum guardian HP.
 - Each escort takes eight hits. From level seven, the reactor checks for missing escorts after 12 seconds and every eight seconds thereafter. It can launch one replacement at a time.
 - The reactor splits into two fragments at level six, three at level eight and four at level ten. Each takes six hits. Destroy them all to finish the district.
 - A basic drone earns 150 points, a tank, escort or fragment 350, a cruiser 600 and a guardian 3,000. Clearing a district adds 500 points per remaining life and restores one life, up to three. The districts repeat with tougher enemies.
-- **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the arcade and **L** opens the local top ten. Scores include active flight time across all districts. Pauses, crash animations and stage transitions stop the clock. Older scores show a dash for time.
+- **P** pauses or resumes. Press **R** while paused to restart. **Esc** pauses during play. Press it again to return to the arcade. **L** opens the local top ten. Scores include active flight time across all districts. Pauses, crash animations and stage transitions stop the clock. Older scores show a dash for time.
 
 ## Puddle Dash
 
@@ -177,7 +177,7 @@ The frog changes clothes for each stage. Watch it tap a foot, yawn, shiver, wipe
 - Press **Space** to start. Tap an arrow key or **WASD** to hop one space. Hold to keep hopping, or click in the direction you want to go.
 - A vehicle hit, a missed log or drifting off the river costs a life. You have three lives. The pads you already filled stay occupied after a miss.
 - Earn 25 points for each new row on the way to a pad, 500 for arriving and up to 500 more for speed. Fill all three pads for another 1,000 points. The weather cycles after stage 7. Traffic spacing keeps changing and speeds increase through stage 10.
-- **P** pauses or resumes. Press **R** while paused to restart. **M** toggles effects, **L** shows scores and **Esc** returns to the arcade.
+- **P** pauses or resumes. Press **R** while paused to restart. **M** toggles effects, **L** shows scores and **Esc** pauses during play. Press it again to return to the arcade.
 
 ## Acorn Ascent
 
@@ -190,7 +190,7 @@ Rescue the chick at the red flag across eight woodland stages. The route changes
 - Watch the squirrel lift an acorn and swing its paw. The acorn arcs down to the top branch before it rolls. Brown acorns fall through gaps and can land on you. From stage 2, faster golden acorns hop across the gaps.
 - Earn 75 points for jumping over an acorn, 100 for reaching a new platform and 200 for collecting a carrot. A rescue earns 500 points plus a speed bonus that starts at 1,000 and drops by 20 each second.
 - Each rescue starts a new stage. After stage 8 the layouts repeat. Acorns get faster and the time between throws gets shorter up to stage 11.
-- **P** pauses or resumes. **R** restarts a paused run, **M** toggles effects and **Esc** returns to the arcade.
+- **P** pauses or resumes. **R** restarts a paused run, **M** toggles effects and **Esc** pauses during play. Press it again to return to the arcade.
 
 ![Mushrooms and broken branches in Firefly Hollow](docs/FireflyHollow.png)
 
@@ -215,7 +215,7 @@ Defend the pink line with three ships. The robots sweep across the sky, drop at 
 - Press **Space** to launch. Steer with **← / →** or **A / D** and hold **Space** to fire. With a mouse, click **Launch**, then hold the left button and drag to steer and fire.
 - Each run starts with a random sky and colour palette. Both change when the next wave arrives. Press **B** to cycle through [all ten skies](docs/NovaWaves.jpg) while keeping your colours.
 - Catch a gold diamond for six seconds of triple fire and 150 points. The robots are worth 25, 50, 75 and 100 points from bottom to top. Clearing a wave adds 500 times the wave number.
-- **M** toggles effects. **P** pauses or resumes. Press **R** while paused to restart. **Esc** returns to the launcher and keeps the run paused until you come back. Switching to another app pauses the run too.
+- **M** toggles effects. **P** pauses or resumes. Press **R** while paused to restart. **Esc** pauses during play. Press it again to return to the launcher. Switching to another app pauses the run too.
 
 A run ends when the fleet reaches the line or you lose your last ship. Press **Space** to play again. Moonridge saves your personal best locally in `nova-best.txt` beside the Solitaire saves.
 
@@ -304,7 +304,7 @@ Aim the centre of your toy at a coloured pad while moving forward. The four pads
 
 ## Moonridge Solitaire
 
-Play Klondike with configurable rules and animated decks. Click the four squares at the top left of the table or press **F1** to return to the arcade. Your deal and clock stay paused while you play Pocket Rally.
+Play Klondike with configurable rules and animated decks. Click the four squares at the top left of the table or press **F1** on desktop to return to the arcade. Your deal and clock stay paused while you play Pocket Rally.
 
 ![Moonridge Solitaire opening deal](docs/Moonridge.png)
 
@@ -361,7 +361,7 @@ Build each foundation from ace to king in the suit shown. In the seven columns, 
 | S | Game settings |
 | L | High scores |
 | ? | Show rules |
-| Esc | Dismiss or cancel |
+| Esc | Pause or resume the deal, or dismiss an open dialog |
 | Return | Confirm a dialog |
 
 The clock starts on your first move and pauses while a dialog is open or the window loses focus.

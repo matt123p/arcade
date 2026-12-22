@@ -81,6 +81,7 @@ fn layout(b: &Board) -> [Pose; 52] {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modal {
+    Paused,
     Settings(Rules),
     Scores(bool),
     Help,
@@ -389,7 +390,24 @@ impl Play {
         self.live_preview() || (self.look.animate && self.modal.is_none())
     }
 
+    pub fn paused(&self) -> bool {
+        self.modal == Some(Modal::Paused)
+    }
+
+    pub fn escape(&mut self) {
+        if self.modal.is_some() {
+            self.command(Button::Cancel);
+        } else {
+            self.clear();
+            self.modal = Some(Modal::Paused);
+            self.pointer(self.mouse);
+            self.dirty = true;
+        }
+    }
     pub fn tick(&mut self, dt: f32) -> bool {
+        if self.paused() {
+            return self.dirty;
+        }
         self.dirty |= self.credit.tick(dt);
         let mut redraw = self.time < self.duration;
         if self.animating_table() {
@@ -465,14 +483,16 @@ impl Play {
         }
         match (self.modal, b) {
             (None, _) | (_, Confirm | Cancel) => {}
-            (Some(Modal::Won | Modal::Scores(_)), Scores(_)) | (Some(Modal::Won), Arcade) => {}
+            (Some(Modal::Won | Modal::Scores(_)), Scores(_))
+            | (Some(Modal::Won | Modal::Paused), Arcade) => {}
             (
                 Some(Modal::Settings(_)),
                 Settings | Modes | PickTheme(_) | Motion | Choose(_) | Defaults,
             ) => {}
             _ => return,
         }
-        if !matches!(b, Scores(_)) && !matches!(self.modal, Some(Modal::Scores(_))) {
+        if !matches!(b, Scores(_)) && !matches!(self.modal, Some(Modal::Scores(_) | Modal::Paused))
+        {
             self.auto = false;
         }
         self.clear();
@@ -915,6 +935,26 @@ mod tests {
         g.pointer(at);
         g.down(false);
         g.up();
+    }
+
+    #[test]
+    fn escape_pauses_the_clock_and_resumes_the_same_deal() {
+        let mut g = Play::new(FIRST);
+        g.draw();
+        g.tick(1.);
+        let before = g.transcript();
+        g.escape();
+        assert!(g.paused());
+        g.draw();
+        g.tick(5.);
+        assert_eq!(g.transcript(), before);
+        g.escape();
+        assert!(!g.paused());
+        g.tick(1.);
+        assert_eq!(g.elapsed, 2.);
+        g.command(Button::Help);
+        g.escape();
+        assert!(g.modal.is_none());
     }
 
     #[test]

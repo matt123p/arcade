@@ -141,6 +141,7 @@ impl Arcade {
     fn sync_music(&self) {
         if let Some(audio) = &self.audio {
             let quiet = match self.screen {
+                Screen::Solitaire => self.cards.as_ref().is_some_and(|g| g.paused()),
                 Screen::Climb => self.climb.paused(),
                 Screen::Crossing => self.crossing.paused(),
                 Screen::Shooter => self.patrol.paused(),
@@ -618,7 +619,7 @@ impl ApplicationHandler<Ready> for App {
             .unwrap();
         let attrs = Window::default_attributes()
             .with_canvas(Some(canvas))
-            .with_prevent_default(true);
+            .with_prevent_default(false);
         let window = Arc::new(el.create_window(attrs).unwrap());
         let screen = self.screen;
         // Return to the browser while the adapter and device promises resolve.

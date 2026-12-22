@@ -174,6 +174,8 @@ pub(super) struct Flight {
     spread: f32,
     rapid: f32,
     kills: usize,
+    counter_ready: bool,
+    stage: u32,
     pickups: Vec<Pickup>,
     reload: f32,
     charge: usize,
@@ -199,6 +201,8 @@ impl Flight {
             spread: 0.,
             rapid: 0.,
             kills: 0,
+            counter_ready: true,
+            stage,
             pickups: vec![],
             reload: 0.,
             charge: 0,
@@ -213,6 +217,9 @@ impl Flight {
 
     pub(super) fn next_stage(&self, stage: u32) -> Self {
         Self {
+            jet: self.jet,
+            facing: self.facing,
+            counter_ready: self.counter_ready,
             kills: self.kills,
             spread: self.spread.max(0.),
             rapid: self.rapid.max(0.),
@@ -620,14 +627,17 @@ impl Flight {
                 return true;
             }
             if (0. ..=1200.).contains(&d.p.x) {
-                // A gun kill trades a still-unfired drone for one aimed bomb.
+                // Alternate eligible kills so sustained fire still needs a dodge.
                 // Pulses stay safe, and close kills never create unavoidable hits.
                 let delta = self.jet - d.p;
                 if !pulse && !d.fired && matches!(d.path, Path::Lane(_)) && delta.length() > 170. {
-                    self.hostile.push(Shot {
-                        p: d.p,
-                        velocity: delta.normalize() * speed,
-                    });
+                    if self.counter_ready {
+                        self.hostile.push(Shot {
+                            p: d.p,
+                            velocity: delta.normalize() * speed,
+                        });
+                    }
+                    self.counter_ready = !self.counter_ready;
                 }
                 self.kills += 1;
                 if self.kills.is_multiple_of(DROP_INTERVAL) {
@@ -842,6 +852,20 @@ mod tests {
     }
 
     #[test]
+    fn only_alternate_eligible_kills_release_a_bomb() {
+        let mut v = Flight::new(1);
+        for wave in 0..4 {
+            v.time = wave as f32 * 2.5;
+            v.spawn();
+            v.drones[0].p.x = 800.;
+            v.drones[0].hp = 0;
+            v.step(&Input::default(), &mut Events::default());
+            assert_eq!(v.hostile.len(), usize::from(wave % 2 == 0));
+            v.hostile.clear();
+        }
+    }
+
+    #[test]
     fn a_close_or_already_fired_drone_does_not_counterattack() {
         for (distance, fired) in [(100., false), (500., true)] {
             let mut v = Flight::new(1);
@@ -944,6 +968,8 @@ mod tests {
         let World::Volt(v) = &mut c.world else {
             unreachable!()
         };
+        v.jet = vec2(331., 551.);
+        v.facing = -1.;
         v.spread = 2.5;
         v.rapid = 6.;
         v.charge = FULL;
@@ -952,7 +978,10 @@ mod tests {
         let World::Volt(v) = &c.world else {
             unreachable!()
         };
+        assert_eq!((v.jet, v.facing), (vec2(331., 551.), -1.));
+        assert!(c.paused());
         assert_eq!((v.level, v.spread, v.rapid, v.charge), (3, 2.5, 6., 0));
+        c.start();
         c.step();
         let World::Volt(v) = &c.world else {
             unreachable!()
