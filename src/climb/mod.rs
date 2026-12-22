@@ -12,6 +12,7 @@ use glam::Vec2;
 pub use visuals::{attract, marquee};
 use winit::keyboard::KeyCode;
 
+const MUTE_FILE: &str = "acorn-mute.txt";
 const TABLE: &str = "acorn-scores.txt";
 const STEP: f32 = 1. / 120.;
 
@@ -40,7 +41,9 @@ impl Climb {
         }
     }
     pub fn load() -> Self {
-        Self::new(Board::load(TABLE))
+        let mut game = Self::new(Board::load(TABLE));
+        game.muted = crate::storage::load_mute(MUTE_FILE);
+        game
     }
     pub fn show(&mut self, p: Vec2) {
         self.mouse = p;
@@ -80,7 +83,7 @@ impl Climb {
                 return true;
             }
             Some(Button::Scores) => self.scores(),
-            Some(Button::Sound) => self.muted = !self.muted,
+            Some(Button::Sound) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             Some(Button::Pause) => self.game.pause(),
             Some(Button::Start) => self.game.start(),
             None => {}
@@ -96,7 +99,7 @@ impl Climb {
                 return true;
             }
             KeyL if down => self.scores(),
-            KeyM if down => self.muted = !self.muted,
+            KeyM if down => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             KeyR if down && g.phase == Phase::Paused => {
                 *g = Game::new();
                 g.start();

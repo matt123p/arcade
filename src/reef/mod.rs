@@ -14,6 +14,7 @@ use glam::{Vec2, vec2};
 use std::time::Duration;
 use winit::keyboard::KeyCode;
 
+const MUTE_FILE: &str = "reef-mute.txt";
 const FILE: &str = "reef-times.txt";
 const LEVELS: [&str; 3] = ["Shallows", "Lagoon", "Trench"];
 
@@ -77,6 +78,14 @@ impl Reef {
 
     pub fn load() -> Self {
         let mut r = Self::new(fastrand::u64(..));
+        r.muted = storage::load_mute(MUTE_FILE);
+        if let Some(level) = storage::load("reef-level.txt")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&level| level < r.best.len())
+        {
+            r.level = level;
+            r.board = Board::new(level, fastrand::u64(..));
+        }
         if let Some(data) = storage::load(FILE) {
             for (slot, value) in r.best.iter_mut().zip(data.split_whitespace()) {
                 *slot = value.parse().unwrap_or(0);
@@ -91,6 +100,11 @@ impl Reef {
     }
 
     fn reset(&mut self, level: usize) {
+        if level != self.level
+            && let Err(e) = storage::save("reef-level.txt", &level.to_string())
+        {
+            eprintln!("Could not save reef level: {e}");
+        }
         self.level = level;
         self.board = Board::new(level, fastrand::u64(..));
         self.started = None;
@@ -232,7 +246,7 @@ impl Reef {
                 self.dirty = true;
             }
             Some(Action::Sound) => {
-                self.muted = !self.muted;
+                crate::storage::toggle_mute(MUTE_FILE, &mut self.muted);
                 self.dirty = true;
             }
             Some(Action::Pause) => self.toggle_pause(),
@@ -251,7 +265,7 @@ impl Reef {
             KeyP => self.toggle_pause(),
             KeyR => self.reset(self.level),
             KeyM => {
-                self.muted = !self.muted;
+                crate::storage::toggle_mute(MUTE_FILE, &mut self.muted);
                 self.dirty = true;
             }
             Digit1 => self.reset(0),
@@ -324,6 +338,17 @@ impl Reef {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn level_and_sound_survive_reload() {
+        let mut reef = Reef::load();
+        reef.key(KeyCode::Digit3);
+        reef.key(KeyCode::KeyM);
+        let restored = Reef::load();
+        assert_eq!(restored.level, 2);
+        assert!(restored.muted);
+    }
+
     #[test]
     fn pointer_flag_pause_and_return_preserve_play() {
         let mut r = Reef::new(15);

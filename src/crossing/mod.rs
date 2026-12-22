@@ -15,6 +15,7 @@ use glam::Vec2;
 pub use visuals::{attract, marquee};
 use winit::keyboard::KeyCode;
 
+const MUTE_FILE: &str = "puddle-mute.txt";
 const TABLE: &str = "puddle-scores.txt";
 
 pub struct Crossing {
@@ -42,7 +43,9 @@ impl Crossing {
         }
     }
     pub fn load() -> Self {
-        Self::new(Board::load(TABLE))
+        let mut game = Self::new(Board::load(TABLE));
+        game.muted = crate::storage::load_mute(MUTE_FILE);
+        game
     }
     pub fn show(&mut self, p: Vec2) {
         self.mouse = p;
@@ -82,7 +85,7 @@ impl Crossing {
                 return true;
             }
             Some(Button::Scores) => self.scores(),
-            Some(Button::Sound) => self.muted = !self.muted,
+            Some(Button::Sound) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             Some(Button::Pause) => self.game.pause(),
             Some(Button::Start) => self.game.start(),
             None if self.game.phase == Phase::Playing
@@ -116,7 +119,7 @@ impl Crossing {
                 return true;
             }
             KeyL if down => self.scores(),
-            KeyM if down => self.muted = !self.muted,
+            KeyM if down => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             KeyR if down && g.phase == Phase::Paused => {
                 *g = Game::new();
                 g.start();

@@ -8,6 +8,15 @@ use glam::Vec2;
 use std::fmt::Write;
 use winit::keyboard::{Key, KeyCode};
 
+const INITIALS_FILE: &str = "initials.txt";
+
+fn default_initials() -> [u8; 3] {
+    storage::load(INITIALS_FILE)
+        .and_then(|s| <[u8; 3]>::try_from(s.trim().as_bytes()).ok())
+        .filter(|letters| letters.iter().all(u8::is_ascii_uppercase))
+        .unwrap_or(*b"AAA")
+}
+
 const LIMIT: usize = 10;
 #[derive(Clone, Debug, PartialEq)]
 struct Row {
@@ -51,7 +60,7 @@ enum View {
 pub struct Board {
     rows: Vec<Row>,
     view: View,
-    pending_save: bool,
+    pending_save: Option<[u8; 3]>,
     pub dirty: bool,
 }
 
@@ -75,9 +84,13 @@ impl Board {
         data
     }
     pub fn persist(&mut self, file: &str) {
-        if std::mem::take(&mut self.pending_save)
-            && let Err(e) = storage::save(file, &self.encode())
-        {
+        let Some(initials) = self.pending_save.take() else {
+            return;
+        };
+        if let Err(e) = storage::save(INITIALS_FILE, std::str::from_utf8(&initials).unwrap()) {
+            eprintln!("Could not save initials: {e}");
+        }
+        if let Err(e) = storage::save(file, &self.encode()) {
             eprintln!("Could not save {file}: {e}");
         }
     }
@@ -99,7 +112,7 @@ impl Board {
         if points > 0 && self.rank(points) < LIMIT {
             self.view = View::Initials {
                 row: Row {
-                    initials: *b"AAA",
+                    initials: default_initials(),
                     points,
                     stage,
                 },
@@ -117,8 +130,8 @@ impl Board {
     }
     fn confirm(&mut self) {
         self.view = if let View::Initials { ref row, .. } = self.view {
+            self.pending_save = Some(row.initials);
             let index = self.insert(row.clone());
-            self.pending_save = true;
             View::Table(Some(index))
         } else {
             View::Closed
@@ -260,7 +273,7 @@ impl Board {
                 }
                 c.text(
                     text,
-                    "Type your initials or use ← → to select and ↑ ↓ to change",
+                    "Type to replace   ·   ← → select   ·   ↑ ↓ change",
                     600.,
                     500.,
                     16.,
@@ -323,15 +336,46 @@ mod tests {
         for s in ["l", "!", "m", "p"] {
             b.key(KeyCode::KeyA, &Key::Character(s.into()));
         }
-        assert!(!b.pending_save);
+        assert!(b.pending_save.is_none());
         b.key(KeyCode::Enter, &ENTER);
         assert!(matches!(b.view, View::Table(Some(0))));
         assert_eq!(b.encode(), "LMP 480 3\n");
-        assert!(b.pending_save);
+        assert_eq!(b.pending_save, Some(*b"LMP"));
         b.key(KeyCode::Enter, &ENTER);
         assert!(!b.visible());
         assert_eq!(Board::decode(&b.encode()).rows, b.rows);
     }
+    #[test]
+    fn confirmed_initials_follow_the_player_across_tables() {
+        let mut first = Board::load("first.txt");
+        let mut second = Board::load("second.txt");
+        storage::save(INITIALS_FILE, "A?X").unwrap();
+        assert_eq!(default_initials(), *b"AAA");
+        first.finish(300, 1);
+        for letter in ["a", "c", "e"] {
+            first.key(KeyCode::KeyA, &Key::Character(letter.into()));
+        }
+        first.confirm();
+        first.persist("first.txt");
+        second.finish(200, 1);
+        second.confirm();
+        second.persist("second.txt");
+        assert_eq!(Board::load("second.txt").encode(), "ACE 200 1\n");
+
+        second.finish(400, 2);
+        second.key(KeyCode::KeyB, &Key::Character("b".into()));
+        second.key(KeyCode::Escape, &ENTER);
+        second.persist("second.txt");
+        assert_eq!(default_initials(), *b"ACE");
+
+        second.finish(500, 3);
+        second.key(KeyCode::KeyB, &Key::Character("b".into()));
+        second.click(vec2(600., 555.));
+        second.persist("second.txt");
+        assert_eq!(default_initials(), *b"BCE");
+        assert_eq!(Board::load("first.txt").encode(), "ACE 300 1\n");
+    }
+
     #[test]
     fn arrows_and_mouse_wrap_and_escape_skips() {
         let mut b = Board::default();

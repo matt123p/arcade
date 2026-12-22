@@ -108,7 +108,7 @@ impl Arcade {
             surface,
             screen: Screen::Launcher,
             cards: None,
-            rally: racing::Rally::new(),
+            rally: racing::Rally::load(),
             patrol: shooter::Patrol::load(),
             climb: climb::Climb::load(),
             crossing: crossing::Crossing::load(),
@@ -365,6 +365,7 @@ impl Arcade {
                 self.dirty = true;
             }
             Screen::Launcher if down => match code {
+                KeyG => self.about.apply(about::Action::Source, &self.gpu.fonts),
                 KeyA => {
                     self.about.apply(about::Action::Open, &self.gpu.fonts);
                     self.clicked = None;

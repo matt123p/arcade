@@ -14,6 +14,7 @@ use glam::Vec2;
 use race::*;
 use winit::keyboard::KeyCode::{self, *};
 
+const SETTINGS: &str = "rally-settings.txt";
 const BINDINGS: [[KeyCode; 4]; 4] = [
     [ArrowUp, ArrowLeft, ArrowDown, ArrowRight],
     [KeyW, KeyA, KeyS, KeyD],
@@ -88,6 +89,54 @@ impl Rally {
     }
     fn next_course(&self) -> usize {
         (self.course + 1) % TRACKS.len()
+    }
+    pub fn load() -> Self {
+        let mut rally = Self::new();
+        if let Some(data) = crate::storage::load(SETTINGS) {
+            rally.restore_settings(&data);
+        }
+        rally
+    }
+    fn restore_settings(&mut self, data: &str) -> Option<()> {
+        let mut fields = data.split_whitespace();
+        let players = fields.next()?.parse::<usize>().ok()?;
+        let course = fields.next()?.parse::<usize>().ok()?;
+        let auto = fields.next()?.parse().ok()?;
+        let difficulty = match fields.next()? {
+            "Relaxed" => Difficulty::Relaxed,
+            "Sport" => Difficulty::Sport,
+            "Expert" => Difficulty::Expert,
+            _ => return None,
+        };
+        let muted = fields.next()?.parse().ok()?;
+        let mut models = [0; 4];
+        for model in &mut models {
+            *model = fields.next()?.parse().ok()?;
+        }
+        if !(1..=4).contains(&players)
+            || course >= TRACKS.len()
+            || models.iter().any(|&m| m >= NAMES.len())
+            || fields.next().is_some()
+        {
+            return None;
+        }
+        self.players = players;
+        self.course = course;
+        self.auto = auto;
+        self.difficulty = difficulty;
+        self.muted = muted;
+        self.models = models;
+        Some(())
+    }
+    fn save_settings(&self) {
+        let [a, b, c, d] = self.models;
+        let data = format!(
+            "{} {} {} {:?} {} {a} {b} {c} {d}",
+            self.players, self.course, self.auto, self.difficulty, self.muted
+        );
+        if let Err(e) = crate::storage::save(SETTINGS, &data) {
+            eprintln!("Could not save rally settings: {e}");
+        }
     }
     pub fn new() -> Self {
         let models = [0, 1, 2, 3];
@@ -266,6 +315,12 @@ impl Rally {
             }
             Garage => self.stage = Stage::Garage,
         }
+        if matches!(
+            act,
+            Count(_) | Vehicle(..) | Track(_) | Auto | Rivals | Sound | NextRace
+        ) {
+            self.save_settings();
+        }
         false
     }
 
@@ -413,6 +468,24 @@ pub use race::Cue;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn garage_settings_round_trip_and_reject_invalid_indices() {
+        use Action::*;
+        let mut r = Rally::new();
+        for action in [Count(2), Vehicle(0, 1), Track(1), Auto, Rivals, Sound] {
+            r.act(action);
+        }
+        let saved = Rally::load();
+        assert_eq!(saved.players, 2);
+        assert_eq!(saved.models, r.models);
+        assert_eq!(saved.course, 1);
+        assert_eq!(saved.difficulty, Difficulty::Expert);
+        assert!(!saved.auto && saved.muted);
+        crate::storage::save(SETTINGS, "2 1 false Expert true 0 1 2 999").unwrap();
+        assert_eq!(Rally::load().players, 1);
+    }
+
     use crate::music::Theme;
     #[test]
     fn music_follows_humans_and_finish_order() {

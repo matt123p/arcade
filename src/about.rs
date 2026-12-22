@@ -23,6 +23,7 @@ const TABS: [f32; 4] = [280., 490., 700., 910.];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Action {
+    Source,
     Open,
     Close,
     Section(usize),
@@ -65,9 +66,41 @@ fn wrap<'a>(lines: &mut Vec<&'a str>, mut line: &'a str, font: &ttf_parser::Face
     }
 }
 
+const SOURCE_URL: &str = "https://github.com/matt123p/arcade";
+
+#[cfg(target_arch = "wasm32")]
+fn open_source() {
+    if let Some(window) = web_sys::window() {
+        let _ = window.open_with_url_and_target_and_features(
+            SOURCE_URL,
+            "_blank",
+            "noopener,noreferrer",
+        );
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open_source() {
+    std::thread::spawn(|| {
+        let opener = if cfg!(target_os = "macos") {
+            "open"
+        } else if cfg!(windows) {
+            "explorer.exe"
+        } else {
+            "xdg-open"
+        };
+        if let Err(e) = std::process::Command::new(opener).arg(SOURCE_URL).status() {
+            eprintln!("Could not open {SOURCE_URL}: {e}");
+        }
+    });
+}
+
 impl About {
     pub fn target(&self, p: Vec2) -> Option<Action> {
         if !self.open {
+            if hit(p, 140., 64., 172., 44.) {
+                return Some(Action::Source);
+            }
             return hit(p, 1085., 64., 122., 44.).then_some(Action::Open);
         }
         if hit(p, 1000., 106., 116., 42.) {
@@ -121,6 +154,7 @@ impl About {
     pub fn apply(&mut self, action: Action, f: &Fonts) {
         self.pressed = None;
         match action {
+            Action::Source => open_source(),
             Action::Open => {
                 self.open = true;
                 self.apply(Action::Section(0), f);
@@ -248,10 +282,15 @@ mod tests {
     fn navigation_and_close() {
         let f = Fonts::new();
         let mut a = About::default();
+        let source = vec2(140., 64.);
+        assert_eq!(a.target(source), Some(Action::Source));
+        a.mouse(true, source, &f);
+        assert!(!a.mouse(false, vec2(1085., 64.), &f));
         for down in [true, false] {
             a.mouse(down, vec2(1085., 64.), &f);
         }
         assert!(a.open);
+        assert_eq!(a.target(source), None);
         for i in 0..4 {
             assert_eq!(a.section, i);
             assert!(a.pages() > 1);

@@ -14,6 +14,7 @@ pub use visuals::attract;
 use visuals::{DIM, ICE, INK, PINK, WHITE, power_color};
 use winit::keyboard::KeyCode;
 
+const MUTE_FILE: &str = "prism-mute.txt";
 const TABLE: &str = "prism-scores.txt";
 const PANEL: f32 = 1055.;
 // Keep the paddle's pointer area clear.
@@ -67,7 +68,9 @@ impl Prism {
         }
     }
     pub fn load() -> Self {
-        Self::new(Board::load(TABLE))
+        let mut game = Self::new(Board::load(TABLE));
+        game.muted = crate::storage::load_mute(MUTE_FILE);
+        game
     }
     pub fn persist(&mut self) {
         self.board.persist(TABLE);
@@ -147,7 +150,7 @@ impl Prism {
                 self.game.pause();
                 return true;
             }
-            Some(Button::Sound) => self.muted = !self.muted,
+            Some(Button::Sound) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             Some(Button::Scores) => self.scores(),
             Some(Button::Pause) => self.toggle_pause(),
             Some(Button::Action) => self.action(),
@@ -163,7 +166,7 @@ impl Prism {
                 return true;
             }
             KeyB if down => self.lights.next(),
-            KeyM if down => self.muted = !self.muted,
+            KeyM if down => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             KeyP if down => self.toggle_pause(),
             KeyR if down && self.paused() => {
                 self.game = Game::new();

@@ -1,8 +1,12 @@
 # Moonridge Arcade
 
+**[Play Moonridge Arcade in your browser](https://matt123p.github.io/arcade/)**
+
 Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the arrow keys and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash, **6** for Volt Vixen, **7** for Prism Break, **8** for Comet Quarry, **9** for Ember Ferry, **C** for Cargo Cove or **M** for Reef Sweep.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
+
+Click **GitHub source** on the home screen or press **G** to open the [source repository](https://github.com/matt123p/arcade).
 
 Click the **four gold squares** to return to the launcher. Look at the top left, or at the bottom of the side panel in Prism Break. In Pocket Rally, return to the garage first.
 
@@ -10,7 +14,7 @@ When you lose a life in an arcade game, the action pauses briefly to show what h
 
 Press **F3** anywhere to show or hide the FPS counter and its rolling 30-second chart. The overlay starts off and samples rendered frames every quarter second.
 
-## Play in a browser
+## Build browser version
 
 From the arcade directory with a current Rust toolchain and Python 3, run
 
@@ -169,7 +173,9 @@ Rescue the chick at the red flag across eight woodland stages. The route changes
 
 Nova Patrol, Acorn Ascent, Puddle Dash, Volt Vixen, Prism Break, Comet Quarry, Ember Ferry and Cargo Cove each keep a local top ten. Press **L** to open the table, or click **Best** where available. Opening it during play pauses the run. Press **Esc** to close the table, then **P** to resume.
 
-At game over, a qualifying score brings up three letters. Type your initials, or use **← / →** to choose a letter and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip. The table highlights your entry and shows your wave or stage. Earlier scores win ties.
+At game over, a qualifying score brings up the last initials you saved in any arcade game. Press **Return** to reuse them or type three letters to replace them. To edit one letter, use **← / →** to select it and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip without changing the default. The table highlights your entry and shows your wave or stage. Earlier scores win ties.
+
+The browser stores scores, settings and initials in `localStorage` under keys starting with `moonridge:`. Desktop builds keep `initials.txt` alongside the score files. The arcade also remembers each game's sound effects setting, Pocket Rally garage choices and Reef Sweep difficulty.
 
 ![Three-letter arcade initials entry](docs/Initials.png)
 

@@ -199,6 +199,9 @@ pub fn draw(gpu: &crate::Gpu, music: Settings) {
     let mut highlights = Canvas::new(1200, 800, 2);
     let mut c = Canvas::new(1200, 800, 2);
     background(&mut c);
+    crate::about::button(&mut c, f, "GitHub source    ", 140., 64., 172., false);
+    c.line(&[(196., 69.), (206., 59.)], 1.8, MINT, 255);
+    c.line(&[(197., 59.), (206., 59.), (206., 68.)], 1.8, MINT, 255);
     crate::about::button(&mut c, f, "About", 1085., 64., 122., false);
     let base = c.t;
     c.t = base

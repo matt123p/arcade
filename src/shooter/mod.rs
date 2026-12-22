@@ -15,6 +15,7 @@ use glam::Vec2;
 use winit::keyboard::KeyCode;
 
 const RECORD: &str = "nova-best.txt";
+const MUTE_FILE: &str = "nova-mute.txt";
 const TABLE: &str = "nova-scores.txt";
 const STEP: f32 = 1. / 120.;
 
@@ -93,6 +94,7 @@ impl Patrol {
             .unwrap_or_default();
         let board = Board::load(TABLE);
         let mut game = Self::new(u32::max(best, board.best()));
+        game.muted = storage::load_mute(MUTE_FILE);
         game.board = board;
         game
     }
@@ -167,7 +169,7 @@ impl Patrol {
                 self.game.pause();
                 return true;
             }
-            Some(Button::Mute) => self.muted = !self.muted,
+            Some(Button::Mute) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             Some(Button::Pause) => self.game.pause(),
             Some(Button::Start) => self.start(),
             None if self.game.phase == Phase::Playing
@@ -197,7 +199,7 @@ impl Patrol {
                 self.board.open();
             }
             KeyB if down => self.lights.next(),
-            KeyM if down => self.muted = !self.muted,
+            KeyM if down => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             KeyP if down => match g.phase {
                 Phase::Playing => g.pause(),
                 Phase::Paused => g.start(),

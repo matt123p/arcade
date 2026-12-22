@@ -69,6 +69,14 @@ impl Kind {
             Self::Volt => "volt-scores.txt",
         }
     }
+    fn mute_file(self) -> &'static str {
+        match self {
+            Self::Quarry => "quarry-mute.txt",
+            Self::Ferry => "ferry-mute.txt",
+            Self::Cargo => "coil-mute.txt",
+            Self::Volt => "volt-mute.txt",
+        }
+    }
     fn playlist(self) -> &'static str {
         match self {
             Self::Quarry => "quarry-music.txt",
@@ -225,6 +233,7 @@ impl Cabinet {
     pub fn load(kind: Kind) -> Self {
         let mut c = Self::new(kind, 1);
         c.board = Board::load(kind.table());
+        c.muted = storage::load_mute(kind.mute_file());
         c.track = kind.track(storage::load(kind.playlist()).as_deref());
         c
     }
@@ -311,7 +320,9 @@ impl Cabinet {
                 self.pause();
                 self.board.open();
             }
-            Some(Button::Sound) => self.muted = !self.muted,
+            Some(Button::Sound) => {
+                crate::storage::toggle_mute(self.kind.mute_file(), &mut self.muted)
+            }
             None => {
                 if self.phase == Phase::Playing
                     && self.hit.is_none()
@@ -337,7 +348,7 @@ impl Cabinet {
                 self.pause();
                 return true;
             }
-            KeyM if down => self.muted = !self.muted,
+            KeyM if down => crate::storage::toggle_mute(self.kind.mute_file(), &mut self.muted),
             KeyL if down => {
                 self.pause();
                 self.board.open();
