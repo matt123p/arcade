@@ -8,6 +8,8 @@ Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`.
 
 Click **GitHub source** on the home screen or press **G** to open the [source repository](https://github.com/matt123p/arcade).
 
+Press **Esc** during play and choose **Quit Game** to end the current run or deal and return to the launcher. High scores and settings are kept.
+
 Click the **four gold squares** to return to the launcher. Look at the top left, or at the bottom of the side panel in Prism Break. In Pocket Rally, return to the garage first.
 
 When you lose a life in an arcade game, the action pauses briefly to show what happened. The last hit stays visible a little longer before the game shows your result or asks for initials.
@@ -15,6 +17,20 @@ When you lose a life in an arcade game, the action pauses briefly to show what h
 In the desktop build, press **F3** anywhere to show or hide the FPS counter and its rolling 30-second chart. The overlay starts off and samples rendered frames every quarter second.
 
 The build number below **GitHub source** comes from GitVersion on GitHub Pages. Local builds use `gitversion` when available, otherwise they show the local commit or package version.
+
+## Keyboard, touch and controllers
+
+Use a keyboard on any device, including phones and iPads. In the browser, click or tap the game if it needs keyboard focus.
+
+The browser shows the on-screen joystick only on phones and tablets. Touch laptops keep the full playfield. Tap a game or move the joystick and press **Play**. Hold a direction with one thumb and use the action buttons with the other. The labels change for each game. Tap the board directly to play cards, reveal tiles or use menus.
+
+Tap the **sliders** button to open **Controller settings**. Turn off **On-screen joystick** to use the full screen. The sliders stay at the lower left so you can switch it back on. The browser remembers your choice.
+
+Connect a USB joystick or pair a Bluetooth controller, then press a button. Windows, macOS and Linux support controllers in the desktop app and in the [browser arcade](https://matt123p.github.io/arcade/). In a browser, including on mobile, the device must be available through the Gamepad API. A green dot on the sliders shows the browser has detected it. Controllers work with the on-screen joystick hidden.
+
+- Use the **left stick** or **D-pad** to move. In Solitaire, move the cursor and press **A** to select a card.
+- **A** performs the main action. **X** and **Y** perform secondary actions. In Volt Vixen, **A** fires right, **X** fires left and **Y** pulses. In Pocket Rally, use the right trigger for gas and the left trigger to brake.
+- **Start** pauses or resumes play. **B** goes back. In the browser, Controller settings show the current button assignments.
 
 ## Build browser version
 
@@ -26,7 +42,7 @@ rustup target add wasm32-unknown-unknown
 python3 -m http.server 8080 --bind 127.0.0.1 --directory target/web
 ```
 
-Open [Moonridge Arcade](http://127.0.0.1:8080/) in a desktop browser with WebGL 2.
+Open [Moonridge Arcade](http://127.0.0.1:8080/) in a browser with WebGL 2.
 Click the arcade or press a game key to start audio. Browser shortcuts such as **Ctrl+F5** remain available. Function keys go to the browser. The browser keeps settings, high scores and the
 Solitaire deal in local storage for this site and port, independently of desktop saves.
 
@@ -143,12 +159,12 @@ Each level limits the combined threat from incoming drones, guardians and live b
 Watch for return fire. Every other distant enemy you shoot down before it fires sends a bomb at your last position. Move up or down to dodge it. Close-range kills and pulses are safe from return fire. The [fireballs from destroyed drones](docs/VoltBlast.png) are harmless.
 
 - Start with a single shot in each firing direction. Collect a [glowing hexagon](docs/VoltPowerups.png) for twin shots. Collect another while powered up for a narrow four-shot fan. Green adds spread and gold increases firing speed. The second pickup always adds the missing upgrade. With both active, pickups refresh the matching effect.
-- Every eighth on-screen kill drops a pickup. Once you reach eight kills, guardians also drop one at half health. Each upgrade lasts nine seconds. The bars at the top show the remaining time. Kill progress and active upgrades carry over between districts.
+- Every eighth on-screen kill drops a pickup. Once you reach eight kills, guardians also drop one at half health. Each upgrade lasts nine seconds. The bars at the top show the remaining time. Kill progress, uncollected pickups and active upgrades carry over between districts.
 - Both upgrades together make your jet 40% larger. A bomb strips all active upgrades and spares your life. A direct collision with an alien still costs a life.
 - Destroy six drones to light up **C READY**. Press **C** to clear hostile shots and destroy drones. A pulse also deals 18 damage to a guardian or three damage to each surviving fragment.
 - Each level starts paused after a clear. Your jet keeps its position and facing. Press Space, Enter or P to continue.
 - The strip across the sky fills as you fly. At the end of each district, aim at the guardian’s central reactor. The fox, manta and horned skull give way to a crab, moth, jellyfish, solar rotor, raptor and spider. From level ten, rotating stations vary their solar arrays and orbit each level.
-- Guardian health starts at 66 and rises by 22 per level through level four, then by 6 per level through level ten. The stage display shows current and maximum guardian HP.
+- Guardian health starts at 66 and rises by 22 per level through level four, then by 6 per level through level ten. The stage display shows current and maximum guardian HP. As the guardian takes damage, parts break off and tumble away harmlessly.
 - Each escort takes eight hits. From level seven, the reactor checks for missing escorts after 12 seconds and every eight seconds thereafter. It can launch one replacement at a time.
 - The reactor splits into two fragments at level six, three at level eight and four at level ten. Each takes six hits. Destroy them all to finish the district.
 - A basic drone earns 150 points, a tank, escort or fragment 350, a cruiser 600 and a guardian 3,000. Clearing a district adds 500 points per remaining life and restores one life, up to three. The districts repeat with tougher enemies.
@@ -299,7 +315,7 @@ Aim the centre of your toy at a coloured pad while moving forward. The four pads
 - Follow the white arrows clockwise. The matching coloured triangle marks each human driver's toy. After a few seconds without forward progress, the game straightens a stuck vehicle.
 - Hit a rival's side or rear corner to knock it off line. A heavy vehicle has the advantage. Scraping the rails slows you down.
 - The leaderboard shows the running order and lap number. The race ends when all human players finish. Any remaining computer drivers are ranked by distance.
-- **Esc** or **P** pauses and resumes. **M** toggles effects. From pause, choose **Restart race** or **Garage**. Use the **four gold squares** or **Esc** in the garage to return to the launcher.
+- **Esc** or **P** pauses and resumes. **M** toggles effects. From pause, choose **Restart race**, **Garage** or **Quit Game**. Use the **four gold squares** or **Esc** in the garage to return to the launcher.
 - In the garage, **1–4** sets the number of players, **Q / W / E / R** cycles the four toys, **← / →** changes course, **A** toggles Auto gas, **D** changes rival difficulty and **Return** starts the race.
 
 ## Moonridge Solitaire
@@ -380,7 +396,7 @@ Moonridge saves qualifying wins locally in `high-scores.txt` beside the saved ga
 
 ## Development
 
-Use a current stable Rust toolchain and a GPU supported by wgpu. The Mac build uses Metal. Sound is optional at runtime. The Rust source embeds the fonts and soundtrack and synthesizes sound effects locally. No network connection is needed to play.
+Use a current stable Rust toolchain and a GPU supported by wgpu. The Mac build uses Metal. Linux desktop builds require ALSA and udev development files (on Debian or Ubuntu, install `pkg-config libasound2-dev libudev-dev`). Sound is optional at runtime. The Rust source embeds the fonts and soundtrack and synthesizes sound effects locally. No network connection is needed to play.
 
 ```sh
 cargo test --locked

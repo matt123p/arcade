@@ -375,9 +375,18 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
         if h.phase != Phase::Ready {
             c.fill(&rounded(0., 86., 1200., 665., 0.), INK, 128);
         }
-        let panel = rounded(306., 382., 588., 170., 24.);
+        let panel = rounded(
+            306.,
+            382.,
+            588.,
+            if h.phase == Phase::Paused { 228. } else { 170. },
+            24.,
+        );
         c.fill(&panel, 0x101335, 249);
         c.stroke(&panel, 1.7, 0x9f8bff, 210);
+        if h.phase == Phase::Paused {
+            super::QUIT.draw(&mut c, f, h.hover == Some(Button::Quit));
+        }
         let (title, desc, action) = match h.phase {
             Phase::Ready => (
                 "NOVA PATROL",

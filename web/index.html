@@ -12,12 +12,55 @@
     #status { position: absolute; text-align: center; max-width: 32em; padding: 1.5em;
       background: #0c1933; border-radius: 1em; }
   </style>
+  <link rel="stylesheet" href="./controls.css">
 </head>
 <body>
   <canvas id="arcade" tabindex="0" aria-label="Moonridge Arcade. Use arrows and Enter to play, or A for About."></canvas>
   <p id="status" role="status">Loading Moonridge Arcade…</p>
+  <aside id="controls" aria-label="Arcade controls" hidden>
+    <button id="settings" aria-label="Controller settings" title="Controller settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2.3"/>
+        <circle cx="16" cy="12" r="2.3"/><circle cx="10" cy="18" r="2.3"/>
+      </svg>
+    </button>
+    <div id="pad">
+      <button id="back" data-action="back"></button>
+      <div id="stick" aria-label="Joystick" role="group">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M45 13l5-5 5 5M87 45l5 5-5 5M45 87l5 5 5-5M13 45l-5 5 5 5"/>
+        </svg>
+        <span></span>
+      </div>
+      <div id="actions">
+        <button data-action="third"></button>
+        <button data-action="second"></button>
+        <button data-action="main"></button>
+      </div>
+    </div>
+  </aside>
+  <div id="pad-cursor" hidden></div>
+  <dialog id="controller-settings" aria-labelledby="controller-title">
+    <h2 id="controller-title">Controller settings</h2>
+    <label>On-screen joystick <input id="show-pad" type="checkbox"></label>
+    <p id="connection" role="status"></p>
+    <p>Pair a controller in your device settings, then press a button. Use the left stick or D-pad to move.</p>
+    <p id="bindings"></p>
+    <form method="dialog"><button>Done</button></form>
+  </dialog>
   <script type="module">
+    import { installControls } from './controls.js';
     const canvas = document.querySelector('canvas');
+    // Some mobile hardware keyboards report a key label without a physical code.
+    for (const type of ['keydown', 'keyup']) {
+      canvas.addEventListener(type, event => {
+        if (event.code && event.code !== 'Unidentified') return;
+        const key = event.key;
+        const code = /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() :
+          /^[0-9]$/.test(key) ? 'Digit' + key : key === ' ' ? 'Space' : key;
+        if (code) Object.defineProperty(event, 'code', {value: code});
+      }, true);
+    }
     // Let the browser handle shortcuts without also sending them to the game.
     // Always pass keyup through so held movement keys can be released.
     canvas.addEventListener('keydown', event => {
@@ -32,6 +75,7 @@
     try {
       const { default: init } = await import('./moonridge.js');
       await init();
+      installControls(canvas);
     } catch (error) {
       console.error(error);
       document.querySelector('#status').textContent = 'Could not load Moonridge Arcade. Serve the build over HTTP and reload.';

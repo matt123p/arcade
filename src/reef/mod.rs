@@ -27,9 +27,11 @@ enum Action {
     Mode,
     Sound,
     Pause,
+    Quit,
     Tile(usize),
 }
 
+const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(600., 522.);
 const BUTTONS: [(Action, f32, f32); 7] = [
     (Action::Level(0), 348., 120.),
     (Action::Level(1), 478., 120.),
@@ -259,6 +261,9 @@ impl Reef {
                 return Some(action);
             }
         }
+        if self.paused() && QUIT.hit(self.mouse) {
+            return Some(Action::Quit);
+        }
         if self.paused() && hit(self.mouse, 600., 446., 360., 110.) {
             return Some(Action::Pause);
         }
@@ -294,6 +299,10 @@ impl Reef {
                 return true;
             }
             Some(Action::Level(level)) => self.reset(level),
+            Some(Action::Quit) => {
+                self.reset(self.level);
+                return true;
+            }
             Some(Action::Restart) => self.reset(self.level),
             Some(Action::Mode) => {
                 self.flag_mode = !self.flag_mode;
@@ -429,6 +438,18 @@ mod tests {
             assert!(r.flips.iter().all(Option::is_none));
             assert!(r.bursts.is_empty());
         }
+    }
+
+    #[test]
+    fn quit_resets_the_board_at_the_selected_level() {
+        let mut r = Reef::preview(1);
+        r.pause();
+        r.pointer(vec2(600., 522.));
+        assert!(r.click(false));
+        assert_eq!(
+            (r.level, r.board.phase, r.board.flags, r.seconds()),
+            (1, Phase::Ready, 0, 0)
+        );
     }
 
     #[test]

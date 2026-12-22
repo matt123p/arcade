@@ -1,0 +1,127 @@
+@font-face { font-family: "DM Sans"; src: url("./DMSans.ttf"); font-display: swap; }
+/* Keep the playfield unobstructed, even when the device rotates. */
+#controls, #controller-settings {
+  font: 600 15px "DM Sans", system-ui, sans-serif;
+  color: #fffae8;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  --size: clamp(112px, 35vw, 174px);
+  --edge: clamp(12px, 5vw, 48px);
+}
+#pad { position: absolute; inset: 0; }
+#controls button, #controller-settings button, #stick {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  background: #152f4b;
+  border: 1px solid #54768c;
+  border-radius: 15px;
+  box-shadow: inset 0 2px #ffffff10, 0 4px #051427;
+}
+#controls button, #stick { position: absolute; padding: 0; }
+#controls svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#settings, #back { top: max(10px, env(safe-area-inset-top)); height: 44px; }
+#settings { left: max(10px, env(safe-area-inset-left)); width: 44px; }
+#settings svg { stroke-width: 1.7; color: #69eed7; }
+#controls #settings svg { width: 25px; height: 25px; vertical-align: middle; fill: #152f4b; }
+#settings.connected::after {
+  content: ""; position: absolute; right: -3px; top: -3px;
+  background: #69eed7; border: 2px solid #0c1933;
+  width: 10px; height: 10px; border-radius: 50%;
+}
+#back { right: max(10px, env(safe-area-inset-right)); width: 82px; }
+#stick, #actions {
+  position: absolute;
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  height: var(--size);
+  width: var(--size);
+}
+#stick {
+  left: max(var(--edge), env(safe-area-inset-left));
+  border-radius: 50%;
+  background: radial-gradient(circle, #193f59 39%, #0b203b 41%, #112d48 67%, #23425d 68%);
+  box-shadow: inset 0 0 16px #041426, 0 4px 12px #041426;
+  color: #8cbbc9;
+}
+#stick svg { stroke-width: 2.5; }
+#stick span {
+  position: absolute;
+  inset: 25%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 44% 33%, #428094, #15465c 70%);
+  border: 2px solid #69eed7;
+  box-shadow: inset 0 3px #ffffff25, 0 5px #0a2339, 0 8px 14px #00102288;
+}
+#actions { right: max(var(--edge), env(safe-area-inset-right)); }
+#actions button {
+  width: 46%; aspect-ratio: 1; border-radius: 50%;
+  font-size: calc(var(--size) * .104);
+}
+#actions [data-action=main] {
+  right: 0; bottom: 0; width: 55%;
+  background: linear-gradient(#ffe7a3, #ffc555); color: #101f37;
+  border-color: #ffdf8d; box-shadow: inset 0 3px #ffffff55, 0 5px #ae712c;
+}
+#actions [data-action=second] { left: -5%; bottom: 24%; color: #69eed7; border-color: #48bcba; }
+#actions [data-action=third] { right: 6%; top: -6%; color: #ffa6be; border-color: #d97192; }
+#actions [data-action=main].solo { bottom: 15%; right: 10%; width: 70%; font-size: 1.1em; }
+#controls button.held, #controls button:active { transform: translateY(3px); filter: brightness(1.3); }
+body.pad-on {
+  background: radial-gradient(ellipse at center, #183750, #08162d 80%);
+  --deck: clamp(165px, 26dvh, 240px);
+}
+body.pad-on canvas { width: min(100vw, calc(150dvh - var(--deck) * 1.5 - 105px)); transform: translateY(calc((70px - var(--deck)) / 2)); }
+.pad-on #controls { --edge: clamp(14px, 5vw, 36px); --size: min(36vw, calc(var(--deck) - 48px)); }
+@media (max-aspect-ratio: 4/5) {
+  .pad-on #stick, .pad-on #actions {
+    bottom: max(var(--edge), calc((100dvh - 66.67vw - var(--deck) - 70px) / 4));
+  }
+  .pad-on #controls::before {
+    content: "Rotate for a wider view";
+    position: absolute; top: 23px; left: 50%; transform: translateX(-50%);
+    font-size: clamp(10px, 3vw, 14px); color: #9fbace; white-space: nowrap;
+  }
+}
+@media (min-aspect-ratio: 3/2), (max-height: 450px) and (orientation: landscape) {
+  body.pad-on { --rail: clamp(105px, 16vw, 175px); }
+  body.pad-on canvas { width: min(calc(100vw - 2 * var(--rail)), 150dvh); transform: none; }
+  .pad-on #controls { --edge: 8px; --size: min(calc(var(--rail) - 20px), 51dvh); }
+  #stick, #actions { bottom: max(13%, env(safe-area-inset-bottom)); }
+  .pad-on #settings { left: calc((var(--rail) - 44px) / 2); }
+  #back { right: calc((var(--rail) - 82px) / 2); }
+}
+#controls.compact #settings { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); opacity: .8; }
+#controller-settings {
+  width: min(330px, 78vw); max-height: 78dvh;
+  background: #10253e; border: 1px solid #54768c; border-radius: 22px; padding: 22px;
+}
+#controller-settings::backdrop { background: #030c20cf; }
+#controller-settings h2 { margin: 0 0 1em; font-size: 21px; }
+#controller-settings label:not([hidden]) { display:flex; align-items:center; justify-content:space-between; cursor:pointer; }
+#controller-settings input { accent-color: #69eed7; width: 24px; height: 24px; }
+#controller-settings p { font-size: 14px; color: #bacbe2; line-height: 1.45; font-weight: 400; }
+#bindings { white-space: pre-wrap; }
+#controller-settings #connection { color: #69eed7; overflow-wrap: anywhere; }
+#controller-settings button { padding: 12px 20px; color: #101f37; background: #ffda80; width: 100%; }
+#pad-cursor {
+  position: fixed; pointer-events:none; transform:translate(-50%, -50%);
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 3px solid #ffda80; box-shadow: 0 0 0 2px #101f37;
+}

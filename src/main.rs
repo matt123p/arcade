@@ -3,6 +3,8 @@ mod audio;
 mod cabinets;
 mod canvas;
 mod climb;
+#[cfg(not(target_arch = "wasm32"))]
+mod controller;
 mod crossing;
 mod fps;
 mod impact;
@@ -70,6 +72,12 @@ struct Arcade {
     choice: usize,
     clicked: Option<usize>,
     mouse: Vec2,
+    #[cfg(target_arch = "wasm32")]
+    touch_id: Option<u64>,
+    #[cfg(target_arch = "wasm32")]
+    control_mode: &'static str,
+    #[cfg(not(target_arch = "wasm32"))]
+    controller: controller::Controller,
     dirty: bool,
     time: f32,
     last: Instant,
@@ -119,6 +127,12 @@ impl Arcade {
             choice: 0,
             clicked: None,
             mouse: Vec2::splat(-500.),
+            #[cfg(target_arch = "wasm32")]
+            touch_id: None,
+            #[cfg(target_arch = "wasm32")]
+            control_mode: "",
+            #[cfg(not(target_arch = "wasm32"))]
+            controller: controller::Controller::new(),
             dirty: true,
             time: 0.,
             last: Instant::now(),
@@ -138,19 +152,23 @@ impl Arcade {
         app
     }
 
+    fn paused(&self) -> bool {
+        match self.screen {
+            Screen::Solitaire => self.cards.as_ref().is_some_and(|g| g.paused()),
+            Screen::Climb => self.climb.paused(),
+            Screen::Crossing => self.crossing.paused(),
+            Screen::Shooter => self.patrol.paused(),
+            Screen::Racing => self.rally.paused(),
+            Screen::Reef => self.reef.paused(),
+            Screen::Prism => self.prism.paused(),
+            Screen::Cabinet(k) => self.cabinets[k as usize].paused(),
+            _ => false,
+        }
+    }
+
     fn sync_music(&self) {
         if let Some(audio) = &self.audio {
-            let quiet = match self.screen {
-                Screen::Solitaire => self.cards.as_ref().is_some_and(|g| g.paused()),
-                Screen::Climb => self.climb.paused(),
-                Screen::Crossing => self.crossing.paused(),
-                Screen::Shooter => self.patrol.paused(),
-                Screen::Racing => self.rally.paused(),
-                Screen::Reef => self.reef.paused(),
-                Screen::Prism => self.prism.paused(),
-                Screen::Cabinet(k) => self.cabinets[k as usize].paused(),
-                _ => false,
-            };
+            let quiet = self.paused();
             let mut level = self.music.volume();
             let finishing = self.screen == Screen::Solitaire
                 && self.cards.as_ref().is_some_and(|cards| cards.auto);
@@ -253,6 +271,17 @@ impl Arcade {
     ];
     fn launch(&mut self) {
         self.switch(Self::GAMES[self.choice]);
+    }
+    fn move_pointer(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
+        let size = self.window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            return;
+        }
+        let pos = vec2(
+            position.x as f32 / size.width as f32,
+            position.y as f32 / size.height as f32,
+        );
+        self.pointer(vec2(600., 400.) + (pos - 0.5) * render::extent(size.width, size.height));
     }
     fn pointer(&mut self, p: Vec2) {
         self.mouse = p;
@@ -445,7 +474,50 @@ impl Arcade {
             _ => {}
         }
     }
+    // Native controllers and the browser overlay follow the same screen transitions.
+    fn layout(&self) -> &'static str {
+        use cabinets::Kind;
+        match self.screen {
+            Screen::Launcher if self.about.open => "about",
+            Screen::Launcher => "launcher",
+
+            Screen::Shooter if self.patrol.board.visible() => "scores",
+            Screen::Climb if self.climb.board.visible() => "scores",
+            Screen::Crossing if self.crossing.board.visible() => "scores",
+            Screen::Prism if self.prism.board.visible() => "scores",
+            Screen::Cabinet(k) if self.cabinets[k as usize].scores_visible() => "scores",
+            Screen::Solitaire | Screen::Racing if self.paused() => "resume",
+            _ if self.paused() => "paused",
+            Screen::Solitaire => "cards",
+            Screen::Racing if self.rally.driving() => "driving",
+            Screen::Racing => "race",
+            Screen::Reef => "reef",
+            Screen::Shooter => "shooter",
+            Screen::Climb => "climb",
+            Screen::Crossing => "crossing",
+            Screen::Prism => "prism",
+            Screen::Cabinet(Kind::Volt) => "volt",
+            Screen::Cabinet(Kind::Quarry | Kind::Ferry) => "flight",
+            Screen::Cabinet(Kind::Coil) => "coil",
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn sync_controls(&mut self) {
+        let mode = self.layout();
+        if mode != self.control_mode {
+            self.control_mode = mode;
+            let doc = web_sys::window().unwrap().document().unwrap();
+            doc.get_element_by_id("arcade")
+                .unwrap()
+                .set_attribute("data-controls", mode)
+                .unwrap();
+        }
+    }
+
     fn redraw(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        self.sync_controls();
         let size = self.window.inner_size();
         let (w, h) = (size.width, size.height);
         if w == 0 || h == 0 {
@@ -509,6 +581,14 @@ impl Arcade {
             ),
             Screen::Racing => (self.rally.render(&self.gpu, w, h), self.rally.interactive()),
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.controller.cursor && self.screen == Screen::Solitaire {
+            for axis in [Vec2::X, Vec2::Y] {
+                let (a, b) = (self.mouse - axis * 10., self.mouse + axis * 10.);
+                scene.beam(a, b, 6., 1000., 0x101f37);
+                scene.beam(a, b, 2., 1001., 0xffda80);
+            }
+        }
         self.window.set_cursor(if interactive {
             CursorIcon::Pointer
         } else {
@@ -526,6 +606,8 @@ impl Arcade {
         frame.present();
     }
     fn tick(&mut self, dt: f32) -> u64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_controller(dt);
         if self.title_timer > 0. {
             self.title_timer -= dt;
             if self.title_timer <= 0. {
@@ -569,6 +651,10 @@ impl Arcade {
         };
         if active {
             self.window.request_redraw();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.controller.connected {
+            return delay.min(12);
         }
         delay
     }
@@ -645,6 +731,7 @@ impl ApplicationHandler<Ready> for App {
         let checkpoint = {
             // Start Web Audio from a user gesture. Autoplay may be blocked before it.
             let pressed = match &event {
+                WindowEvent::Touch(touch) => touch.phase == winit::event::TouchPhase::Started,
                 WindowEvent::KeyboardInput { event, .. } => event.state.is_pressed(),
                 WindowEvent::MouseInput { state, .. } => state.is_pressed(),
                 _ => false,
@@ -658,6 +745,7 @@ impl ApplicationHandler<Ready> for App {
                     &event,
                     WindowEvent::KeyboardInput { .. }
                         | WindowEvent::MouseInput { .. }
+                        | WindowEvent::Touch(_)
                         | WindowEvent::Focused(false)
                 )
         };
@@ -668,6 +756,10 @@ impl ApplicationHandler<Ready> for App {
             }
             WindowEvent::Focused(focus) => {
                 t.focus = focus;
+                #[cfg(not(target_arch = "wasm32"))]
+                if !focus {
+                    t.poll_controller(0.);
+                }
                 if focus && let Some(counter) = &mut t.fps {
                     *counter = fps::Counter::default();
                 }
@@ -703,15 +795,36 @@ impl ApplicationHandler<Ready> for App {
                 t.gpu.configure(&t.surface, size.width, size.height)
             }
             WindowEvent::CursorMoved { position, .. } => {
-                let size = t.window.inner_size();
-                if size.width == 0 || size.height == 0 {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    t.controller.cursor = false;
+                }
+                t.move_pointer(position);
+            }
+            #[cfg(target_arch = "wasm32")]
+            WindowEvent::Touch(touch) => {
+                use winit::event::TouchPhase::*;
+                // Only one finger owns the playfield. The joystick and action
+                // buttons capture their own pointers outside the canvas.
+                if touch.phase == Started && t.touch_id.is_none() {
+                    t.touch_id = Some(touch.id);
+                }
+                if t.touch_id != Some(touch.id) {
                     return;
                 }
-                let pos = vec2(
-                    position.x as f32 / size.width as f32,
-                    position.y as f32 / size.height as f32,
-                );
-                t.pointer(vec2(600., 400.) + (pos - 0.5) * render::extent(size.width, size.height));
+                if touch.phase == Cancelled {
+                    t.pointer(Vec2::splat(-500.));
+                } else {
+                    t.move_pointer(touch.location);
+                }
+                match touch.phase {
+                    Started => t.mouse(true, false),
+                    Moved => {}
+                    Ended | Cancelled => {
+                        t.touch_id = None;
+                        t.mouse(false, false);
+                    }
+                }
             }
             WindowEvent::MouseInput {
                 state,

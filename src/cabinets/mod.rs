@@ -268,6 +268,9 @@ impl Cabinet {
         self.upload = true;
         self.display = None;
     }
+    pub fn scores_visible(&self) -> bool {
+        self.board.visible()
+    }
     pub fn paused(&self) -> bool {
         self.phase == Phase::Paused
     }
@@ -324,6 +327,10 @@ impl Cabinet {
         match stage_ui::button(self.mouse, self.phase) {
             Some(Button::Arcade) => {
                 self.pause();
+                return true;
+            }
+            Some(Button::Quit) => {
+                self.restart();
                 return true;
             }
             Some(Button::Pause) => self.pause(),
@@ -429,10 +436,14 @@ impl Cabinet {
             return;
         }
         if self.clear > 0. {
+            // Keep detached guardian parts falling through the final explosions.
+            if let World::Volt(v) = &mut self.world {
+                v.advance_clock();
+            }
             self.clear -= STEP;
             if self.clear <= 0. {
                 self.stage += 1;
-                self.world = match &self.world {
+                self.world = match &mut self.world {
                     World::Volt(v) => {
                         self.lives = (self.lives + 1).min(3);
                         World::Volt(v.next_stage(self.stage))
@@ -720,6 +731,26 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn quit_discards_the_run_and_keeps_the_music_selection() {
+        for kind in Kind::ALL {
+            let mut c = Cabinet::new(kind, 3);
+            c.start();
+            c.change_track(1);
+            let music = c.music();
+            c.events.points = 500;
+            c.pause();
+            c.pointer(vec2(600., 524.));
+            assert!(c.interactive() && c.click());
+            assert_eq!(
+                (c.phase, c.stage, c.events.points, c.lives),
+                (Phase::Ready, 1, 0, 3)
+            );
+            assert_eq!(c.music(), music);
+            assert!(!c.interactive());
+        }
+    }
+
     #[test]
     fn escape_pauses_before_returning_to_the_arcade() {
         for kind in Kind::ALL {

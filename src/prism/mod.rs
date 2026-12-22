@@ -27,7 +27,9 @@ enum Button {
     Pause,
     Sound,
     Action,
+    Quit,
 }
+const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(MID, 494.);
 #[derive(PartialEq)]
 struct Hud {
     credit: bool,
@@ -112,6 +114,8 @@ impl Prism {
             && matches!(self.game.phase, Phase::Playing | Phase::Paused)
         {
             Some(Pause)
+        } else if self.paused() && QUIT.hit(p) {
+            Some(Quit)
         } else if self.game.phase != Phase::Playing
             && hit(p, MID, (TOP + FLOOR) * 0.5, RIGHT - LEFT, FLOOR - TOP)
         {
@@ -156,6 +160,12 @@ impl Prism {
             }
             Some(Button::Sound) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             Some(Button::Scores) => self.scores(),
+            Some(Button::Quit) => {
+                self.game = Game::new();
+                self.elapsed = 0.;
+                self.lights.shuffle();
+                return true;
+            }
             Some(Button::Pause) => self.toggle_pause(),
             Some(Button::Action) => self.action(),
             None => {}
@@ -503,9 +513,18 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
             Phase::Paused | Phase::Over => {
                 let paused = h.phase == Phase::Paused;
                 c.fill(&rounded(LEFT, TOP, RIGHT - LEFT, FLOOR - TOP, 0.), INK, 152);
-                let panel = rounded(MID - 217., 321., 434., 171., 20.);
+                let panel = rounded(
+                    MID - 217.,
+                    321.,
+                    434.,
+                    if paused { 216. } else { 171. },
+                    20.,
+                );
                 c.fill(&panel, INK, 251);
                 c.stroke(&panel, 2., ICE, 255);
+                if paused {
+                    QUIT.draw(&mut c, f, h.hover == Some(Button::Quit));
+                }
                 c.text(
                     font,
                     if paused { "PAUSED" } else { "GAME OVER" },

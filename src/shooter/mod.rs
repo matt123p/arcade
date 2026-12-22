@@ -25,8 +25,10 @@ enum Button {
     Scores,
     Mute,
     Pause,
+    Quit,
     Start,
 }
+const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(600., 566.);
 
 #[derive(PartialEq)]
 struct Hud {
@@ -133,6 +135,8 @@ impl Patrol {
             Some(Button::Mute)
         } else if self.game.phase == Phase::Playing && hit(p, 1129., 45., 92., 42.) {
             Some(Button::Pause)
+        } else if self.paused() && QUIT.hit(p) {
+            Some(Button::Quit)
         } else if self.game.phase != Phase::Playing && hit(p, 600., 505., 252., 50.) {
             Some(Button::Start)
         } else {
@@ -170,6 +174,12 @@ impl Patrol {
                 return true;
             }
             Some(Button::Mute) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
+            Some(Button::Quit) => {
+                self.game = Game::new();
+                self.elapsed = 0.;
+                self.lights.shuffle();
+                return true;
+            }
             Some(Button::Pause) => self.game.pause(),
             Some(Button::Start) => self.start(),
             None if self.game.phase == Phase::Playing

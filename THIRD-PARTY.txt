@@ -65,6 +65,7 @@ fastrand 2.5.0  |  Apache-2.0 OR MIT  |  Stjepan Glavina
 fdeflate 0.3.7  |  MIT OR Apache-2.0  |  The image-rs Developers
 find-msvc-tools 0.1.18  |  MIT OR Apache-2.0
 flate2 1.1.11  |  MIT OR Apache-2.0  |  Alex Crichton, Josh Triplett
+fnv 1.0.7  |  Apache-2.0 / MIT  |  Alex Crichton
 foldhash 0.1.5  |  Zlib  |  Orson Peters
 foreign-types 0.5.0  |  MIT/Apache-2.0  |  Steven Fackler
 foreign-types-macros 0.2.4  |  MIT/Apache-2.0  |  Steven Fackler
@@ -76,6 +77,8 @@ futures-task 0.3.34  |  MIT OR Apache-2.0
 futures-util 0.3.34  |  MIT OR Apache-2.0
 gethostname 1.1.0  |  Apache-2.0  |  Sebastian Wiesner
 getrandom 0.4.4  |  MIT OR Apache-2.0  |  The Rand Project Developers
+gilrs 0.11.2  |  Apache-2.0/MIT  |  Arvamer
+gilrs-core 0.6.8  |  Apache-2.0/MIT  |  Mateusz Sieczko
 gl_generator 0.14.0  |  Apache-2.0  |  Brendan Zabarauskas, Corey Richardson, Arseny Kapoulkine
 glam 0.29.3  |  MIT OR Apache-2.0  |  Cameron Hart
 glob 0.3.4  |  MIT OR Apache-2.0  |  The Rust Project Developers
@@ -92,6 +95,8 @@ heck 0.5.0  |  MIT OR Apache-2.0
 hermit-abi 0.5.3  |  MIT OR Apache-2.0
 hexf-parse 0.2.1  |  CC0-1.0  |  Kang Seonghoon
 indexmap 2.15.0  |  Apache-2.0 OR MIT
+inotify 0.11.5  |  ISC
+inotify-sys 0.1.8  |  ISC  |  Hanno Braun
 itertools 0.13.0  |  MIT OR Apache-2.0  |  bluss
 jni 0.21.1  |  MIT/Apache-2.0  |  Josh Chase
 jni 0.22.5  |  MIT OR Apache-2.0  |  jni team
@@ -107,6 +112,7 @@ lewton 0.10.2  |  MIT OR Apache-2.0  |  est31
 libc 0.2.191  |  MIT OR Apache-2.0
 libloading 0.8.9  |  ISC  |  Simonas Kazlauskas
 libredox 0.1.25  |  MIT  |  4lDO2
+libudev-sys 0.1.4  |  MIT  |  David Cuddeback
 linux-raw-sys 0.4.15  |  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT  |  Dan Gohman
 linux-raw-sys 0.12.1  |  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT  |  Dan Gohman
 litrs 1.1.0  |  MIT OR Apache-2.0  |  Lukas Kalbertodt
@@ -126,6 +132,7 @@ ndk 0.9.0  |  MIT OR Apache-2.0  |  The Rust Mobile contributors
 ndk-context 0.1.1  |  MIT OR Apache-2.0  |  The Rust Windowing contributors
 ndk-sys 0.5.0+25.2.9519653  |  MIT OR Apache-2.0  |  The Rust Windowing contributors
 ndk-sys 0.6.0+11769913  |  MIT OR Apache-2.0  |  The Rust Windowing contributors
+nix 0.31.4  |  MIT
 nom 7.1.3  |  MIT  |  contact@geoffroycouprie.com
 num-derive 0.4.2  |  MIT OR Apache-2.0  |  The Rust Project Developers
 num-traits 0.2.19  |  MIT OR Apache-2.0  |  The Rust Project Developers
@@ -138,10 +145,12 @@ objc2-app-kit 0.2.2  |  MIT
 objc2-cloud-kit 0.2.2  |  MIT
 objc2-contacts 0.2.2  |  MIT
 objc2-core-data 0.2.2  |  MIT
+objc2-core-foundation 0.3.2  |  Zlib OR Apache-2.0 OR MIT
 objc2-core-image 0.2.2  |  MIT
 objc2-core-location 0.2.2  |  MIT
 objc2-encode 4.1.0  |  MIT  |  Mads Marquart
 objc2-foundation 0.2.2  |  MIT
+objc2-io-kit 0.3.2  |  Zlib OR Apache-2.0 OR MIT
 objc2-link-presentation 0.2.2  |  MIT
 objc2-metal 0.2.2  |  MIT
 objc2-quartz-core 0.2.2  |  MIT
@@ -235,6 +244,8 @@ unicode-ident 1.0.27  |  (MIT OR Apache-2.0) AND Unicode-3.0  |  David Tolnay
 unicode-segmentation 1.14.0  |  MIT OR Apache-2.0  |  kwantam, Manish Goregaokar
 unicode-width 0.1.14  |  MIT OR Apache-2.0  |  kwantam, Manish Goregaokar
 unicode-xid 0.2.6  |  MIT OR Apache-2.0  |  erick.tryzelaar, kwantam, Manish Goregaokar
+uuid 1.29.3  |  Apache-2.0 OR MIT
+vec_map 0.8.2  |  MIT/Apache-2.0  |  Alex Crichton, Jorge Aparicio, Alexis Beingessner, Brian Anderson, tbu-, Manish Goregaokar, Aaron Turon, Adolfo Ochagavía, Niko Matsakis, Steven Fackler, Chase Southwood, Eduard Burtescu, Florian Wilkens, Félix Raimundo, Tibor Benke, Markus Siemens, Josh Branchaud, Huon Wilson, Corey Farwell, Aaron Liblong, Nick Cameron, Patrick Walton, Felix S Klock II, Andrew Paseltiner, Sean McArthur, Vadim Petrochenkov
 version_check 0.9.5  |  MIT/Apache-2.0  |  Sergio Benitez
 walkdir 2.5.1  |  Unlicense/MIT  |  Andrew Gallant
 wasm-bindgen 0.2.130  |  MIT OR Apache-2.0  |  The wasm-bindgen Developers
@@ -734,7 +745,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================
-ahash 0.8.17, arrayvec 0.7.9, atomic-waker 1.1.2, autocfg 1.5.2, bitflags 1.3.2, bitflags 2.13.2, bumpalo 3.20.4, cc 1.15.0, cexpr 0.6.0, cfg-if 1.0.5, concurrent-queue 2.5.0, core-foundation 0.9.4, core-foundation-sys 0.8.7, core-graphics 0.23.2, core-graphics-types 0.1.3, coreaudio-rs 0.11.3, crossbeam-utils 0.8.23, either 1.19.0, equivalent 1.0.3, errno 0.3.15, fastrand 2.5.0, find-msvc-tools 0.1.18, flate2 1.1.11, futures-lite 2.7.0, gethostname 1.1.0, glob 0.3.4, glow 0.16.0, hashbrown 0.15.5, hashbrown 0.17.2, heck 0.5.0, hermit-abi 0.5.3, indexmap 2.15.0, itertools 0.13.0, jni 0.21.1, jobserver 0.1.36, js-sys 0.3.107, khronos-egl 6.0.0, linux-raw-sys 0.4.15, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.35, metal 0.31.0, num-derive 0.4.2, num-traits 0.2.19, once_cell 1.21.4, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, pkg-config 0.3.34, plain 0.2.3, png 0.17.16, polling 3.12.0, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, renderdoc-sys 1.1.0, rustc-hash 1.1.0, rustc_version 0.4.1, rustix 0.38.44, rustix 1.1.6, scoped-tls 1.0.1, scopeguard 1.2.0, simd_cesu8 1.2.1, smallvec 1.16.7, smol_str 0.2.2, ttf-parser 0.25.1, unicode-segmentation 1.14.0, unicode-width 0.1.14, unicode-xid 0.2.6, version_check 0.9.5, wasm-bindgen 0.2.130, wasm-bindgen-futures 0.4.80, wasm-bindgen-macro 0.2.130, wasm-bindgen-macro-support 0.2.130, wasm-bindgen-shared 0.2.130, web-sys 0.3.107
+ahash 0.8.17, arrayvec 0.7.9, atomic-waker 1.1.2, autocfg 1.5.2, bitflags 1.3.2, bitflags 2.13.2, bumpalo 3.20.4, cc 1.15.0, cexpr 0.6.0, cfg-if 1.0.5, concurrent-queue 2.5.0, core-foundation 0.9.4, core-foundation-sys 0.8.7, core-graphics 0.23.2, core-graphics-types 0.1.3, coreaudio-rs 0.11.3, crossbeam-utils 0.8.23, either 1.19.0, equivalent 1.0.3, errno 0.3.15, fastrand 2.5.0, find-msvc-tools 0.1.18, flate2 1.1.11, fnv 1.0.7, futures-lite 2.7.0, gethostname 1.1.0, glob 0.3.4, glow 0.16.0, hashbrown 0.15.5, hashbrown 0.17.2, heck 0.5.0, hermit-abi 0.5.3, indexmap 2.15.0, itertools 0.13.0, jni 0.21.1, jobserver 0.1.36, js-sys 0.3.107, khronos-egl 6.0.0, linux-raw-sys 0.4.15, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.35, metal 0.31.0, num-derive 0.4.2, num-traits 0.2.19, once_cell 1.21.4, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, pkg-config 0.3.34, plain 0.2.3, png 0.17.16, polling 3.12.0, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, renderdoc-sys 1.1.0, rustc-hash 1.1.0, rustc_version 0.4.1, rustix 0.38.44, rustix 1.1.6, scoped-tls 1.0.1, scopeguard 1.2.0, simd_cesu8 1.2.1, smallvec 1.16.7, smol_str 0.2.2, ttf-parser 0.25.1, unicode-segmentation 1.14.0, unicode-width 0.1.14, unicode-xid 0.2.6, uuid 1.29.3, version_check 0.9.5, wasm-bindgen 0.2.130, wasm-bindgen-futures 0.4.80, wasm-bindgen-macro 0.2.130, wasm-bindgen-macro-support 0.2.130, wasm-bindgen-shared 0.2.130, web-sys 0.3.107
 
 Apache License
                         Version 2.0, January 2004
@@ -1201,7 +1212,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================
-as-raw-xcb-connection 1.0.1, clang-sys 1.9.1, codespan-reporting 0.11.1, cpal 0.15.3, dasp_sample 0.11.0, gl_generator 0.14.0, gpu-alloc 0.6.2, gpu-alloc-types 0.3.1, gpu-descriptor 0.3.2, gpu-descriptor-types 0.2.0, jni 0.22.5, jni-macros 0.22.5, jni-sys-macros 0.4.1, khronos_api 3.1.0, naga 24.0.0, ndk 0.8.0, ndk 0.9.0, ndk-context 0.1.1, ndk-sys 0.5.0+25.2.9519653, ndk-sys 0.6.0+11769913, oboe 0.6.1, oboe-sys 0.6.1, profiling 1.0.18, r-efi 7.2.0, spirv 0.3.0+sdk-1.3.268.0, static_assertions 1.1.0, tinyvec 1.13.3, x11rb 0.13.2, x11rb-protocol 0.13.2
+as-raw-xcb-connection 1.0.1, clang-sys 1.9.1, codespan-reporting 0.11.1, cpal 0.15.3, dasp_sample 0.11.0, gilrs 0.11.2, gilrs-core 0.6.8, gl_generator 0.14.0, gpu-alloc 0.6.2, gpu-alloc-types 0.3.1, gpu-descriptor 0.3.2, gpu-descriptor-types 0.2.0, jni 0.22.5, jni-macros 0.22.5, jni-sys-macros 0.4.1, khronos_api 3.1.0, naga 24.0.0, ndk 0.8.0, ndk 0.9.0, ndk-context 0.1.1, ndk-sys 0.5.0+25.2.9519653, ndk-sys 0.6.0+11769913, objc2-core-foundation 0.3.2, objc2-io-kit 0.3.2, oboe 0.6.1, oboe-sys 0.6.1, profiling 1.0.18, r-efi 7.2.0, spirv 0.3.0+sdk-1.3.268.0, static_assertions 1.1.0, tinyvec 1.13.3, x11rb 0.13.2, x11rb-protocol 0.13.2
 
 Apache License
                            Version 2.0, January 2004
@@ -1646,7 +1657,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================
-bit-set 0.8.0, bit-vec 0.8.0, downcast-rs 1.2.1, minimal-lexical 0.2.1, presser 0.3.1
+bit-set 0.8.0, bit-vec 0.8.0, downcast-rs 1.2.1, minimal-lexical 0.2.1, presser 0.3.1, vec_map 0.8.2
 
 Apache License
                         Version 2.0, January 2004
@@ -3577,6 +3588,35 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================
+fnv 1.0.7
+
+Copyright (c) 2017 Contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+====================================================================
 foldhash 0.1.5
 
 Copyright (c) 2024 Orson Peters
@@ -4768,7 +4808,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================
-heck 0.5.0, unicode-segmentation 1.14.0, unicode-width 0.1.14, unicode-xid 0.2.6
+heck 0.5.0, unicode-segmentation 1.14.0, unicode-width 0.1.14, unicode-xid 0.2.6, vec_map 0.8.2
 
 Copyright (c) 2015 The Rust Project Developers
 
@@ -4949,6 +4989,23 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+====================================================================
+inotify 0.11.5, inotify-sys 0.1.8
+
+Copyright (c) Hanno Braun and contributors
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
 
 ====================================================================
 jni 0.21.1
@@ -5465,6 +5522,30 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+====================================================================
+libudev-sys 0.1.4
+
+Copyright (c) 2015 David Cuddeback
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ====================================================================
 linux-raw-sys 0.4.15, linux-raw-sys 0.12.1
@@ -6239,6 +6320,31 @@ Permission is granted to anyone to use this software for any purpose, including 
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
+
+====================================================================
+nix 0.31.4
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Carl Lerche + nix-rust Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 ====================================================================
 nom 7.1.3
@@ -7604,6 +7710,36 @@ license <LICENSE-MIT or http://opensource.org/licenses/MIT>,
 at your option. All files in the project carrying such
 notice may not be copied, modified, or distributed except
 according to those terms.
+
+====================================================================
+uuid 1.29.3
+
+Copyright (c) 2014 The Rust Project Developers
+Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ====================================================================
 version_check 0.9.5

@@ -86,6 +86,11 @@ impl Crossing {
             }
             Some(Button::Scores) => self.scores(),
             Some(Button::Sound) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
+            Some(Button::Quit) => {
+                self.game = Game::new();
+                self.elapsed = 0.;
+                return true;
+            }
             Some(Button::Pause) => self.game.pause(),
             Some(Button::Start) => self.game.start(),
             None if self.game.phase == Phase::Playing

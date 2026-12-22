@@ -64,6 +64,7 @@ fn buttons(r: &Rally) -> Vec<Button> {
             add(Start, 600., 394., 280., "Restart race");
             add(Garage, 600., 455., 280., "Garage");
             add(Sound, 600., 516., 280., sound);
+            add(Home, 600., 577., 280., "Quit Game");
         }
         Stage::Finish if r.time < finish::PODIUM => add(Skip, 1120., 39., 116., "Skip"),
         Stage::Finish | Stage::Results => {
@@ -296,7 +297,7 @@ fn racing(c: &mut Canvas, r: &Rally, f: &Fonts) {
         Stage::Finish => finish::banner(c, r, f),
         Stage::Pause => {
             c.fill(&rounded(0., 0., 1200., 800., 0.), 0x040b1e, 167);
-            let panel = rounded(280., 168., 640., 464., 28.);
+            let panel = rounded(280., 168., 640., 525., 28.);
             c.fill(&panel, INK, 255);
             c.stroke(&panel, 2., GOLD, 220);
             checker(c, 555., 199., 10, 2, 9., GOLD);
@@ -305,12 +306,12 @@ fn racing(c: &mut Canvas, r: &Rally, f: &Fonts) {
                     &f.sans,
                     &format!("Lights +{LAMP_POINTS}  ·  Hits +{HIT_POINTS}  ·  Pads +{PAD_POINTS}  ·  Bumpers +{SPRING_POINTS}  ·  Animals +{ANIMAL_POINTS}"),
                     600.,
-                    572.,
+                    633.,
                     15.,
                     GOLD,
                     0.,
                 );
-            c.text(&f.sans, "Esc to resume", 600., 603., 14., MUTED, 0.);
+            c.text(&f.sans, "Esc to resume", 600., 664., 14., MUTED, 0.);
         }
         _ => {}
     }

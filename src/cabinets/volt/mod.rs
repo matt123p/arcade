@@ -162,6 +162,13 @@ impl Guardian {
     }
 }
 
+// Freeze each section's pose at impact so it can fall independently of the core.
+#[derive(Clone, Copy)]
+struct Detachment {
+    origin: Vec2,
+    time: f32,
+}
+
 pub(super) struct Flight {
     district: usize,
     level: u32,
@@ -182,6 +189,7 @@ pub(super) struct Flight {
     pulse: f32,
     drones: Vec<Drone>,
     guardian: Option<Guardian>,
+    detached: [Option<Detachment>; 4],
     split: bool,
     shots: Vec<Shot>,
     hostile: Vec<Shot>,
@@ -209,14 +217,16 @@ impl Flight {
             pulse: 0.,
             drones: vec![],
             guardian: None,
+            detached: [None; 4],
             split: false,
             shots: vec![],
             hostile: vec![],
         }
     }
 
-    pub(super) fn next_stage(&self, stage: u32) -> Self {
+    pub(super) fn next_stage(&mut self, stage: u32) -> Self {
         Self {
+            pickups: std::mem::take(&mut self.pickups),
             jet: self.jet,
             facing: self.facing,
             counter_ready: self.counter_ready,
@@ -537,8 +547,12 @@ impl Flight {
         g.volley += 1;
     }
 
-    pub fn step(&mut self, input: &Input, e: &mut Events) -> Outcome {
+    pub(super) fn advance_clock(&mut self) {
         self.time += STEP;
+    }
+
+    pub fn step(&mut self, input: &Input, e: &mut Events) -> Outcome {
+        self.advance_clock();
         self.grace -= STEP;
         if let Some(effect) = &mut self.gun_break {
             effect.age += STEP;
@@ -669,6 +683,15 @@ impl Flight {
         {
             let previous = g.hp;
             g.hp = g.hp.saturating_sub(damage);
+            // A pulse can cross more than one threshold in a single frame.
+            for (part, percent) in self.detached.iter_mut().zip([80, 60, 40, 20]) {
+                if part.is_none() && g.hp <= g.max * percent / 100 {
+                    *part = Some(Detachment {
+                        origin: g.p,
+                        time: self.time,
+                    });
+                }
+            }
             if self.kills >= DROP_INTERVAL && previous > g.max / 2 && g.hp <= g.max / 2 && g.hp > 0
             {
                 self.pickups.push(Pickup {
@@ -696,7 +719,6 @@ impl Flight {
                     self.grace = self.grace.max(0.65);
                     return Outcome::Play;
                 }
-                self.pickups.clear();
                 return Outcome::Clear;
             }
         }
@@ -1363,6 +1385,29 @@ mod tests {
     }
 
     #[test]
+    fn guardian_parts_break_once_even_when_a_pulse_crosses_two_thresholds() {
+        let mut v = Flight::new(1);
+        v.time = ARRIVAL + 1.;
+        v.spawn();
+        v.guardian.as_mut().unwrap().hp = 54;
+        let mut e = Events::default();
+        let pulse = Input {
+            pulse: true,
+            ..Default::default()
+        };
+        v.charge = FULL;
+        v.step(&pulse, &mut e);
+        assert_eq!(v.detached.map(|p| p.is_some()), [true, true, false, false]);
+        let first = v.detached[0].unwrap();
+        assert_eq!(first.origin, v.guardian.as_ref().unwrap().p);
+        v.charge = FULL;
+        v.step(&pulse, &mut e);
+        assert_eq!(v.detached[0].unwrap().time, first.time);
+        assert!(v.detached[2].unwrap().time > first.time);
+        assert!(v.detached[3].is_none());
+    }
+
+    #[test]
     fn guardian_volley_and_clear_for_each_district() {
         for (stage, count) in [
             (1, 1),
@@ -1397,6 +1442,11 @@ mod tests {
             v.attack();
             assert_eq!(v.guardian.as_ref().unwrap().cooldown, delay);
             v.charge = FULL;
+            v.pickups.push(Pickup {
+                p: vec2(600., 400.),
+                power: Power::Spread,
+                age: 2.,
+            });
             c.input.pulse = true;
             c.step();
             let mut expected_points = 4000 + escorts as u32 * 350;
@@ -1421,6 +1471,10 @@ mod tests {
                 c.step();
             }
             assert!(c.clear > 0.);
+            let World::Volt(v) = &c.world else {
+                unreachable!()
+            };
+            let drop = (v.pickups[0].p, v.pickups[0].age);
             // Even overlapping fireballs must fit the shared GPU buffer and
             // the last delayed blast must finish before the new level starts.
             let mut scene = crate::render::Scene::arcade(1200, 800, true);
@@ -1435,6 +1489,9 @@ mod tests {
             let World::Volt(v) = &c.world else {
                 unreachable!()
             };
+            assert_eq!((v.pickups[0].p, v.pickups[0].age), drop);
+            assert_eq!(v.pickups[0].power, Power::Spread);
+            assert!(v.detached.iter().all(Option::is_none));
             assert_eq!(v.district, stage as usize % 3);
             assert!(v.guardian.is_none());
         }

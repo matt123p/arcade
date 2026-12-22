@@ -1,4 +1,4 @@
-use super::{ARRIVAL, BREAK_TIME, FULL, Flight, GUN_TIME, Guardian, Power};
+use super::{ARRIVAL, BREAK_TIME, FULL, Flight, GUN_TIME, Power};
 use crate::{
     cabinets::art::{disk, facet, trace},
     canvas::{Canvas, Fonts, rounded},
@@ -98,13 +98,14 @@ fn jet(s: &mut Scene, p: Vec2, dir: f32, k: f32, t: f32) {
 struct HullArt<'a> {
     scene: &'a mut Scene,
     p: Vec2,
+    rotation: Vec2,
     scale: Vec2,
     z: f32,
 }
 
 impl HullArt<'_> {
     fn plate(&mut self, col: u32, points: &[(f32, f32)]) {
-        let at = |&(x, y): &(f32, f32)| self.p + vec2(x, y) * self.scale;
+        let at = |&(x, y): &(f32, f32)| self.p + self.rotation.rotate(vec2(x, y) * self.scale);
         for edge in points[1..].windows(2) {
             facet(
                 self.scene,
@@ -116,7 +117,7 @@ impl HullArt<'_> {
     }
 
     fn strip(&mut self, col: u32, width: f32, points: &[(f32, f32)]) {
-        let at = |&(x, y): &(f32, f32)| self.p + vec2(x, y) * self.scale;
+        let at = |&(x, y): &(f32, f32)| self.p + self.rotation.rotate(vec2(x, y) * self.scale);
         for pair in points.windows(2) {
             self.scene
                 .beam(at(&pair[0]), at(&pair[1]), width, self.z, col);
@@ -139,6 +140,7 @@ fn drone(s: &mut Scene, p: Vec2, hull: super::Hull, scale: f32, t: f32) {
     use super::Hull::*;
     for side in [-1., 1.] {
         let mut h = HullArt {
+            rotation: Vec2::X,
             scene: s,
             p,
             scale: vec2(scale, side * scale.abs()),
@@ -234,8 +236,9 @@ fn drone(s: &mut Scene, p: Vec2, hull: super::Hull, scale: f32, t: f32) {
 
 mod guardians;
 
-fn guardian(s: &mut Scene, g: &Guardian, stage: u32, t: f32) {
-    let p = g.p;
+fn guardian(s: &mut Scene, flight: &Flight) {
+    let stage = flight.stage;
+    let t = flight.time;
     let tint = match stage {
         1 => PINK,
         2 => 0x9670ff,
@@ -248,12 +251,21 @@ fn guardian(s: &mut Scene, g: &Guardian, stage: u32, t: f32) {
         9 => 0xff4292,
         _ => 0x808080 | (stage.wrapping_mul(0x9e3779) & 0x7f7f7f),
     };
+    let porcelain = if flight.guardian.as_ref().is_some_and(|g| g.flash > 0.) {
+        WHITE
+    } else {
+        0xcfd6ff
+    };
     if stage == 7 || stage >= 10 {
-        guardians::rotor(s, g.p, t, stage, tint);
+        guardians::rotor(s, flight, tint);
+    } else {
+        guardians::limbs(s, flight, tint, porcelain);
     }
-    let porcelain = if g.flash > 0. { WHITE } else { 0xcfd6ff };
+    let Some(g) = &flight.guardian else { return };
+    let p = g.p;
     for side in [-1., 1.] {
         let mut h = HullArt {
+            rotation: Vec2::X,
             scene: s,
             p,
             scale: vec2(side, 1.),
@@ -262,60 +274,17 @@ fn guardian(s: &mut Scene, g: &Guardian, stage: u32, t: f32) {
         match stage {
             1 => {
                 // Kitsune. Hinged ears, lacquer cheek plates and a long snout.
-                let ear = 99. + 7. * (t * 3.).sin();
-                h.plate(INK, &[(20., -46.), (ear, -137.), (82., -4.), (45., 20.)]);
-                h.plate(porcelain, &[(24., -47.), (ear, -137.), (75., -12.)]);
-                h.plate(0xb22068, &[(40., -47.), (ear - 9., -110.), (66., -20.)]);
-                h.strip(PINK, 3., &[(40., -47.), (ear - 9., -110.), (66., -20.)]);
                 h.plate(0x3b2159, &[(0., -79.), (87., -28.), (78., 36.), (0., 98.)]);
                 h.plate(porcelain, &[(0., -79.), (88., -26.), (23., 10.), (0., 0.)]);
                 h.plate(0x8a86ca, &[(0., -78.), (18., -40.), (0., -10.)]);
                 h.plate(INK, &[(12., 4.), (86., -27.), (63., 12.), (26., 24.)]);
                 h.strip(GOLD, 5., &[(24., 9.), (42., 7.), (63., -7.)]);
-                h.plate(porcelain, &[(0., 81.), (25., 23.), (104., 7.), (48., 61.)]);
-                h.plate(0xe22960, &[(40., 28.), (103., 8.), (50., 40.)]);
+                h.z = 127.;
                 h.plate(0x7770b3, &[(0., 5.), (26., 27.), (17., 68.), (0., 76.)]);
                 h.plate(INK, &[(0., 53.), (17., 55.), (0., 69.)]);
-                h.strip(PINK, 3., &[(60., 46.), (116., 28.)]);
-                h.strip(PINK, 2., &[(48., 58.), (104., 54.)]);
             }
             2 => {
                 // Tidal. Broad articulated fins and trailing fibre-optic tails.
-                let tip = -33. + 37. * (t * 3.).sin();
-                for j in 0..2 {
-                    let x = 14. + j as f32 * 22.;
-                    h.strip(
-                        0x976aff,
-                        4.,
-                        &[
-                            (x, 26.),
-                            (x + 12., 81.),
-                            (x + 15. * (t * 4.).sin(), 118.),
-                            (x + 22., 148. - j as f32 * 21.),
-                        ],
-                    );
-                }
-                h.plate(
-                    INK,
-                    &[
-                        (9., -53.),
-                        (100., -63.),
-                        (197., tip),
-                        (119., 63.),
-                        (39., 47.),
-                    ],
-                );
-                h.plate(
-                    0x5241bb,
-                    &[(32., -29.), (100., -63.), (197., tip), (94., 7.)],
-                );
-                h.plate(0x246acc, &[(94., 7.), (197., tip), (119., 63.)]);
-                h.plate(0x673eae, &[(49., 16.), (94., 7.), (119., 63.), (32., 33.)]);
-                h.strip(ICE, 3., &[(40., -46.), (100., -63.), (197., tip)]);
-                for i in 0..3 {
-                    let x = 82. + i as f32 * 18.;
-                    h.strip(0xc98aff, 4., &[(x, -23.), (x + 12., 8. + tip * 0.28)]);
-                }
                 h.plate(0x15386d, &[(0., -87.), (52., -51.), (67., 0.), (0., 92.)]);
                 h.plate(
                     0x469fe8,
@@ -327,32 +296,6 @@ fn guardian(s: &mut Scene, g: &Guardian, stage: u32, t: f32) {
             }
             3 => {
                 // Inferno. Curved horns, angular eye sockets and moving jaws.
-                let jaw = 7. * (t * 5.).sin();
-                h.plate(
-                    0x9a2c39,
-                    &[
-                        (40., -19.),
-                        (77., -25.),
-                        (130., -61.),
-                        (108., -90.),
-                        (62., -67.),
-                    ],
-                );
-                h.plate(
-                    0xff762c,
-                    &[
-                        (77., -49.),
-                        (130., -61.),
-                        (114., -114.),
-                        (94., -142.),
-                        (101., -92.),
-                    ],
-                );
-                h.strip(
-                    GOLD,
-                    3.,
-                    &[(60., -28.), (130., -61.), (114., -114.), (94., -142.)],
-                );
                 h.plate(
                     INK,
                     &[(0., -92.), (72., -64.), (94., 4.), (55., 45.), (0., 41.)],
@@ -367,33 +310,12 @@ fn guardian(s: &mut Scene, g: &Guardian, stage: u32, t: f32) {
                 );
                 h.plate(0x981b4b, &[(19., 13.), (93., -5.), (65., 33.), (31., 39.)]);
                 h.strip(GOLD, 6., &[(16., -13.), (48., -19.), (64., -30.)]);
-                h.plate(
-                    INK,
-                    &[(0., 37.), (59., 23.), (54., 78. + jaw), (0., 99. + jaw)],
-                );
-                h.plate(
-                    0xd13924,
-                    &[
-                        (0., 79. + jaw),
-                        (60., 59. + jaw),
-                        (45., 92. + jaw),
-                        (0., 103. + jaw),
-                    ],
-                );
-                h.plate(porcelain, &[(30., 39.), (55., 31.), (41., 74.)]);
-                for x in [3., 16.] {
-                    h.plate(GOLD, &[(x, 41.), (x + 10., 40.), (x + 5., 57.)]);
-                    h.plate(
-                        porcelain,
-                        &[(x, 74. + jaw), (x + 10., 72. + jaw), (x + 5., 57. + jaw)],
-                    );
-                }
             }
-            4 => h.crab(t, tint),
-            5 => h.moth(t, tint),
+            4 => h.crab(tint),
+            5 => h.moth(tint),
             6 => h.jelly(t, tint),
-            8 => h.raptor(t, tint),
-            9 => h.spider(t, tint),
+            8 => h.raptor(tint),
+            9 => h.spider(tint),
             _ => h.z = 127.,
         }
         let y = if stage == 1 { -27. } else { 9. };
@@ -667,8 +589,8 @@ impl Flight {
                 );
             }
         }
-        if let Some(g) = &self.guardian {
-            guardian(s, g, self.stage, t);
+        if self.guardian.is_some() || self.detached.iter().any(Option::is_some) {
+            guardian(s, self);
         }
         for pickup in &self.pickups {
             badge(s, pickup.p, pickup.power, 1. + 0.08 * (t * 9.).sin());
@@ -713,6 +635,7 @@ impl Flight {
             jet(s, self.jet, self.facing, scale, t);
             for side in [-1., 1.] {
                 let mut h = HullArt {
+                    rotation: Vec2::X,
                     scene: s,
                     p: self.jet,
                     scale: vec2(self.facing, side) * scale,

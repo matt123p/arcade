@@ -170,7 +170,10 @@ fn buttons(p: &Play) -> Vec<Control> {
     if let Some(m) = p.modal {
         return match m {
             Modal::Settings(r) => settings_buttons(p, r),
-            Modal::Paused => vec![Control(Confirm, 600., 460., 170., "Resume")],
+            Modal::Paused => vec![
+                Control(Confirm, 505., 460., 170., "Resume"),
+                Control(Quit, 695., 460., 170., "Quit Game"),
+            ],
             Modal::Help => vec![Control(Confirm, 600., 594., 166., "Got it")],
             Modal::Won => vec![
                 Control(scores, 501., 487., 178., "High scores"),
@@ -408,7 +411,11 @@ fn button(c: &mut Canvas, p: &Play, f: &Fonts, Control(b, x, y, w, label): Contr
             },
         );
     }
-    let has_icon = !tab && !matches!(b, Cancel | Confirm | Finish | Choose(_) | Defaults | Motion);
+    let has_icon = !tab
+        && !matches!(
+            b,
+            Quit | Cancel | Confirm | Finish | Choose(_) | Defaults | Motion
+        );
     if has_icon {
         icon(
             c,
@@ -639,7 +646,7 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
     match m {
         Modal::Paused => c.text(
             &f.sans,
-            "Press Esc or Enter to resume.",
+            "Esc resumes. Quit Game ends this deal.",
             600.,
             top + 118.,
             17.,

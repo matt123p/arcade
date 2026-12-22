@@ -92,6 +92,7 @@ pub enum Modal {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
     Arcade,
+    Quit,
     Settings,
     Scores(bool),
     Modes,
@@ -482,6 +483,8 @@ impl Play {
             return;
         }
         match (self.modal, b) {
+            (Some(Modal::Paused), Quit) => {}
+            (_, Quit) => return,
             (None, _) | (_, Confirm | Cancel) => {}
             (Some(Modal::Won | Modal::Scores(_)), Scores(_))
             | (Some(Modal::Won | Modal::Paused), Arcade) => {}
@@ -498,6 +501,10 @@ impl Play {
         self.clear();
         self.dirty = true;
         match b {
+            Quit => {
+                self.deal(fastrand::u64(..), self.board.rules);
+                self.return_to_arcade = true;
+            }
             Arcade => self.return_to_arcade = true,
             Scores(draw_three) => self.modal = Some(Modal::Scores(draw_three)),
             Settings | Modes => {
@@ -935,6 +942,20 @@ mod tests {
         g.pointer(at);
         g.down(false);
         g.up();
+    }
+
+    #[test]
+    fn quit_ends_the_deal_but_keeps_the_rules() {
+        let mut g = Play::new(FIRST);
+        let rules = g.board.rules;
+        g.draw();
+        g.tick(1.);
+        g.escape();
+        click(&mut g, vec2(695., 460.));
+        assert!(g.return_to_arcade && g.modal.is_none());
+        assert_eq!(g.moves(), 0);
+        assert_eq!(g.elapsed, 0.);
+        assert_eq!(g.board.rules, rules);
     }
 
     #[test]

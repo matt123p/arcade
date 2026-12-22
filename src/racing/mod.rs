@@ -84,6 +84,9 @@ impl Rally {
             _ => Theme::Pocket,
         }
     }
+    pub fn driving(&self) -> bool {
+        self.stage == Stage::Driving
+    }
     pub fn paused(&self) -> bool {
         self.stage == Stage::Pause
     }
@@ -288,7 +291,10 @@ impl Rally {
         self.hover = None;
         self.pressed = None;
         match act {
-            Home => return true,
+            Home => {
+                self.stage = Stage::Garage;
+                return true;
+            }
             Skip => {
                 self.stage = Stage::Results;
                 self.time = finish::READY;
@@ -512,6 +518,15 @@ mod tests {
         r.pointer(Vec2::new(x, y));
         r.mouse(true);
         r.mouse(false)
+    }
+
+    #[test]
+    fn quit_returns_to_the_launcher_and_reopens_in_the_garage() {
+        let mut r = Rally::new();
+        r.key(Space, true);
+        r.key(Escape, true);
+        assert!(click(&mut r, 600., 577.));
+        assert_eq!(r.stage, Stage::Garage);
     }
 
     #[test]

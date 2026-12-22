@@ -154,8 +154,10 @@ impl Reef {
         for n in 0..=FOCUS {
             sprite(&mut atlas, &gpu.fonts, n);
         }
-        atlas.fill(&rounded(420., 391., 360., 110., 20.), SEA, 249);
-        atlas.stroke(&rounded(420., 391., 360., 110., 20.), 2., MINT, 255);
+        let panel = rounded(420., 391., 360., 170., 20.);
+        atlas.fill(&panel, SEA, 249);
+        atlas.stroke(&panel, 2., MINT, 255);
+        QUIT.draw(&mut atlas, &gpu.fonts, false);
         atlas.text(&gpu.fonts.serif, "Paused", 600., 429., 34., PAPER, 0.);
         atlas.text(
             &gpu.fonts.sans,
@@ -271,7 +273,7 @@ impl Reef {
             s.overlay_piece([360., 344., 480., 32.], vec2(0., 373.), 1., 1.);
         }
         if self.paused() {
-            s.overlay_piece([420., 391., 360., 110.], Vec2::ZERO, 1., 1.);
+            s.overlay_piece([420., 391., 360., 170.], Vec2::ZERO, 1., 1.);
         } else {
             let (origin, size) = self.grid();
             let center = |i: usize| {
