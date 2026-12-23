@@ -1,5 +1,6 @@
 //! Seated OpenXR presentation. The simulation and UI run once per frame.
 mod backend;
+mod input;
 use crate::{
     Screen,
     audio::Audio,
@@ -8,6 +9,7 @@ use crate::{
 };
 pub use backend::start;
 use glam::{Quat, Vec3};
+pub(crate) use input::Hands;
 use openxr as xr;
 use wgpu::{self as g, util::DeviceExt};
 const STEREO: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STEREO;
@@ -57,6 +59,9 @@ impl Seat {
 }
 
 pub struct Vr {
+    actions: Option<input::Actions>,
+    pub hands: Hands,
+    focused: bool,
     seat: Option<Seat>,
     device: g::Device,
     images: Vec<[g::TextureView; 2]>,
@@ -95,18 +100,23 @@ impl Vr {
         let mut events = xr::EventDataBuffer::new();
         while let Some(event) = self.instance.poll_event(&mut events)? {
             match event {
-                xr::Event::SessionStateChanged(e) => match e.state() {
-                    xr::SessionState::READY => {
-                        self.session.begin(STEREO)?;
-                        self.running = true;
+                xr::Event::SessionStateChanged(e) => {
+                    self.focused = e.state() == xr::SessionState::FOCUSED;
+                    match e.state() {
+                        xr::SessionState::READY => {
+                            self.session.begin(STEREO)?;
+                            self.running = true;
+                        }
+                        xr::SessionState::STOPPING => {
+                            self.session.end()?;
+                            self.running = false;
+                        }
+                        xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING => {
+                            return Ok(false);
+                        }
+                        _ => {}
                     }
-                    xr::SessionState::STOPPING => {
-                        self.session.end()?;
-                        self.running = false;
-                    }
-                    xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING => return Ok(false),
-                    _ => {}
-                },
+                }
                 xr::Event::InstanceLossPending(_) => return Ok(false),
                 _ => {}
             }
@@ -121,6 +131,7 @@ impl Vr {
             },
             true,
         );
+        let previous = std::mem::take(&mut self.hands);
         if !self.running {
             return Ok(true);
         }
@@ -144,6 +155,21 @@ impl Vr {
         let seat = self
             .seat
             .get_or_insert_with(|| Seat::new(views[0].pose, views[1].pose));
+        if self.focused
+            && let Some(actions) = &self.actions
+        {
+            match actions.sample(&self.session, &self.space, time, seat, screen) {
+                Ok(hands) => self.hands = hands,
+                Err(e) => {
+                    eprintln!("OpenXR input disabled: {e}");
+                    self.actions = None;
+                }
+            }
+            if self.hands.recenter && !previous.recenter {
+                *seat = Seat::new(views[0].pose, views[1].pose);
+                self.hands.pointer = None;
+            }
+        }
         let level = audio.map_or(0., |a| {
             a.music
                 .spatialize(seat.inverse_yaw * rotation(views[0].pose) * Vec3::X)

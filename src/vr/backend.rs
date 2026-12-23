@@ -193,7 +193,13 @@ pub fn start(
             }));
         }
         let renderer = Renderer::new(&gpu, format);
+        let actions = input::Actions::new(&instance, &session)
+            .inspect_err(|e| eprintln!("OpenXR controllers unavailable: {e}"))
+            .ok();
         let vr = Vr {
+            actions,
+            hands: Default::default(),
+            focused: false,
             seat: None,
             device: gpu.device.clone(),
             images,

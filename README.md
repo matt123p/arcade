@@ -30,13 +30,30 @@ Start your headset and choose its headphones as the default audio output. You ne
 cargo run --release --locked -- --vr
 ```
 
-Sit facing forward. Press **F8** to recenter at any time. Keep the desktop mirror in focus and use the usual mouse, keyboard or gamepad controls. A crosshair shows the pointer in the headset. Motion controllers are unsupported. If OpenXR setup fails, the console explains why and the game opens in desktop mode.
+Sit facing forward. Press **F8** to recenter at any time. Keep the desktop mirror in focus. You can use motion controllers, a mouse, a keyboard or a gamepad. If OpenXR setup fails, the console explains why and the game opens in desktop mode.
 
 - **Nova Patrol, Volt Vixen, Prism Break, Comet Quarry and Ember Ferry** float in themed environments. The music pans as you turn your head, and its volume drives the glow around the playfield.
 - **Solitaire and Reef Sweep** sit on a tilted board on a wooden desk overlooking the water.
 - **Acorn Ascent and Orchard Coil** share a sunny garden with fruit trees and flowers.
 
 Add a game flag such as `--vr --reef` to start directly. To inspect a single view without a headset, use `cargo run --locked -- --preview room.png --vr patrol`. Replace `patrol` with `volt`, `prism`, `quarry`, `ferry`, `solitaire`, `reef`, `climb` or `coil`.
+
+### VR motion controllers
+
+Point the right controller at a menu, Solitaire or Reef Sweep. The crosshair shows where the trigger will click. Hold the trigger to drag a card and release to drop it. For stick navigation, use the left stick and confirm with right A. Aim away from the board and back to resume pointing.
+
+| Action | Valve Index | Oculus / Meta Touch |
+| --- | --- | --- |
+| Move or navigate | Left stick | Left stick |
+| Point and click, or fire during play | Right trigger | Right trigger |
+| Confirm or primary action | Right A | Right A |
+| Pause or back | Right B | Right B |
+| Secondary action, including flagging a Reef Sweep tile | Left trigger or left A | Left trigger or X |
+| Volt Vixen special or Solitaire undo | Left B | Y |
+| Scores where available | Click left stick | Click left stick |
+| Recenter | Click right stick | Click right stick |
+
+Other devices exposing the OpenXR Simple Controller profile have basic right-hand pointing and selection, left-hand secondary selection and left menu for back. Use a gamepad or keyboard for movement if that profile has no stick.
 
 ## Keyboard, touch and controllers
 

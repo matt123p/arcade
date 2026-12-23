@@ -21,6 +21,7 @@ struct Input {
     keys: Vec<KeyCode>,
     motion: Vec2,
     click: bool,
+    pointer: Option<Vec2>,
 }
 
 fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input {
@@ -110,7 +111,43 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
     input
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn hand_bindings(mode: &str, h: crate::vr::Hands, stick_mode: &mut bool, old: &Input) -> Input {
+    use Button::*;
+    let pointable = matches!(
+        mode,
+        "launcher" | "about" | "paused" | "board-paused" | "scores" | "cards" | "reef"
+    );
+    // Let the stick navigate without the resting hand stealing selection.
+    if h.stick.length() > 0.32 {
+        *stick_mode = true;
+    } else if h.pointer.is_none() || h.trigger {
+        *stick_mode = false;
+    }
+    let pointer = h.pointer.filter(|_| pointable && !*stick_mode);
+    let mut input = bindings(mode, h.stick, |button| match button {
+        South => h.primary || (h.trigger && !pointable),
+        West => h.secondary,
+        North => h.extra,
+        East => h.back,
+        Button::Select => h.scores,
+        _ => false,
+    });
+    input.pointer = pointer;
+    // A drag can cross the board edge. Keep the last valid position until
+    // release rather than clicking again when the ray comes back.
+    if pointable && h.trigger && (pointer.is_some() || old.click) {
+        input.click = true;
+    }
+    if mode == "demo" && h.active() {
+        input.keys = vec![KeyCode::Enter];
+    }
+    input
+}
+
 pub struct Controller {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    stick_mode: bool,
     devices: Option<Gilrs>,
     mode: &'static str,
     held: Input,
@@ -122,6 +159,8 @@ pub struct Controller {
 impl Controller {
     pub fn new() -> Self {
         Self {
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            stick_mode: false,
             devices: Gilrs::new().ok(),
             mode: "",
             held: Input::default(),
@@ -131,14 +170,18 @@ impl Controller {
         }
     }
 
-    fn read(&mut self, mode: &'static str, focus: bool) -> Input {
+    fn read(&mut self, mode: &'static str, focus: bool, hands: Input, hands_active: bool) -> Input {
         if !focus || (mode != self.mode && !self.mode.is_empty()) {
             self.wait_for_release = true;
             self.cursor = false;
         }
         self.mode = mode;
-        let Some(devices) = &mut self.devices else {
+        if hands_active && self.wait_for_release {
             return Input::default();
+        }
+        let Some(devices) = &mut self.devices else {
+            self.wait_for_release = !focus;
+            return if focus { hands } else { Input::default() };
         };
         while devices.next_event().is_some() {}
         devices.inc();
@@ -178,20 +221,38 @@ impl Controller {
         if !self.connected {
             self.cursor = false;
         }
-        Input::default()
+        if focus { hands } else { Input::default() }
     }
 }
 
 impl Arcade {
     pub fn poll_controller(&mut self, dt: f32) {
         let mode = self.layout();
-        let next = self.controller.read(mode, self.focus);
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        let (hands, active) = self.vr.as_ref().map_or_else(Default::default, |vr| {
+            let h = vr.hands;
+            (
+                hand_bindings(
+                    mode,
+                    h,
+                    &mut self.controller.stick_mode,
+                    &self.controller.held,
+                ),
+                h.active(),
+            )
+        });
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        let (hands, active) = (Input::default(), false);
+        let same_mode = self.controller.mode == mode;
+        let next = self.controller.read(mode, self.focus, hands, active);
         if matches!(mode, "launcher" | "demo") && !next.keys.is_empty() && self.wake_launcher() {
             self.controller.wait_for_release = true;
             return;
         }
         let old = std::mem::take(&mut self.controller.held);
-        if next.motion != Vec2::ZERO || next.click {
+        if let Some(p) = next.pointer {
+            self.pointer(p);
+        } else if next.motion != Vec2::ZERO || (mode == "cards" && next.click) {
             if !self.controller.cursor && !self.mouse.cmpge(Vec2::ZERO).all() {
                 self.pointer(vec2(600., 400.));
             }
@@ -201,8 +262,12 @@ impl Arcade {
             self.pointer(p);
             self.window.request_redraw();
         }
-        if next.click != old.click && mode == "cards" {
+        if next.click != old.click && (next.click || same_mode) {
             self.mouse(next.click, false);
+            if self.layout() != mode {
+                self.controller.held = next;
+                return;
+            }
         }
         for (from, to, down) in [(&old, &next, false), (&next, &old, true)] {
             for &code in &to.keys {
@@ -223,6 +288,78 @@ mod tests {
     use super::*;
     use Button::*;
     use KeyCode::*;
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[test]
+    fn hands_switch_between_pointing_and_game_actions() {
+        use crate::vr::Hands;
+        let mut stick_mode = false;
+        let h = Hands {
+            trigger: true,
+            pointer: Some(vec2(400., 300.)),
+            ..Default::default()
+        };
+        let idle = Input::default();
+        for mode in ["launcher", "cards", "reef", "paused", "about", "scores"] {
+            let input = hand_bindings(mode, h, &mut stick_mode, &idle);
+            assert_eq!(input.pointer, h.pointer);
+            assert!(input.click && input.keys.is_empty());
+        }
+        for mode in ["volt", "shooter", "climb", "coil", "flight", "prism"] {
+            let input = hand_bindings(mode, h, &mut stick_mode, &idle);
+            assert_eq!(input.keys, [Space]);
+            assert!(!input.click && input.pointer.is_none());
+        }
+        let drag = hand_bindings("cards", h, &mut stick_mode, &idle);
+        let missed = Hands { pointer: None, ..h };
+        assert!(hand_bindings("cards", missed, &mut stick_mode, &drag).click);
+        assert!(!hand_bindings("cards", missed, &mut stick_mode, &idle).click);
+        assert_eq!(
+            hand_bindings("demo", h, &mut stick_mode, &idle).keys,
+            [Enter]
+        );
+        let stick = Hands {
+            trigger: false,
+            stick: Vec2::X,
+            ..h
+        };
+        assert_eq!(
+            hand_bindings("launcher", stick, &mut stick_mode, &idle).keys,
+            [ArrowRight]
+        );
+        let hover = Hands {
+            trigger: false,
+            ..h
+        };
+        assert_eq!(
+            hand_bindings("launcher", hover, &mut stick_mode, &idle).pointer,
+            None
+        );
+        assert_eq!(
+            hand_bindings("launcher", h, &mut stick_mode, &idle).pointer,
+            h.pointer
+        );
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[test]
+    fn held_trigger_cannot_carry_into_a_new_game() {
+        let mut pad = Controller {
+            devices: None,
+            mode: "launcher",
+            stick_mode: false,
+            held: Input::default(),
+            wait_for_release: false,
+            connected: false,
+            cursor: false,
+        };
+        let fire = || bindings("shooter", Vec2::ZERO, |b| b == South);
+        assert_eq!(pad.read("shooter", true, fire(), true), Input::default());
+        assert_eq!(pad.read("shooter", true, fire(), true), Input::default());
+        pad.read("shooter", true, Input::default(), false);
+        assert_eq!(pad.read("shooter", true, fire(), true).keys, [Space]);
+        assert_eq!(pad.read("shooter", false, fire(), true), Input::default());
+    }
 
     #[test]
     fn controller_actions_follow_the_game_and_pause_menu() {
