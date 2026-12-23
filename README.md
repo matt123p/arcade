@@ -226,7 +226,7 @@ At game over, a qualifying score brings up the last initials you saved in any ar
 
 Every high-score table shows game time in minutes and seconds. Action games count active play across all stages and lives, excluding pauses, countdowns and life-loss animations. Older scores without a recorded time show a dash and keep their rank.
 
-The browser stores scores, settings and initials in `localStorage` under keys starting with `tinyarcade:`. Desktop builds keep `initials.txt` alongside the score files. Both versions read older saves and settings until you save new ones. The arcade also remembers each game's sound effects setting and Reef Sweep difficulty.
+The browser stores scores, settings and initials in `localStorage` under keys starting with `tinyarcade:`. Desktop builds keep `initials.txt` alongside the score files. The arcade also remembers each game's sound effects setting and Reef Sweep difficulty.
 
 ![Three-letter arcade initials entry](docs/Initials.png)
 

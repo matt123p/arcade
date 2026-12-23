@@ -1,5 +1,5 @@
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
-fn save_path(directory: &str, name: &str) -> Option<std::path::PathBuf> {
+fn save_path(name: &str) -> Option<std::path::PathBuf> {
     let home = std::path::PathBuf::from(
         std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?,
     );
@@ -10,12 +10,12 @@ fn save_path(directory: &str, name: &str) -> Option<std::path::PathBuf> {
     } else {
         home.join(".local/share")
     };
-    Some(base.join(directory).join(name))
+    Some(base.join("tinyarcade").join(name))
 }
 
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
 pub fn save(name: &str, data: &str) -> std::io::Result<()> {
-    if let Some(file) = save_path("tinyarcade", name) {
+    if let Some(file) = save_path(name) {
         std::fs::create_dir_all(file.parent().unwrap())?;
         let tmp = file.with_extension("tmp");
         std::fs::write(&tmp, data)?;
@@ -26,13 +26,7 @@ pub fn save(name: &str, data: &str) -> std::io::Result<()> {
 
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
 pub fn load(name: &str) -> Option<String> {
-    // Older releases used a different directory. Never overwrite their files.
-    match std::fs::read_to_string(save_path("tinyarcade", name)?) {
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            std::fs::read_to_string(save_path("Moonridge", name)?).ok()
-        }
-        result => result.ok(),
-    }
+    std::fs::read_to_string(save_path(name)?).ok()
 }
 
 #[cfg(all(not(test), target_arch = "wasm32"))]
@@ -42,11 +36,10 @@ fn browser_storage() -> Option<web_sys::Storage> {
 
 #[cfg(all(not(test), target_arch = "wasm32"))]
 pub fn load(name: &str) -> Option<String> {
-    let store = browser_storage()?;
-    store
+    browser_storage()?
         .get_item(&format!("tinyarcade:{name}"))
-        .ok()?
-        .or_else(|| store.get_item(&format!("moonridge:{name}")).ok().flatten())
+        .ok()
+        .flatten()
 }
 
 #[cfg(all(not(test), target_arch = "wasm32"))]

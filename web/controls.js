@@ -40,8 +40,7 @@ export function installControls(canvas) {
   toggle.parentElement.hidden = !mobile;
   toggle.checked = mobile;
   try {
-    const saved = localStorage.getItem(preference) ?? localStorage.getItem('moonridge:joystick');
-    toggle.checked = mobile && saved !== 'off';
+    toggle.checked = mobile && localStorage.getItem(preference) !== 'off';
   } catch {}
   canvas.focus({preventScroll:true});
   let mode, codes, mapping;
