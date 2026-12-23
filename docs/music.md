@@ -9,7 +9,7 @@ the original recordings, including alternate arrangements. Times are rounded for
 | Screen | Music | Why it fits and how it repeats |
 | --- | --- | --- |
 | Launcher | [Vintage Menu](https://opengameart.org/content/vintage-menu) | The long lo-fi arrangement gives the home screen room to breathe. It repeats after about 5:19. |
-| Moonridge Solitaire | [Snowland Town](https://opengameart.org/content/snowland-town) | The calm, wintry melody leaves space for card sounds. The longer 118.59 s loop continues across deals and deck changes. |
+| Tiny Arcade Solitaire | [Snowland Town](https://opengameart.org/content/snowland-town) | The calm, wintry melody leaves space for card sounds. The longer 118.59 s loop continues across deals and deck changes. |
 | Reef Sweep | [Bossa Antigua](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700069) | Kevin MacLeod’s relaxed guitar and bass accompany the puzzle. The track repeats after about 4:41. |
 | Acorn Ascent | [Pleasant Creek](https://opengameart.org/content/pleasant-creek) | The bright woodland theme links the eight stages. Its 101.54 s loop continues through each rescue. |
 | Puddle Dash | [Flowerbed Fields](https://opengameart.org/content/flowerbed-fields-loop) | A cheerful chiptune keeps a steady pulse across road, railway and river. The 105.93 s loop continues between frogs. |

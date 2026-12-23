@@ -38,7 +38,7 @@ Vintage Menu — iamoneabe · CC0 1.0
 The intro plays once. The loop uses a 2 s crossfade.
 https://opengameart.org/content/vintage-menu
 
-## Moonridge Solitaire
+## Tiny Arcade Solitaire
 Snowland Town (Snowland Loop) — © Matthew Pablo · CC BY 3.0
 http://www.matthewpablo.com/
 https://opengameart.org/content/snowland-town

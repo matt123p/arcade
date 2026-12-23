@@ -10,7 +10,7 @@ fn save_path(name: &str) -> Option<std::path::PathBuf> {
     } else {
         home.join(".local/share")
     };
-    Some(base.join("Moonridge").join(name))
+    Some(base.join("tinyarcade").join(name))
 }
 
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
@@ -37,7 +37,7 @@ fn browser_storage() -> Option<web_sys::Storage> {
 #[cfg(all(not(test), target_arch = "wasm32"))]
 pub fn load(name: &str) -> Option<String> {
     browser_storage()?
-        .get_item(&format!("moonridge:{name}"))
+        .get_item(&format!("tinyarcade:{name}"))
         .ok()
         .flatten()
 }
@@ -45,7 +45,7 @@ pub fn load(name: &str) -> Option<String> {
 #[cfg(all(not(test), target_arch = "wasm32"))]
 pub fn save(name: &str, data: &str) -> std::io::Result<()> {
     browser_storage()
-        .and_then(|store| store.set_item(&format!("moonridge:{name}"), data).ok())
+        .and_then(|store| store.set_item(&format!("tinyarcade:{name}"), data).ok())
         .ok_or_else(|| std::io::Error::other("Browser storage unavailable"))
 }
 

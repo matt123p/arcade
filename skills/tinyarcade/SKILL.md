@@ -1,9 +1,9 @@
 ---
-name: moonridge-arcade
-description: Build, change or review games in the Moonridge Arcade Rust project. Use for new games, levels, controls, launcher integration, animation, life loss, menus, scores, music or visual consistency across the collection.
+name: tinyarcade
+description: Build, change or review games in the Tiny Arcade Rust project. Use for new games, levels, controls, launcher integration, animation, life loss, menus, scores, music or visual consistency across the collection.
 ---
 
-# Moonridge Arcade
+# Tiny Arcade
 
 Work in the checkout containing `src/launcher.rs`, `src/stage_ui.rs` and `src/leaderboard.rs`. Paths below are relative to that checkout. Use `README.md` and the relevant screenshots in `docs/` for the player’s view. Check current bindings and state transitions in the game module before changing them.
 

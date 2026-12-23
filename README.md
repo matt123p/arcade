@@ -1,8 +1,8 @@
 # Tiny Arcade
 
-**[Play Tiny Arcade in your browser](https://matt123p.github.io/arcade/)**
+**[Play Tiny Arcade in your browser](https://matt123p.github.io/arcade/)** · [Build and run locally](#build-and-run)
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click or tap a game, use the arrow keys and Return, or choose a game with a controller and press **A**.
+Click or tap a game to play. On a keyboard, use the arrow keys and press **Enter**. With a controller, choose a game and press **A**.
 
 Leave the launcher idle for 30 seconds to watch a demo. Each game plays for 10 seconds, then shows its high scores for 6 seconds before the next game starts. Any input returns you to the launcher. Demos leave your saves and scores untouched.
 
@@ -70,9 +70,48 @@ Connect a USB joystick or pair a Bluetooth controller, then press a button. Wind
 - In any pause menu, move with the **arrow keys**, **WASD**, **left stick** or **D-pad**. Confirm with **Enter**, **Space** or **A**.
 - **Start** pauses or resumes play. **B** goes back. In the browser, Controller settings show the current button assignments.
 
-## Build browser version
+## Build and run
 
-From the arcade directory with a current Rust toolchain and Python 3, run
+[Install stable Rust with rustup](https://rust-lang.org/tools/install/). Download or clone the [source repository](https://github.com/matt123p/arcade), then open a terminal in the directory containing `Cargo.toml`. The first build downloads dependencies and can take several minutes.
+
+Desktop builds need a GPU supported by wgpu. They include the fonts and soundtrack, generate sound effects locally and work offline. Audio output is optional.
+
+### Windows (PC)
+
+Use the default MSVC Rust toolchain. If the installer prompts for Visual Studio Build Tools, select **Desktop development with C++** and the Windows SDK. In PowerShell, build and launch the arcade.
+
+```powershell
+cargo run --release --locked
+```
+
+To play again, double-click `target\release\tinyarcade.exe`.
+
+### macOS (Mac)
+
+If you need the Xcode Command Line Tools, run `xcode-select --install` and finish the installation. Run `cargo run --release --locked` in Terminal to play directly, or build and open the app bundle.
+
+```sh
+./package-macos.sh
+open "Tiny Arcade.app"
+```
+
+The script builds for your Mac’s processor, generates the icon and signs the app for local use. It skips notarization.
+
+### Linux
+
+Install a C compiler, pkg-config and the development packages for ALSA and udev. On Debian or Ubuntu, run the following commands to install them and launch the arcade.
+
+```sh
+sudo apt update
+sudo apt install build-essential pkg-config libasound2-dev libudev-dev
+cargo run --release --locked
+```
+
+To play again, run `./target/release/tinyarcade` from the repository root.
+
+### Web
+
+Use a terminal on Linux or macOS. On Windows, use Windows Subsystem for Linux (WSL) and install Rust inside WSL. You’ll also need a C compiler for the build tools and Python 3 for the local server.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -80,12 +119,12 @@ rustup target add wasm32-unknown-unknown
 python3 -m http.server 8080 --bind 127.0.0.1 --directory target/web
 ```
 
-Open [Tiny Arcade](http://127.0.0.1:8080/) in a browser with WebGL 2.
-Click the arcade or press a game key to start audio. Browser shortcuts such as **Ctrl+F5** remain available. Function keys go to the browser. The browser keeps settings, high scores and the
-Solitaire deal in local storage for this site and port, independently of desktop saves.
+Open [Tiny Arcade](http://127.0.0.1:8080/) in a browser with WebGL 2. Click the arcade or press a game key to start audio. Press **Ctrl+C** in the terminal to stop the server.
+
+Browser shortcuts such as **Ctrl+F5** remain available. Function keys go to the browser. The browser keeps settings, high scores and the Solitaire deal in local storage for this site and port, independently of desktop saves.
 
 The build script uses the matching `wasm-bindgen` CLI on your PATH or installs it
-locally in `target/web-tools` on first use. The first build can take several minutes.
+locally in `target/web-tools` on first use.
 Run `./build-web.sh` again after code or asset changes and refresh the page.
 
 To host the game, serve the contents of `target/web/` together over HTTP or HTTPS
@@ -259,7 +298,15 @@ At game over, a qualifying score brings up the last initials you saved in any ar
 
 Every high-score table shows game time in minutes and seconds. Action games count active play across all stages and lives, excluding pauses, countdowns and life-loss animations. Older scores without a recorded time show a dash and keep their rank.
 
-The browser stores scores, settings and initials in `localStorage` under keys starting with `moonridge:`. Desktop builds keep `initials.txt` alongside the score files. The arcade also remembers each game's sound effects setting and Reef Sweep difficulty.
+The browser stores scores, settings and initials in `localStorage` under keys starting with `tinyarcade:`. Desktop builds keep `initials.txt` alongside the score files. The arcade also remembers each game's sound effects setting and Reef Sweep difficulty.
+
+Desktop saves are in the following folders.
+
+| Platform | Save folder |
+| --- | --- |
+| Windows | `%USERPROFILE%\AppData\Local\tinyarcade` |
+| macOS | `~/Library/Application Support/tinyarcade` |
+| Linux | `~/.local/share/tinyarcade` |
 
 ![Three-letter arcade initials entry](docs/Initials.png)
 
@@ -278,11 +325,11 @@ Defend the pink line with three ships. The robots sweep across the sky, drop at 
 
 A run ends when the fleet reaches the line or you lose your last ship. Press **Space** to play again. Tiny Arcade saves your personal best locally in `nova-best.txt` beside the Solitaire saves.
 
-## Moonridge Solitaire
+## Tiny Arcade Solitaire
 
 Play Klondike with configurable rules and animated decks. Click the four squares at the top left of the table or press **F1** on desktop to return to the arcade. Your deal and clock stay paused while you play another game.
 
-![Moonridge Solitaire opening deal](docs/Moonridge.png)
+![Tiny Arcade Solitaire opening deal](docs/TinyArcade.png)
 
 ### Card Designs
 
@@ -342,7 +389,7 @@ Build each foundation from ace to king in the suit shown. In the seven columns, 
 
 The clock starts on your first move and pauses while a dialog is open or the window loses focus.
 
-On normal exit, the game saves the rules, deal, moves, elapsed seconds, deck, animation and effects settings. On macOS the file is `~/Library/Application Support/Moonridge/last-game.txt`. Reopening a completed game starts a fresh deal with the same rules and appearance. Older saves use Night with animation enabled.
+On normal exit, the game saves the rules, deal, moves, elapsed seconds, deck, animation and effects settings. Desktop builds store the deal in `last-game.txt` in the [save folder](#arcade-high-scores). The web version uses browser storage. Reopening a completed game starts a fresh deal with the same rules and appearance. Older saves use Night with animation enabled.
 
 ### High scores
 
@@ -350,13 +397,13 @@ Click the trophy beside the score or press **L** to see your ten best wins for *
 
 Each revealed card adds 5 points and each card in a foundation is worth 10. A win earns 625 points plus 1 point for every full second left on a ten-minute target. For example, a win in 4 minutes earns 985 points. Higher scores rank first, followed by fewer moves and then faster times.
 
-Moonridge saves qualifying wins locally in `high-scores.txt` beside the saved game. The table starts empty.
+Tiny Arcade saves qualifying wins locally in `high-scores.txt` beside the saved game. The table starts empty.
 
 ![Example high scores with the latest win highlighted](docs/Scores.png)
 
 ## Development
 
-Use a current stable Rust toolchain and a GPU supported by wgpu. The Mac build uses Metal. Linux desktop builds require ALSA and udev development files (on Debian or Ubuntu, install `pkg-config libasound2-dev libudev-dev`). Sound is optional at runtime. The Rust source embeds the fonts and soundtrack and synthesizes sound effects locally. No network connection is needed to play.
+After [building the arcade](#build-and-run), use these commands to run tests, launch individual games or generate screenshots.
 
 ```sh
 cargo test --locked
@@ -385,12 +432,9 @@ cargo run --release --locked -- --preview target/battle.png battle 5 3.35
 cargo run --release --locked -- --preview target/launcher.png launcher
 cargo run --release --locked -- --preview target/about.png about
 cargo run --release --locked -- --preview target/boats.png boats
-./package-macos.sh
 ```
 
-The macOS script builds for the local CPU, generates the icon, and ad-hoc signs the app for local use. It does not notarize the bundle for distribution.
-
-The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, menus, animation, life loss, scoring, sound and integration for new and existing games. Invoke it in Codex with `$moonridge-arcade`.
+The [Tiny Arcade skill](skills/tinyarcade/SKILL.md) covers controls, menus, animation, life loss, scoring, sound and integration for new and existing games. Invoke it in Codex with `$tinyarcade`.
 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
 - `src/cabinets/` contains Volt Vixen, Comet Quarry, Ember Ferry and Orchard Coil. They share stage controls, the music picker, scoring and life-loss timing.

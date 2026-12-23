@@ -263,7 +263,7 @@ impl Arcade {
                 cards.credit.enter();
                 cards.dirty = true;
                 cards.pointer(self.mouse);
-                "Moonridge Solitaire"
+                "Tiny Arcade Solitaire"
             }
             Screen::Reef => {
                 self.reef.show(self.mouse);
@@ -1171,7 +1171,7 @@ fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [flag, file, ..] if flag == "--icon" => {
-            solitaire::art::icon().save_png(file).unwrap();
+            launcher::icon().save_png(file).unwrap();
             return;
         }
         [flag, file, rest @ ..] if flag == "--preview" => {

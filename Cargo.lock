@@ -1129,29 +1129,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "moonridge"
-version = "0.1.0"
-dependencies = [
- "ash",
- "bytemuck",
- "fastrand",
- "futures-lite",
- "gilrs",
- "glam",
- "lewton",
- "openxr",
- "rodio",
- "tiny-skia",
- "ttf-parser",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "web-time",
- "wgpu",
- "winit",
-]
-
-[[package]]
 name = "naga"
 version = "24.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2199,6 +2176,29 @@ dependencies = [
  "arrayref",
  "bytemuck",
  "strict-num",
+]
+
+[[package]]
+name = "tinyarcade"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "bytemuck",
+ "fastrand",
+ "futures-lite",
+ "gilrs",
+ "glam",
+ "lewton",
+ "openxr",
+ "rodio",
+ "tiny-skia",
+ "ttf-parser",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+ "wgpu",
+ "winit",
 ]
 
 [[package]]

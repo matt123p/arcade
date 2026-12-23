@@ -117,67 +117,21 @@ pub(crate) fn back(p: &mut Canvas) {
     }
     p.dot(50., 47., 15.5, 0xffdda1, 255);
     p.dot(50., 47., 14., 0xffefc2, 255);
-    p.poly(
-        &[
-            (3., 68.),
-            (19., 53.),
-            (33., 66.),
-            (67., 58.),
-            (83., 49.),
-            (97., 63.),
-            (97., 90.),
-            (3., 90.),
-        ],
-        0x5a7589,
-    );
-    p.poly(
-        &[
-            (3., 74.),
-            (22., 61.),
-            (30., 64.),
-            (49., 40.),
-            (60., 54.),
-            (63., 52.),
-            (78., 70.),
-            (85., 65.),
-            (97., 74.),
-            (97., 91.),
-            (3., 91.),
-        ],
-        0x133555,
-    );
-    p.poly(
-        &[(20., 76.), (49., 40.), (41., 60.), (44., 57.), (36., 69.)],
-        0x3b7994,
-    );
-    p.poly(
-        &[
-            (32., 61.),
-            (49., 39.6),
-            (60., 54.),
-            (51., 48.),
-            (54., 58.),
-            (48., 49.),
-            (43., 57.),
-            (44., 51.),
-        ],
-        0xfff7db,
-    );
-    p.poly(
-        &[
-            (51., 70.),
-            (63., 52.),
-            (71., 62.),
-            (64., 58.),
-            (62., 64.),
-            (62., 59.),
-        ],
-        0xf4bc7a,
-    );
-    p.poly(
-        &[(3., 66.), (50., 85.), (97., 64.), (97., 112.), (3., 112.)],
-        0x0b243e,
-    );
+    // Distant pines frame the moon's reflection on the lake.
+    for (row, shade) in [(0., 0x395a74), (1., 0x133555), (2., 0x0b243e)] {
+        let mut shore = vec![(3., 86.)];
+        for i in 0..=47 {
+            let x = 3. + 2. * i as f32;
+            let edge = (x - 50.).abs() / 47.;
+            let y = 73. + 5. * row - edge * (8. + row) + 1.5 * (x * 0.19 + row).sin();
+            shore.push((x, y));
+            if i > 1 && i < 46 {
+                p.tree(x, y + 1., (2. + edge * 6.) * (0.6 + rng.f32()), 3., shade);
+            }
+        }
+        shore.push((97., 86.));
+        p.poly(&shore, shade);
+    }
     p.gradient(
         &rounded(4., 83., 92., 46., 1.),
         83.,
@@ -473,26 +427,4 @@ pub fn landscape() -> Pixmap {
         }
     }
     p.img
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-pub fn icon() -> Pixmap {
-    let mut icon = Canvas::new(128, 128, 8);
-    let frame = rounded(10., 10., 108., 108., 24.);
-    icon.fill(&frame, INK, 255);
-    let mut mask = Mask::new(1024, 1024).unwrap();
-    mask.fill_path(&frame, FillRule::Winding, true, icon.t);
-    let mut peaks = Canvas::new(128, 128, 8);
-    peaks.t = peaks.t.pre_translate(2., -12.).pre_scale(1.24, 1.24);
-    back(&mut peaks);
-    icon.img.draw_pixmap(
-        0,
-        0,
-        peaks.img.as_ref(),
-        &PixmapPaint::default(),
-        Transform::identity(),
-        Some(&mask),
-    );
-    icon.stroke(&rounded(12., 12., 104., 104., 22.), 2., GOLD, 255);
-    icon.img
 }
