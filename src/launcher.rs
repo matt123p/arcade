@@ -279,7 +279,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
     crate::about::button(&mut c, f, "About", 1085., 64., 122., false);
     c.text(
         &f.sans,
-        concat!("Build ", env!("MOONRIDGE_BUILD")),
+        concat!("Build ", env!("TINYARCADE_BUILD")),
         SOURCE_CENTER.x,
         96.,
         11.,

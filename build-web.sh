@@ -14,6 +14,6 @@ if [ "$(wasm-bindgen --version 2>/dev/null || true)" != "wasm-bindgen $version" 
 fi
 cargo build --locked --release --target "$target" --target-dir target
 mkdir -p "$out"
-"$bindgen" --target web --no-typescript --out-dir "$out" "target/$target/release/moonridge.wasm"
+"$bindgen" --target web --no-typescript --out-dir "$out" "target/$target/release/tinyarcade.wasm"
 cp web/index.html web/controls.js web/controls.css assets/DMSans.ttf CREDITS.md LICENSE THIRD-PARTY.txt assets/*OFL.txt "$out/"
 echo "Serve with python3 -m http.server 8080 --bind 127.0.0.1 --directory target/web"

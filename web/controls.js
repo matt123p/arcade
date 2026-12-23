@@ -17,7 +17,7 @@ const layouts = {
   coil: [['Boost', 'Space']],
   reef: [['Reveal', 'Space'], ['Flag', 'KeyF']],
 };
-const preference = 'moonridge:joystick';
+const preference = 'tinyarcade:joystick';
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 
 export function installControls(canvas) {
@@ -39,7 +39,10 @@ export function installControls(canvas) {
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   toggle.parentElement.hidden = !mobile;
   toggle.checked = mobile;
-  try { toggle.checked = mobile && localStorage.getItem(preference) !== 'off'; } catch {}
+  try {
+    const saved = localStorage.getItem(preference) ?? localStorage.getItem('moonridge:joystick');
+    toggle.checked = mobile && saved !== 'off';
+  } catch {}
   canvas.focus({preventScroll:true});
   let mode, codes, mapping;
   let connected = '';

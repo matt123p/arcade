@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tiny Arcade"
+  short_description: "Build and refine games for Tiny Arcade"
+  default_prompt: "Use $tinyarcade to make this game fit the existing Tiny Arcade collection."

@@ -27,7 +27,7 @@ Use the shared stereo music stream. Register Ogg Vorbis clips from `assets/music
 2. On the transition into Over or Result, call `Board::finish(points, stage)` once. The second argument can be the wave or place. Use the matching column label in `Board::draw`. The board accepts positive top-ten scores in descending order and preserves earlier ties. Do not record abandoned runs or award again on redraw.
 3. Pause before `Board::open`. While visible, route clicks and pointer affordances to the board and send key-down events to `Board::key` with both physical code and logical key. Keep simulation controls inactive. Draw the board last and honour its dirty state. Close back to the prior paused or completed state.
 4. The editor has three A–Z letters. Type logical letters, choose a position with left/right, cycle with up/down or click the arrows. Return confirms once, highlights the saved row and opens the table. Esc skips entry or closes the table. Only confirmation creates a pending save.
-5. Use `src/storage.rs` for the Moonridge data directory and temporary-file replacement. Persist pending changes through the shell’s normal update and exit paths. Preserve old saves and handle missing or malformed data. Test empty, full, tied, skipped, confirmed and reloaded tables with isolated data.
+5. Use `src/storage.rs` for the tinyarcade data directory and temporary-file replacement. Persist pending changes through the shell’s normal update and exit paths. Preserve old saves and handle missing or malformed data. Test empty, full, tied, skipped, confirmed and reloaded tables with isolated data.
 
 ## Checks and previews
 
@@ -39,14 +39,14 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo test --locked -- --include-ignored
 cargo build --release --locked
-target/release/moonridge --preview target/home.png launcher
-target/release/moonridge --preview target/throw.png ascent 1 1.12
-target/release/moonridge --preview target/entry.png initials
-target/release/moonridge --preview target/blackhole.png battle 5 3.35
-target/release/moonridge --preview target/disco.png breakout 8 3.5
+target/release/tinyarcade --preview target/home.png launcher
+target/release/tinyarcade --preview target/throw.png ascent 1 1.12
+target/release/tinyarcade --preview target/entry.png initials
+target/release/tinyarcade --preview target/blackhole.png battle 5 3.35
+target/release/tinyarcade --preview target/disco.png breakout 8 3.5
 git diff --check
 ```
 
 The ignored rendering tests and offscreen previews require a graphics adapter. Inspect the saved image, including HUD edges, visual alignment with hit areas, text clipping, occlusion and the action being tested. Compare wind-up, release and recovery frames for timed events. Verify clicks and keyboard behaviour separately. See the README preview section for other scenes and time arguments. Unknown scene names fall through to Solitaire, so check that the intended game rendered.
 
-For a requested local Mac app build, run `./package-macos.sh` followed by `codesign --verify --strict --verbose=2 'Moonridge Arcade.app'`. The bundle is ad-hoc signed for local use. Smoke-test its executable with the same preview arguments. Keep generated builds and scratch previews out of source control.
+For a requested local Mac app build, run `./package-macos.sh` followed by `codesign --verify --strict --verbose=2 'Tiny Arcade.app'`. The bundle is ad-hoc signed for local use. Smoke-test its executable with the same preview arguments. Keep generated builds and scratch previews out of source control.

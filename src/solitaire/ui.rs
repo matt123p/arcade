@@ -470,7 +470,7 @@ fn header(c: &mut Canvas, p: &Play, f: &Fonts) {
     c.line(&[(108., 49.), (114., 42.), (132., 65.)], 2., GOLD, 255);
     c.line(&[(86., 61.), (97., 45.), (104., 55.)], 1.7, GOLD, 255);
     c.star(125., 30., 5., GOLD);
-    c.text(&f.serif, "Moonridge", 223., 40., 27., WHITE, -0.6);
+    c.text(&f.serif, "Tiny Arcade", 223., 40., 27., WHITE, -0.6);
     c.text(&f.sans, "SOLITAIRE", 222., 66., 11., GOLD, 4.6);
     for (x, name, val) in [
         (435., "TIME", timer(p.elapsed as u32)),

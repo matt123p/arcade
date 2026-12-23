@@ -226,7 +226,7 @@ impl Arcade {
                 cards.credit.enter();
                 cards.dirty = true;
                 cards.pointer(self.mouse);
-                "Moonridge Solitaire"
+                "Tiny Arcade Solitaire"
             }
             Screen::Reef => {
                 self.reef.show(self.mouse);

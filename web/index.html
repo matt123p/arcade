@@ -73,7 +73,7 @@
     canvas.addEventListener('contextmenu', event => event.preventDefault());
     canvas.addEventListener('pointerdown', () => canvas.focus());
     try {
-      const { default: init } = await import('./moonridge.js');
+      const { default: init } = await import('./tinyarcade.js');
       await init();
       installControls(canvas);
     } catch (error) {

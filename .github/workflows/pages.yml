@@ -1,4 +1,4 @@
-name: Publish Moonridge Arcade to GitHub Pages
+name: Publish Tiny Arcade to GitHub Pages
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
         run: rustup target add wasm32-unknown-unknown
       - name: Build the arcade
         env:
-          MOONRIDGE_VERSION: ${{ steps.version.outputs.fullSemVer }}
+          TINYARCADE_VERSION: ${{ steps.version.outputs.fullSemVer }}
         run: ./build-web.sh
       - uses: actions/upload-pages-artifact@v4
         with:

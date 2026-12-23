@@ -2,7 +2,7 @@
 
 **[Play Tiny Arcade in your browser](https://matt123p.github.io/arcade/)**
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click or tap a game, use the arrow keys and Return, or choose a game with a controller and press **A**.
+Open **Tiny Arcade.app** on this Mac or run `cargo run --release --locked`. Click or tap a game, use the arrow keys and Return, or choose a game with a controller and press **A**.
 
 Leave the launcher idle for 30 seconds to watch a demo. Each game plays for 10 seconds, then shows its high scores for 6 seconds before the next game starts. Any input returns you to the launcher. Demos leave your saves and scores untouched.
 
@@ -226,7 +226,7 @@ At game over, a qualifying score brings up the last initials you saved in any ar
 
 Every high-score table shows game time in minutes and seconds. Action games count active play across all stages and lives, excluding pauses, countdowns and life-loss animations. Older scores without a recorded time show a dash and keep their rank.
 
-The browser stores scores, settings and initials in `localStorage` under keys starting with `moonridge:`. Desktop builds keep `initials.txt` alongside the score files. The arcade also remembers each game's sound effects setting and Reef Sweep difficulty.
+The browser stores scores, settings and initials in `localStorage` under keys starting with `tinyarcade:`. Desktop builds keep `initials.txt` alongside the score files. Both versions read older saves and settings until you save new ones. The arcade also remembers each game's sound effects setting and Reef Sweep difficulty.
 
 ![Three-letter arcade initials entry](docs/Initials.png)
 
@@ -245,11 +245,11 @@ Defend the pink line with three ships. The robots sweep across the sky, drop at 
 
 A run ends when the fleet reaches the line or you lose your last ship. Press **Space** to play again. Tiny Arcade saves your personal best locally in `nova-best.txt` beside the Solitaire saves.
 
-## Moonridge Solitaire
+## Tiny Arcade Solitaire
 
 Play Klondike with configurable rules and animated decks. Click the four squares at the top left of the table or press **F1** on desktop to return to the arcade. Your deal and clock stay paused while you play another game.
 
-![Moonridge Solitaire opening deal](docs/Moonridge.png)
+![Tiny Arcade Solitaire opening deal](docs/TinyArcade.png)
 
 ### Card Designs
 
@@ -309,7 +309,7 @@ Build each foundation from ace to king in the suit shown. In the seven columns, 
 
 The clock starts on your first move and pauses while a dialog is open or the window loses focus.
 
-On normal exit, the game saves the rules, deal, moves, elapsed seconds, deck, animation and effects settings. On macOS the file is `~/Library/Application Support/Moonridge/last-game.txt`. Reopening a completed game starts a fresh deal with the same rules and appearance. Older saves use Night with animation enabled.
+On normal exit, the game saves the rules, deal, moves, elapsed seconds, deck, animation and effects settings. On macOS the file is `~/Library/Application Support/tinyarcade/last-game.txt`. Reopening a completed game starts a fresh deal with the same rules and appearance. Older saves use Night with animation enabled.
 
 ### High scores
 
@@ -317,7 +317,7 @@ Click the trophy beside the score or press **L** to see your ten best wins for *
 
 Each revealed card adds 5 points and each card in a foundation is worth 10. A win earns 625 points plus 1 point for every full second left on a ten-minute target. For example, a win in 4 minutes earns 985 points. Higher scores rank first, followed by fewer moves and then faster times.
 
-Moonridge saves qualifying wins locally in `high-scores.txt` beside the saved game. The table starts empty.
+Tiny Arcade saves qualifying wins locally in `high-scores.txt` beside the saved game. The table starts empty.
 
 ![Example high scores with the latest win highlighted](docs/Scores.png)
 
@@ -357,7 +357,7 @@ cargo run --release --locked -- --preview target/boats.png boats
 
 The macOS script builds for the local CPU, generates the icon, and ad-hoc signs the app for local use. It does not notarize the bundle for distribution.
 
-The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, menus, animation, life loss, scoring, sound and integration for new and existing games. Invoke it in Codex with `$moonridge-arcade`.
+The [Tiny Arcade skill](skills/tinyarcade/SKILL.md) covers controls, menus, animation, life loss, scoring, sound and integration for new and existing games. Invoke it in Codex with `$tinyarcade`.
 
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
 - `src/cabinets/` contains Volt Vixen, Comet Quarry, Ember Ferry and Orchard Coil. They share stage controls, the music picker, scoring and life-loss timing.
