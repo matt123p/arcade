@@ -352,18 +352,6 @@ impl Scene {
         );
     }
 
-    pub fn aurora(&mut self, t: f32) {
-        self.flat(
-            vec2(600., 130.),
-            vec2(1200., 260.),
-            -98.,
-            Vec2::ZERO,
-            Vec2::ONE,
-            [t, 0., 0., 0.],
-            -10,
-        );
-    }
-
     fn forest_lights(&mut self, t: f32) {
         let mut rng = fastrand::Rng::with_seed(151);
         for i in 0..54 {

@@ -1,12 +1,12 @@
-# Moonridge Arcade
+# Tiny Arcade
 
-**[Play Moonridge Arcade in your browser](https://matt123p.github.io/arcade/)**
+**[Play Tiny Arcade in your browser](https://matt123p.github.io/arcade/)**
 
 Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click or tap a game, use the arrow keys and Return, or choose a game with a controller and press **A**.
 
 Leave the launcher idle for 30 seconds to watch a demo. Each game plays for 10 seconds, then shows its high scores for 6 seconds before the next game starts. Any input returns you to the launcher. Demos leave your saves and scores untouched.
 
-![Moonridge Arcade launcher](docs/Launcher.png)
+![Tiny Arcade launcher](docs/Launcher.png)
 
 Choose **Fullscreen** beside **About** on the launcher, then **Exit fullscreen** to return to a window. In the desktop app, **F11** also toggles fullscreen during a game. The browser version shows the button when the browser allows fullscreen.
 
@@ -47,7 +47,7 @@ rustup target add wasm32-unknown-unknown
 python3 -m http.server 8080 --bind 127.0.0.1 --directory target/web
 ```
 
-Open [Moonridge Arcade](http://127.0.0.1:8080/) in a browser with WebGL 2.
+Open [Tiny Arcade](http://127.0.0.1:8080/) in a browser with WebGL 2.
 Click the arcade or press a game key to start audio. Browser shortcuts such as **Ctrl+F5** remain available. Function keys go to the browser. The browser keeps settings, high scores and the
 Solitaire deal in local storage for this site and port, independently of desktop saves.
 
@@ -230,7 +230,7 @@ The browser stores scores, settings and initials in `localStorage` under keys st
 
 ![Three-letter arcade initials entry](docs/Initials.png)
 
-The tables start empty. Moonridge stores confirmed entries in `nova-scores.txt`, `acorn-scores.txt`, `puddle-scores.txt`, `volt-scores.txt`, `prism-scores.txt`, `quarry-scores.txt`, `ferry-scores.txt` and `coil-scores.txt` in the same folder as the Solitaire saves. Nova Patrol keeps its existing personal best separately.
+The tables start empty. Tiny Arcade stores confirmed entries in `nova-scores.txt`, `acorn-scores.txt`, `puddle-scores.txt`, `volt-scores.txt`, `prism-scores.txt`, `quarry-scores.txt`, `ferry-scores.txt` and `coil-scores.txt` in the same folder as the Solitaire saves. Nova Patrol keeps its existing personal best separately.
 
 ## Nova Patrol
 
@@ -243,7 +243,7 @@ Defend the pink line with three ships. The robots sweep across the sky, drop at 
 - Catch a gold diamond for six seconds of triple fire and 150 points. The robots are worth 25, 50, 75 and 100 points from bottom to top. Clearing a wave adds 500 times the wave number.
 - **M** toggles effects. **P** pauses or resumes. Press **R** while paused to restart. **Esc** pauses during play. Press it again to return to the launcher. Switching to another app pauses the run too.
 
-A run ends when the fleet reaches the line or you lose your last ship. Press **Space** to play again. Moonridge saves your personal best locally in `nova-best.txt` beside the Solitaire saves.
+A run ends when the fleet reaches the line or you lose your last ship. Press **Space** to play again. Tiny Arcade saves your personal best locally in `nova-best.txt` beside the Solitaire saves.
 
 ## Moonridge Solitaire
 

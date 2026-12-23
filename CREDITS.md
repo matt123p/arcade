@@ -1,4 +1,4 @@
-# Moonridge Arcade
+# Tiny Arcade
 Copyright © 2026 Matt Pyne. Arcade code licensed under the GNU GPL version 3 or later.
 The recordings, fonts and libraries retain their own licences and copyrights.
 
@@ -88,7 +88,7 @@ Both use the SIL Open Font License 1.1. See DMSans-OFL.txt and LibreBaskerville-
 
 ## Software
 See LICENSE for the GPL and THIRD-PARTY.txt for dependency notices.
-Moonridge Arcade is provided without warranty.
+Tiny Arcade is provided without warranty.
 
 ## GitHub icon
 The Invertocat logo is a trademark of GitHub, Inc.

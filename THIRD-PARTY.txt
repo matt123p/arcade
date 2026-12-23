@@ -1,4 +1,4 @@
-Rust dependencies of Moonridge Arcade
+Rust dependencies of Tiny Arcade
 
 Includes platform-specific, transitive and build dependencies from Cargo.lock.
 Names on the right are the authors listed in the package manifests.

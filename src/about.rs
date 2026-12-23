@@ -202,7 +202,7 @@ impl About {
         let card = rounded(117., 55., 966., 690., 26.);
         c.fill(&card, INK, 250);
         c.stroke(&card, 1.6, MINT, 125);
-        c.label(&f.serif, "Moonridge Arcade", 164., 108., 33., PAPER);
+        c.label(&f.serif, "Tiny Arcade", 164., 108., 33., PAPER);
         c.label(
             &f.sans,
             "© 2026 Matt Pyne    ·    GNU GPL version 3 or later    ·    No warranty",

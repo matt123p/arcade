@@ -14,59 +14,136 @@ pub const MINT: u32 = 0x69eed7;
 pub const MUTED: u32 = 0xbacbe2;
 pub const INK: u32 = 0x101f37;
 
+const PINK: u32 = 0xff70af;
+const VIOLET: u32 = 0x9a83ff;
+const NIGHT: u32 = 0x100e26;
+
 pub fn background(c: &mut Canvas) {
     c.gradient(
         &rounded(0., 0., 1200., 800., 0.),
         0.,
         800.,
-        &[(0., 0x0c1933), (0.64, 0x253d5c), (1., 0x11233e)],
+        &[
+            (0., 0x26194b),
+            (0.24, NIGHT),
+            (0.72, 0x12112e),
+            (1., 0x30205b),
+        ],
     );
-    let mut rng = fastrand::Rng::with_seed(302);
-    for _ in 0..180 {
-        let (x, y) = (rng.f32() * 1200., rng.f32() * 760.);
-        if x < 390. || x > 810. || y > 202. {
-            c.dot(x, y, rng.f32() * 1.3 + 0.4, PAPER, rng.u8(30..138));
+    for y in (8..640).step_by(16) {
+        for x in (8..1200).step_by(16) {
+            c.dot(x as f32, y as f32, 1.15, VIOLET, 47);
         }
     }
-    for (x, y, s) in [
-        (136., 114., 6.),
-        (310., 73., 4.),
-        (1029., 59., 5.),
-        (906., 156., 4.),
-        (57., 491., 5.),
-        (1148., 331., 7.),
-    ] {
-        c.star(x, y, s, GOLD);
-    }
-    for side in [1., -1.] {
-        let t = c.t;
-        if side < 0. {
-            c.t = t.pre_translate(1200., 0.).pre_scale(-1., 1.);
-        }
-        c.poly(
-            &[
-                (0., 572.),
-                (220., 728.),
-                (310., 676.),
-                (570., 800.),
-                (0., 800.),
-            ],
-            0x172e4b,
+    // Perspective floor, fading into the back of the cabinet shelf.
+    for i in -16..=16 {
+        let x = i as f32;
+        c.line(
+            &[(600. + x * 41., 634.), (600. + x * 101., 800.)],
+            1.3,
+            VIOLET,
+            54,
         );
-        c.poly(&[(0., 678.), (100., 634.), (434., 800.), (0., 800.)], INK);
-        for x in (0..380).step_by(15) {
-            let x = x as f32;
-            c.tree(
-                x,
-                810.,
-                (170. - x * 0.45) * rng.f32().max(0.35),
-                58.,
-                0x0b192e,
-            );
+    }
+    for y in [634., 645., 659., 678., 704., 740., 790.] {
+        c.line(&[(0., y), (1200., y)], 1.3, VIOLET, 54);
+    }
+    c.fill(&rounded(266., 718., 668., 46., 23.), NIGHT, 229);
+}
+
+// Each row of a letter is a seven-bit mask. Draw the extrusion before the face
+// so adjoining pixels form a solid stroke at any display scale.
+fn marquee(c: &mut Canvas) {
+    const A: [u8; 7] = [28, 54, 99, 99, 127, 99, 99];
+    const LETTERS: [[u8; 7]; 10] = [
+        [127, 127, 28, 28, 28, 28, 28],
+        [126, 126, 24, 24, 24, 126, 126],
+        [99, 115, 123, 127, 111, 103, 99],
+        [99, 99, 54, 28, 28, 28, 28],
+        A,
+        [126, 99, 99, 126, 120, 108, 102],
+        [62, 99, 96, 96, 96, 99, 62],
+        A,
+        [124, 102, 99, 99, 99, 102, 124],
+        [127, 96, 96, 126, 96, 96, 127],
+    ];
+    for (i, letter) in LETTERS.iter().enumerate() {
+        let x = 374. + 44. * i as f32 + if i >= 4 { 18. } else { 0. };
+        let (top, mid, base, shadow) = if i < 4 {
+            (0xfff9cf, 0xffdf72, 0xffb340, 0xba4268)
+        } else {
+            (0xe6fff9, 0x70ffe1, 0x35d7ea, 0x5556ce)
+        };
+        for (dy, expand) in [(8., 2.), (5., 0.), (0., 0.)] {
+            for (row, bits) in letter.iter().enumerate() {
+                let color = if expand > 0. {
+                    0x080720
+                } else if dy > 0. {
+                    shadow
+                } else {
+                    [top, mid, mid, mid, base, base, base][row]
+                };
+                for col in 0..7 {
+                    if bits & (64 >> col) != 0 {
+                        c.fill(
+                            &rounded(
+                                x + col as f32 * 5.5 - expand,
+                                41. + row as f32 * 8. + dy - expand,
+                                5.5 + 2. * expand,
+                                8. + 2. * expand,
+                                0.,
+                            ),
+                            color,
+                            255,
+                        );
+                    }
+                }
+            }
         }
-        c.t = t;
+    }
+    for (x, y, r, col) in [
+        (343., 47., 10., PINK),
+        (317., 88., 6., GOLD),
+        (841., 107., 6., MINT),
+        (561., 26., 6., PINK),
+    ] {
+        c.star(x, y, r, col);
     }
 }
+
+// A pair of tabletop arcade cabinets flank the music controls.
+fn cabinet(c: &mut Canvas, x: f32, trim: u32, side: u32) {
+    let t = c.t;
+    c.t = t.pre_translate(x, 655.);
+    let block = |c: &mut Canvas, u: f32, v: f32, w: f32, h: f32, col| {
+        c.fill(&rounded(u, v, w, h, 0.), col, 255)
+    };
+    let dark = 0x090922;
+    block(c, -44., 107., 88., 6., dark);
+    block(c, -36., 6., 72., 101., dark);
+    block(c, -40., 0., 80., 24., side);
+    block(c, -40., 0., 80., 19., trim);
+    block(c, -34., 5., 68., 9., dark);
+    for i in 0..5 {
+        block(c, -27. + i as f32 * 12., 7., 6., 5., GOLD);
+    }
+    for dx in [-36., 30.] {
+        block(c, dx, 24., 6., 42., trim);
+    }
+    block(c, -26., 27., 52., 32., 0x252153);
+    block(c, -40., 66., 80., 13., trim);
+    block(c, -40., 79., 80., 5., side);
+    block(c, -24., 60., 4., 9., PAPER);
+    block(c, -27., 55., 10., 9., 0xff536e);
+    block(c, -25., 56., 4., 3., PAPER);
+    block(c, 9., 62., 8., 5., GOLD);
+    block(c, 22., 62., 8., 5., PINK);
+    block(c, -30., 84., 60., 20., side);
+    block(c, -8., 88., 16., 13., dark);
+    block(c, -4., 91., 8., 3., GOLD);
+    c.t = t;
+}
+
 pub fn hit(pos: Vec2, x: f32, y: f32, w: f32, h: f32) -> bool {
     (pos - vec2(x, y)).abs().cmple(vec2(w, h) * 0.5).all()
 }
@@ -218,35 +295,9 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
         0.2,
     );
     let base = c.t;
-    c.t = base
-        .pre_translate(600., -3.)
-        .pre_scale(0.76, 0.76)
-        .pre_translate(-600., 0.);
-    c.dot(601., 54., 19., GOLD, 255);
-    c.poly(
-        &[
-            (554., 76.),
-            (585., 38.),
-            (606., 62.),
-            (622., 47.),
-            (648., 76.),
-        ],
-        0x101d37,
-    );
-    c.line(&[(554., 76.), (585., 38.), (616., 76.)], 3., GOLD, 255);
-    c.line(&[(606., 62.), (622., 47.), (648., 76.)], 3., GOLD, 255);
-    c.star(638., 35., 6., GOLD);
-    c.text(&f.serif, "Moonridge", 600., 123., 50., PAPER, -1.);
-    c.text(&f.sans, "ARCADE", 600., 173., 16., GOLD, 7.);
-    for side in [-1., 1.] {
-        c.line(
-            &[(600. + side * 87., 173.), (600. + side * 159., 173.)],
-            1.,
-            GOLD,
-            142,
-        );
-    }
-    c.t = base;
+    marquee(&mut c);
+    cabinet(&mut c, 151., PINK, 0x983d82);
+    cabinet(&mut c, 1049., MINT, 0x236ba2);
     for i in 0..crate::Arcade::GAMES.len() {
         let Vec2 { x, y } = tile(i);
         let edge = [
@@ -256,7 +307,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
         let frame = rounded(x - TILE_W / 2., y, TILE_W, TILE_H, 18.);
         c.fill(
             &rounded(x - TILE_W / 2., y + 7., TILE_W, TILE_H, 18.),
-            0x08142a,
+            0x07061a,
             156,
         );
         let colors = [
@@ -388,12 +439,12 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
         c.t = t;
         c.fill(
             &rounded(x - TILE_W / 2., y + 151., TILE_W, 69., 18.),
-            INK,
+            0x1b1839,
             255,
         );
         c.fill(
             &rounded(x - TILE_W / 2., y + 151., TILE_W, 32., 0.),
-            INK,
+            0x1b1839,
             255,
         );
         let title = if i == 9 {
@@ -410,7 +461,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
         } else {
             crate::cabinets::Kind::ALL[i - 6].title()
         };
-        c.text(&f.serif, title, x, y + 175., 22., PAPER, -0.55);
+        c.text(&f.sans, title, x, y + 175., 23., PAPER, -0.35);
         let genre = [
             "KLONDIKE",
             "SPACE SHOOTER",
@@ -424,7 +475,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
             "MINE PUZZLE",
         ][i];
         c.text(&f.sans, genre, x, y + 202., 12., edge, 1.4);
-        c.stroke(&frame, 1.8, 0x7c95b6, 255);
+        c.stroke(&frame, 1.8, 0x716794, 255);
         highlights.stroke(&frame, 4., edge, 255);
     }
     c.t = base;
@@ -483,43 +534,30 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
     gpu.circuit(&highlights.img);
 }
 
-fn starlight(s: &mut Scene, t: f32) {
-    let mut rng = fastrand::Rng::with_seed(327);
-    for i in 0..48 {
-        let u = i as f32;
-        let p = vec2(18. + rng.f32() * 1160., 15. + rng.f32() * 193.);
-        if p.y > 143. || (p.x - 600.).abs() < 225. {
-            continue;
+fn cabinet_lights(s: &mut Scene, t: f32) {
+    for (x, phase, tint) in [(151., 0., PINK), (1049., 2., MINT)] {
+        let beat = t + phase;
+        let gaze = 3. * (beat * 1.75).sin();
+        let eye = if (beat + 0.6) % 4. < 0.14 { 0.5 } else { 3. };
+        for dx in [-10., 10.] {
+            let p = vec2(x + dx + gaze, 694.);
+            s.beam(p - Vec2::Y * eye, p + Vec2::Y * eye, 5., 100., tint);
         }
-        let pulse = (0.5 + 0.5 * (t * (1.2 + (u % 3.) * 0.3) + u).sin()).powi(3);
-        s.light(p, 9., -96., GOLD, pulse * 0.24);
-        s.light(p, 3., -95., PAPER, pulse * 0.93);
-    }
-}
-
-fn night_sky(s: &mut Scene, t: f32) {
-    s.aurora(t);
-    starlight(s, t);
-    for (start, offset) in [(vec2(378., 40.), 0.), (vec2(1150., 55.), 6.)] {
-        let u = (t + offset) % 12. / 1.55;
-        if u < 1. {
-            let p = start + vec2(-266., 88.) * u;
-            let glow = (u * std::f32::consts::PI).sin();
-            for j in 0..24 {
-                let v = j as f32 / 24.;
-                let a = p + vec2(85., -40.) * v;
-                crate::model::streak(
-                    s,
-                    a,
-                    a + vec2(3.6, -1.7),
-                    2. * (1. - v),
-                    -60.,
-                    crate::model::color(MINT, glow * (1. - v).powi(2)),
-                );
-            }
-            s.light(p, 12., -90., MINT, 0.29 * glow);
-            s.light(p, 4., -89., PAPER, glow);
-        }
+        s.beam(
+            vec2(x - 4. + gaze, 705.),
+            vec2(x + 4. + gaze, 705.),
+            3.,
+            100.,
+            tint,
+        );
+        let bulb = (beat * 5.) as i32 % 5;
+        s.light(
+            vec2(x - 24. + 12. * bulb as f32, 664.),
+            12.,
+            -90.,
+            GOLD,
+            0.6,
+        );
     }
 }
 
@@ -527,7 +565,7 @@ pub fn scene(w: u32, h: u32, t: f32, selected: usize) -> Scene {
     let mut scene = Scene::arcade(w, h, false);
     let center = tile(selected) + vec2(0., TILE_H * 0.5);
     scene.circuit_piece(center, vec2(TILE_W + 8., TILE_H + 8.));
-    night_sky(&mut scene, t);
+    cabinet_lights(&mut scene, t);
     for i in 1..crate::Arcade::GAMES.len() {
         let Vec2 { x, y } = tile(i);
         let scale = match i {

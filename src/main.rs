@@ -151,7 +151,7 @@ impl Arcade {
             music: music::Settings::load(),
             music_dirty: false,
             music_click: None,
-            title: "Moonridge Arcade",
+            title: "Tiny Arcade",
             title_timer: 0.,
         };
         app.switch(screen);
@@ -216,7 +216,7 @@ impl Arcade {
         self.music_click = None;
         self.title_timer = 0.;
         self.title = match screen {
-            Screen::Launcher => "Moonridge Arcade",
+            Screen::Launcher => "Tiny Arcade",
             Screen::Cabinet(k) => {
                 self.cabinets[k as usize].show(self.mouse);
                 k.title()
@@ -747,7 +747,7 @@ impl ApplicationHandler<Ready> for App {
         use winit::dpi::LogicalSize;
         if self.arcade.is_none() {
             let attrs = Window::default_attributes()
-                .with_title("Moonridge Arcade")
+                .with_title("Tiny Arcade")
                 .with_inner_size(LogicalSize::new(1152., 768.))
                 .with_min_inner_size(LogicalSize::new(780., 520.));
             let window = Arc::new(el.create_window(attrs).unwrap());
@@ -1104,7 +1104,7 @@ fn main() {
                 node
             });
             status.set_text_content(Some(
-                "Moonridge could not run. Check that WebGL 2 is available, then reload.",
+                "Tiny Arcade could not run. Check that WebGL 2 is available, then reload.",
             ));
         }
     }));

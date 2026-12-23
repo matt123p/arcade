@@ -1,4 +1,4 @@
-# Moonridge Arcade soundtrack
+# Tiny Arcade soundtrack
 
 The arcade plays bundled recordings offline. Open **About** on the home screen
 for the [artist credits and recording licences](../CREDITS.md). The links below lead to

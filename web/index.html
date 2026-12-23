@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Moonridge Arcade</title>
+  <title>Tiny Arcade</title>
   <style>
-    body { margin: 0; background: #0c1933; color: #fffae8; font: 18px system-ui;
+    body { margin: 0; background: #100e26; color: #fffae8; font: 18px system-ui;
       display: grid; place-items: center; height: 100vh; height: 100dvh; overflow: hidden; }
     canvas { display: block; width: min(100vw, 150vh); width: min(100vw, 150dvh);
       aspect-ratio: 3 / 2; outline: none; touch-action: none; }
     #status { position: absolute; text-align: center; max-width: 32em; padding: 1.5em;
-      background: #0c1933; border-radius: 1em; }
+      background: #100e26; border-radius: 1em; }
   </style>
   <link rel="stylesheet" href="./controls.css">
 </head>
 <body>
-  <canvas id="arcade" tabindex="0" aria-label="Moonridge Arcade. Choose a game with the arrow keys and press Enter, or tap a game to play."></canvas>
-  <p id="status" role="status">Loading Moonridge Arcade…</p>
+  <canvas id="arcade" tabindex="0" aria-label="Tiny Arcade. Choose a game with the arrow keys and press Enter, or tap a game to play."></canvas>
+  <p id="status" role="status">Loading Tiny Arcade…</p>
   <aside id="controls" aria-label="Arcade controls" hidden>
     <button id="settings" aria-label="Controller settings" title="Controller settings">
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -78,7 +78,7 @@
       installControls(canvas);
     } catch (error) {
       console.error(error);
-      document.querySelector('#status').textContent = 'Could not load Moonridge Arcade. Serve the build over HTTP and reload.';
+      document.querySelector('#status').textContent = 'Could not load Tiny Arcade. Serve the build over HTTP and reload.';
     }
   </script>
 </body>
