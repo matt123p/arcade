@@ -45,18 +45,19 @@ fn buttons(r: &Rally) -> Vec<Button> {
             }
             add(Track(TRACKS.len() - 1), 120., 602., 52., "‹");
             add(Track(1), 414., 602., 52., "›");
-            add(
-                Auto,
-                602.,
-                602.,
-                212.,
-                if r.auto {
-                    "Auto gas on"
-                } else {
-                    "Auto gas off"
-                },
-            );
-            if r.touch_driver() {
+            if !r.touch_driver() {
+                add(
+                    Auto,
+                    602.,
+                    602.,
+                    212.,
+                    if r.auto {
+                        "Auto gas on"
+                    } else {
+                        "Auto gas off"
+                    },
+                );
+            } else {
                 add(Vehicle(0, NAMES.len() - 1), 116., 425., 42., "‹");
                 add(Vehicle(0, 1), 292., 425., 42., "›");
                 add(Ready(0), 940., 602., 304., "Ready");
@@ -222,7 +223,9 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
             255,
         );
     }
-    let gas = if r.auto {
+    let gas = if r.touch_driver() {
+        "Point the stick where you want to drive. Release to coast. Hold Brake to reverse."
+    } else if r.auto {
         "Auto gas is on. Steer left or right, hold up for more speed and down to brake or reverse."
     } else {
         "Hold up to accelerate, left or right to steer and down to brake or reverse."

@@ -274,7 +274,7 @@ impl Rally {
             (Stage::Garage, Digit2) => Count(2),
             (Stage::Garage, Digit3) => Count(3),
             (Stage::Garage, Digit4) => Count(4),
-            (Stage::Garage, KeyT) => Auto,
+            (Stage::Garage, KeyT) if !self.touch_driver() => Auto,
             (Stage::Garage, Tab) => Devices,
             (Stage::Garage, KeyR) if self.players < 4 => Rivals,
             (Stage::Pause | Stage::Driving, Escape | KeyP) => Pause,
@@ -309,7 +309,7 @@ impl Rally {
             self.course,
             self.players,
             self.grid_models(),
-            self.auto,
+            self.auto && !self.touch_driver(),
             seed,
         );
         self.race.difficulty = self.difficulty;
@@ -637,6 +637,7 @@ mod tests {
     fn pads(count: usize, keyboard: bool) -> Devices {
         Devices {
             touch: !keyboard && count == 0,
+            stick: Vec2::ZERO,
             keyboard,
             pads: std::array::from_fn(|id| (id < count).then_some(Pad { id, buttons: 0 })),
         }
@@ -658,6 +659,14 @@ mod tests {
         assert_eq!(r.models, [1, 1, 2, 3]);
         click(&mut r, 940., 602.);
         assert!(r.driving());
+        assert!(!r.race.auto);
+        let mut touch = pads(0, false);
+        touch.stick = Vec2::new(-0.8, 0.45);
+        r.devices(touch);
+        assert_eq!(r.inputs[0].direction, Some(touch.stick));
+        touch.stick = Vec2::new(0.1, 0.1);
+        r.devices(touch);
+        assert_eq!(r.inputs[0].direction, None);
         for i in 1..4 {
             assert_eq!(r.race.drivers[i].model, r.cpu_models[i]);
         }

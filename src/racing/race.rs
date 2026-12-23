@@ -190,6 +190,7 @@ pub struct Input {
     pub right: bool,
     pub gas: bool,
     pub brake: bool,
+    pub direction: Option<Vec2>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -257,6 +258,21 @@ struct Controls {
 }
 impl Input {
     fn controls(self, auto: bool, driver: &Driver) -> Controls {
+        if let Some(direction) = self.direction {
+            // Aim the nose along the shortest arc. Ease off the steering near
+            // the target and slow down for tight bends without snapping the car.
+            let forward = Vec2::from_angle(driver.angle);
+            let error = forward.perp_dot(direction).atan2(forward.dot(direction));
+            let bend = (error.abs() / std::f32::consts::FRAC_PI_2).min(1.);
+            return Controls {
+                steering: (error / 0.35).clamp(-1., 1.),
+                throttle: if self.brake {
+                    -0.36
+                } else {
+                    1. - 0.55 * bend * bend
+                },
+            };
+        }
         // Keyboard input turns the wheels. AI requests a change in heading
         // directly, even when a bumper briefly pushes the car backwards.
         let reverse = driver.velocity.dot(Vec2::from_angle(driver.angle)) < -5.;
@@ -786,7 +802,12 @@ impl Race {
             if progress > d.best + 5. {
                 d.best = progress;
                 d.stuck = 0.;
-            } else if self.auto || i >= self.players || inputs[i].gas || inputs[i].brake {
+            } else if self.auto
+                || i >= self.players
+                || inputs[i].gas
+                || inputs[i].brake
+                || inputs[i].direction.is_some()
+            {
                 d.stuck += STEP
             }
             if d.stuck > 3. {
@@ -868,6 +889,64 @@ mod tests {
             }
         }
         assert!((2..TRACKS.len()).contains(&jumping));
+    }
+
+    #[test]
+    fn touch_driver_can_finish_every_course() {
+        for course in 0..TRACKS.len() {
+            let mut race = Race::new(course, 1, [0, 1, 2, 3], false, 0);
+            let mut inputs = [Input::default(); 4];
+            for tick in 0..120 * 100 {
+                // Point along the road eight times per second, without gas or brake.
+                if tick % 15 == 0 {
+                    let d = race.drivers[0];
+                    let target = race.track.sample(d.progress + 70.).0;
+                    inputs[0].direction = Some((target - d.pos).normalize_or_zero());
+                }
+                race.step(&inputs);
+                if race.drivers[0].finish.is_some() {
+                    break;
+                }
+            }
+            assert!(race.drivers[0].finish.is_some(), "course {course}");
+        }
+    }
+
+    #[test]
+    fn held_touch_direction_straightens_every_car_and_brake_overrides_gas() {
+        let race = Race::new(0, 1, [0, 1, 2, 3], false, 0);
+        for mut d in race.drivers {
+            for heading in [Vec2::Y, -Vec2::Y, Vec2::new(-0.7, -0.3), Vec2::X] {
+                let mut input = Input {
+                    direction: Some(heading),
+                    ..Default::default()
+                };
+                let distance = |angle| Vec2::from_angle(angle).distance(heading.normalize());
+                let mut previous = distance(d.angle);
+                for _ in 0..360 {
+                    let controls = input.controls(false, &d);
+                    if previous > 1. {
+                        assert!(controls.throttle < 0.8);
+                    }
+                    d.steer(controls);
+                    let error = distance(d.angle);
+                    assert!(
+                        error <= previous + 1e-5,
+                        "{heading:?} {previous} -> {error}"
+                    );
+                    previous = error;
+                }
+                assert!(previous < 0.001);
+                let speed = d.velocity.length();
+                d.steer(Input::default().controls(false, &d));
+                assert!(speed > 150. && d.velocity.length() < speed && d.velocity.length() > 0.);
+                input.brake = true;
+                for _ in 0..120 {
+                    d.steer(input.controls(false, &d));
+                }
+                assert!(d.velocity.dot(heading) < 0.);
+            }
+        }
     }
 
     #[test]

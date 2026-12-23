@@ -6,10 +6,11 @@ pub(crate) struct Pad {
     pub id: usize,
     pub buttons: u32,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Devices {
     pub pads: [Option<Pad>; 4],
     pub touch: bool,
+    pub stick: Vec2,
     pub keyboard: bool,
 }
 impl Default for Devices {
@@ -17,6 +18,7 @@ impl Default for Devices {
         Self {
             pads: [None; 4],
             touch: false,
+            stick: Vec2::ZERO,
             keyboard: true,
         }
     }
@@ -29,7 +31,7 @@ thread_local! {
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn rally_devices(touch: bool, keyboard: bool, buttons: &[u32]) {
+pub fn rally_devices(touch: bool, keyboard: bool, x: f32, y: f32, buttons: &[u32]) {
     // Holes in getGamepads() must not renumber a remaining controller.
     let mut connected = buttons
         .iter()
@@ -38,6 +40,7 @@ pub fn rally_devices(touch: bool, keyboard: bool, buttons: &[u32]) {
         .map(|(id, &buttons)| Pad { id, buttons });
     WEB.set(Devices {
         touch,
+        stick: Vec2::new(x, y),
         keyboard,
         pads: std::array::from_fn(|_| connected.next()),
     });
@@ -174,6 +177,7 @@ impl Rally {
                         brake: a.brake || b.brake,
                         left: a.left || b.left,
                         right: a.right || b.right,
+                        ..Default::default()
                     }
                 } else {
                     self.keyboard_input[part]
@@ -227,6 +231,10 @@ impl Rally {
         if !self.garage() && !self.driving() && !self.paused() {
             return false;
         }
+        if self.driving() && self.touch_driver() {
+            self.inputs[0].direction =
+                (next.stick.length_squared() >= 0.32_f32.powi(2)).then_some(next.stick);
+        }
         for pad in next.pads.into_iter().flatten() {
             let previous = old
                 .pads
@@ -253,6 +261,7 @@ impl Rally {
                         right: held(15),
                         gas: held(0) || held(7) || held(12),
                         brake: held(1) || held(2) || held(6) || held(13),
+                        ..Default::default()
                     };
                 }
                 continue;

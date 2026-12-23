@@ -251,7 +251,9 @@ Each player card shows its assigned device. Only that device can change the car 
 | Keyboard 1 | A / D | W or Space | S | W | S |
 | Keyboard 2 | ← / → | ↑ or Enter | ↓ | ↑ | ↓ |
 | Joystick | Left stick or D-pad | A or right trigger | B or left trigger | A or right trigger | B or left trigger |
-| Touch | Joystick | Ready | — | Gas | Brake |
+| Touch | Point the stick | Ready | — | Hold the stick off centre | Brake |
+
+On touchscreens, point the stick where you want the car to go on the screen. The car turns towards that direction, slows for sharp turns and straightens out. Release the stick to coast. Hold **Brake** to stop and then reverse.
 
 Rivals get a fresh mix of driving styles each race, including rematches. Some launch quickly, others turn in earlier or take a wider line. Watch for drivers who go out of their way for a power pad. You can often slip past while they chase it.
 
@@ -276,7 +278,7 @@ Drive over **orange ramps** at speed to jump automatically. Line up before takeo
 
 The roadster has the highest top speed. The tank turns quickly and holds its ground in a collision. The buggy is light and nimble. The pickup balances speed and grip. Players keep their colour when they change vehicles.
 
-**Auto gas** starts the toys moving at the green light. Hold accelerate for extra speed. Turn off Auto gas in the garage for manual throttle. Some keyboards limit simultaneous key presses, so Auto gas helps when sharing a keyboard.
+For keyboard and physical controllers, **Auto gas** starts the toys moving at the green light. Hold accelerate for extra speed. Turn off Auto gas in the garage for manual throttle. Some keyboards limit simultaneous key presses, so Auto gas helps when sharing a keyboard.
 
 Each course has three animal crossings. Watch for a cat lighting up the keyboard on Desktop Dash, a mole popping out of a snooker pocket or a crab scuttling around a starfish on Beach Break. On its next trip, each animal takes the same path back to its hiding place.
 

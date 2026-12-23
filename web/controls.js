@@ -7,7 +7,7 @@ const layouts = {
   cards: [['Select', 'Click'], ['Draw', 'Space'], ['Undo', 'KeyZ']],
   garage: [['Ready', 'Space']],
   race: [['Start', 'Space']],
-  driving: [['Gas', 'ArrowUp'], ['Brake', 'ArrowDown']],
+  driving: [['Brake', 'ArrowDown']],
   paused: [['Resume', 'Enter']],
   resume: [['Resume', 'Enter']],
   'board-paused': [['Resume', 'Enter']],
@@ -91,7 +91,7 @@ export function installControls(canvas, rallyDevices) {
   }
 
   // Releasing one finger must not cancel another finger or controller
-  // holding the same direction (for example, Gas and joystick up).
+  // holding the same direction.
   function setInput(source, keys) {
     if (!keys.length && !sources.has(source) && !held.size) return;
     if (keys.length) sources.set(source, keys);
@@ -136,7 +136,10 @@ export function installControls(canvas, rallyDevices) {
     });
     if (mode === 'garage') buttons[3].textContent = 'Back';
     buttons[0].classList.toggle('solo', actions.length === 1);
-    document.querySelector('#bindings').textContent = mode === 'garage' ?
+    document.querySelector('#bindings').textContent = mode === 'driving' ?
+      (canvas.dataset.rallyTouch === 'on' ? 'Point to drive · Release to coast · Hold Brake to reverse' :
+        'Stick · Steer    A / RT · Gas    B / LT · Brake    Start · Pause') :
+      mode === 'garage' ?
       '← / → · Car     ↑ / ↓ · Players\nA · Ready     B · Back     Y · Devices\nShoulders · Course' : actions.map(([name], i) =>
       ['A', 'X', 'Y'][i] + ' · ' + name).join('    ') + '\nB · Back    Start · Pause / resume';
   }
@@ -201,7 +204,7 @@ export function installControls(canvas, rallyDevices) {
     stickX = dx / distance;
     stickY = dy / distance;
     knob.style.transform = 'translate(' + stickX * radius + 'px,' + stickY * radius + 'px)';
-    setInput('stick', directions(stickX,stickY));
+    if (mode !== 'driving') setInput('stick', directions(stickX,stickY));
   }
   stick.addEventListener('pointerdown', e => {
     if (stickId !== undefined) return;
@@ -246,7 +249,9 @@ export function installControls(canvas, rallyDevices) {
     if (['garage','driving','resume'].includes(mode)) {
       // Send independent samples with their browser slots, including gaps.
       // Buttons 12–15 represent both the D-pad and the left stick.
-      rallyDevices(mobile, keyboard, Uint32Array.from(pads, g => {
+      // Rally steers towards a screen direction, including angles between keys.
+      const drive = active && mode === 'driving' && !pad.hidden;
+      rallyDevices(mobile, keyboard, drive ? stickX : 0, drive ? stickY : 0, Uint32Array.from(pads, g => {
         if (!g?.connected) return 0xffffffff;
         if (!active) return 0;
         let mask = 0;
