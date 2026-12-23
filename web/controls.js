@@ -139,7 +139,7 @@ export function installControls(canvas, rallyDevices) {
     buttons[0].classList.toggle('solo', actions.length === 1);
     document.querySelector('#bindings').textContent = mode === 'driving' ?
       (canvas.dataset.rallyTouch === 'on' ? 'Point to drive · Release to coast · Jump over hazards · Hold Brake to reverse' :
-        'Stick / D-pad · Point to drive    A / RT · Gas    B / LT · Brake    X / Y · Jump    Start · Pause') :
+        'Stick / D-pad · Steer    A / RT · Gas    B / LT · Brake    X / Y · Jump    Start · Pause') :
       mode === 'garage' ?
       '← / → · Car     ↑ / ↓ · Players\nA · Ready     B · Back     Y · Devices\nShoulders · Course' : actions.map(([name], i) =>
       ['A', 'X', 'Y'][i] + ' · ' + name).join('    ') + '\nB · Back    Start · Pause / resume';
@@ -250,7 +250,7 @@ export function installControls(canvas, rallyDevices) {
     if (['garage','driving','resume'].includes(mode)) {
       // Send independent samples with their browser slots, including gaps.
       const axes = new Float32Array(pads.length * 2);
-      // Rally steers towards a screen direction, including angles between keys.
+      // Only the on-screen stick supplies a target heading.
       const drive = active && mode === 'driving' && !pad.hidden;
       rallyDevices(mobile, keyboard, drive ? stickX : 0, drive ? stickY : 0, Uint32Array.from(pads, (g, index) => {
         if (!g?.connected) return 0xffffffff;

@@ -9,8 +9,7 @@ pub(crate) struct Pad {
 }
 
 impl Pad {
-    // Only menus quantize the stick. Driving keeps its full angle.
-    fn menu_buttons(self) -> u32 {
+    fn buttons_with_stick(self) -> u32 {
         let mut buttons = self.buttons;
         let Vec2 { x, y } = self.stick;
         if x.abs() > 0.45 {
@@ -87,8 +86,10 @@ pub(super) enum Setup {
 
 impl Input {
     pub(super) fn with_keys(mut self, keys: Input) -> Self {
-        self.up |= keys.up;
-        self.down |= keys.down;
+        if keys.left || keys.right || keys.gas || keys.brake {
+            self.direction = None;
+            self.coast = false;
+        }
         self.gas |= keys.gas;
         self.brake |= keys.brake;
         self.left |= keys.left;
@@ -183,9 +184,6 @@ impl Rally {
 
     fn drive_key(&mut self, device: Device, key: KeyCode, down: bool) {
         let solo_keyboard = self.players == 1 && self.devices.keyboard && device == Device::Wasd;
-        if self.garage() && matches!(key, KeyE | KeyQ | Slash | Period) {
-            return;
-        }
         if solo_keyboard && self.garage() && down && self.seats[0] != Device::Wasd {
             self.assign_setup(Setup::Keys(1));
         }
@@ -210,7 +208,7 @@ impl Rally {
             // Consume it on the next physics step even if the key is already up.
             let part = usize::from(matches!(
                 key,
-                ArrowUp | ArrowLeft | ArrowRight | ArrowDown | Enter | Slash | Period
+                ArrowUp | ArrowLeft | ArrowRight | ArrowDown | Enter
             ));
             let input = if device == Device::Touch {
                 &mut self.inputs[i]
@@ -219,12 +217,9 @@ impl Rally {
             };
             match key {
                 Space | Enter => input.jump |= down,
-                KeyW | ArrowUp => input.up = down,
-                KeyE | Slash => input.gas = down,
-                KeyQ | Period => input.brake = down,
+                KeyW | ArrowUp => input.gas = down,
                 KeyA | ArrowLeft => input.left = down,
-                ArrowDown if device == Device::Touch => input.brake = down,
-                KeyS | ArrowDown => input.down = down,
+                KeyS | ArrowDown => input.brake = down,
                 KeyD | ArrowRight => input.right = down,
                 _ => return,
             }
@@ -239,8 +234,8 @@ impl Rally {
     }
     pub(super) fn keyboard(&mut self, key: KeyCode, down: bool) {
         let device = match key {
-            KeyW | KeyA | KeyS | KeyD | Space | KeyE | KeyQ => Device::Wasd,
-            ArrowUp | ArrowDown | ArrowLeft | ArrowRight | Enter | NumpadEnter | Slash | Period => {
+            KeyW | KeyA | KeyS | KeyD | Space => Device::Wasd,
+            ArrowUp | ArrowDown | ArrowLeft | ArrowRight | Enter | NumpadEnter => {
                 if self.players == 1 || self.setup == Setup::Keys(1) {
                     Device::Wasd
                 } else {
@@ -285,17 +280,17 @@ impl Rally {
         }
         if self.driving() && self.touch_driver() {
             self.inputs[0].direction = stick_direction(next.stick);
-            self.inputs[0].gas = self.inputs[0].direction.is_some();
+            self.inputs[0].coast = self.inputs[0].direction.is_none();
         }
         for pad in next.pads.into_iter().flatten() {
-            let buttons = pad.menu_buttons();
+            let buttons = pad.buttons_with_stick();
             let previous = old
                 .pads
                 .iter()
                 .flatten()
                 .find(|p| p.id == pad.id)
-                .map_or(buttons, |p| p.menu_buttons());
-            let held = |n: u32| pad.buttons & (1u32 << n) != 0;
+                .map_or(buttons, |p| p.buttons_with_stick());
+            let held = |n: u32| buttons & (1u32 << n) != 0;
             let pressed = |n: u32| (buttons & !previous) & (1u32 << n) != 0;
             let owner = self.seats.iter().position(|s| *s == Device::Pad(pad.id));
             if self.paused() {
@@ -325,11 +320,9 @@ impl Rally {
                         jump: held(2) || held(3),
                         left: held(14),
                         right: held(15),
-                        up: held(12),
-                        down: held(13),
-                        direction: stick_direction(pad.stick),
-                        gas: held(0) || held(7),
-                        brake: held(1) || held(6),
+                        gas: held(0) || held(7) || held(12),
+                        brake: held(1) || held(6) || held(13),
+                        ..Default::default()
                     };
                 }
                 continue;

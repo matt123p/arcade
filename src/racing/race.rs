@@ -232,8 +232,7 @@ impl Track {
 
 #[derive(Default, Clone, Copy)]
 pub struct Input {
-    pub up: bool,
-    pub down: bool,
+    pub coast: bool,
     pub left: bool,
     pub right: bool,
     pub gas: bool,
@@ -306,32 +305,37 @@ struct Controls {
     throttle: f32,
 }
 impl Input {
-    pub(super) fn heading(self) -> Option<Vec2> {
-        // A D-pad or keyboard takes priority over a displaced analog stick.
-        let digital = vec2(
-            (self.right as i8 - self.left as i8) as f32,
-            (self.down as i8 - self.up as i8) as f32,
-        );
-        digital.try_normalize().or(self.direction)
-    }
-
     fn controls(self, driver: &Driver) -> Controls {
-        // Aim along the shortest arc in screen space, even when reversing.
-        let heading = self.heading();
-        let error = heading.map_or(0., |target| Vec2::from_angle(driver.angle).angle_to(target));
-        let bend = (error.abs() / std::f32::consts::FRAC_PI_2).min(1.);
-        let throttle = if self.brake {
-            -0.36
-        } else if self.gas {
-            1. - 0.55 * bend * bend
-        } else if heading.is_some() {
-            0.94 - 0.49 * bend * bend
-        } else {
-            0.
-        };
+        if let Some(direction) = self.direction {
+            // Aim the nose along the shortest arc. Ease off the steering near
+            // the target and slow down for tight bends without snapping the car.
+            let forward = Vec2::from_angle(driver.angle);
+            let error = forward.perp_dot(direction).atan2(forward.dot(direction));
+            let bend = (error.abs() / std::f32::consts::FRAC_PI_2).min(1.);
+            return Controls {
+                steering: (error / 0.35).clamp(-1., 1.),
+                throttle: if self.brake {
+                    -0.36
+                } else {
+                    1. - 0.55 * bend * bend
+                },
+            };
+        }
+        // Keys and physical controllers turn the wheels. AI aims directly
+        // at its target even when a bumper pushes the car backwards.
+        let reverse = driver.velocity.dot(Vec2::from_angle(driver.angle)) < -5.;
+        let turn = (self.right as i32 - self.left as i32) as f32;
         Controls {
-            steering: (error / 0.35).clamp(-1., 1.),
-            throttle,
+            steering: if reverse { -turn } else { turn },
+            throttle: if self.brake {
+                -0.36
+            } else if self.gas {
+                1.
+            } else if !self.coast {
+                0.87
+            } else {
+                0.
+            },
         }
     }
 }
@@ -1490,30 +1494,20 @@ mod tests {
     }
 
     #[test]
-    fn eight_way_driver_can_finish_every_course() {
-        for course in 0..TRACKS.len() {
-            let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], 0);
-            let mut inputs = [Input::default(); 4];
-            for tick in 0..120 * 400 {
-                if tick % 15 == 0 {
-                    let d = race.drivers[0];
-                    let target = race.track.sample(d.progress + 70.).0;
-                    let aim = (target - d.pos).normalize_or_zero();
-                    let threshold = (PI / 8.).sin();
-                    inputs[0] = Input {
-                        left: aim.x < -threshold,
-                        right: aim.x > threshold,
-                        up: aim.y < -threshold,
-                        down: aim.y > threshold,
-                        ..Default::default()
-                    };
-                }
-                race.step(&inputs);
-                if race.drivers[0].finish.is_some() {
-                    break;
-                }
-            }
-            assert!(race.drivers[0].finish.is_some(), "course {course}");
+    fn wheel_steering_is_relative_and_reverses_when_backing_up() {
+        let mut d = solo().drivers[0];
+        let right = Input {
+            right: true,
+            ..Default::default()
+        };
+        for heading in [Vec2::X, Vec2::Y, -Vec2::X, -Vec2::Y] {
+            d.angle = heading.to_angle();
+            d.velocity = heading * 100.;
+            assert_eq!(right.controls(&d).steering, 1.);
+            assert_eq!(Input::default().controls(&d).steering, 0.);
+            assert!(Input::default().controls(&d).throttle > 0.);
+            d.velocity = -d.velocity;
+            assert_eq!(right.controls(&d).steering, -1.);
         }
     }
 
@@ -1528,7 +1522,6 @@ mod tests {
                     let d = race.drivers[0];
                     let target = race.track.sample(d.progress + 70.).0;
                     inputs[0].direction = Some((target - d.pos).normalize_or_zero());
-                    inputs[0].gas = true;
                 }
                 race.step(&inputs);
                 if race.drivers[0].finish.is_some() {
@@ -1546,7 +1539,6 @@ mod tests {
             for heading in [Vec2::Y, -Vec2::Y, Vec2::new(-0.7, -0.3), Vec2::X] {
                 let mut input = Input {
                     direction: Some(heading),
-                    gas: true,
                     ..Default::default()
                 };
                 let distance = |angle| Vec2::from_angle(angle).distance(heading.normalize());
@@ -1566,7 +1558,13 @@ mod tests {
                 }
                 assert!(previous < 0.001);
                 let speed = d.velocity.length();
-                d.steer(Input::default().controls(&d));
+                d.steer(
+                    Input {
+                        coast: true,
+                        ..Default::default()
+                    }
+                    .controls(&d),
+                );
                 assert!(speed > 150. && d.velocity.length() < speed && d.velocity.length() > 0.);
                 input.brake = true;
                 for _ in 0..120 {
@@ -1796,7 +1794,8 @@ mod tests {
                         let d = race.drivers[0];
                         let target = race.track.sample(d.progress + 70.).0;
                         let error = Vec2::from_angle(d.angle).angle_to(target - d.pos);
-                        keys[0].direction = (target - d.pos).try_normalize();
+                        keys[0].left = error < -0.10;
+                        keys[0].right = error > 0.10;
                         keys[0].gas = accelerate && error.abs() < 0.25;
                         if tick % 660 < 45 {
                             keys[0] = Input::default();

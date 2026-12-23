@@ -188,8 +188,13 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
         255,
     );
     c.text(&f.sans, "STEERING", 602., 554., 13., MUTED, 1.8);
-    c.text(&f.sans, "Point to drive", 602., 595., 21., MINT, 0.);
-    c.text(&f.sans, "Release to coast", 602., 625., 15., MUTED, 0.);
+    let (turn, speed) = if r.touch_driver() {
+        ("Point to drive", "Release to coast")
+    } else {
+        ("Turn left or right", "Automatic acceleration")
+    };
+    c.text(&f.sans, turn, 602., 595., 21., MINT, 0.);
+    c.text(&f.sans, speed, 602., 625., 15., MUTED, 0.);
     let hint = match course.ramps.len() {
         0 => "MANUAL JUMPS",
         1 => "1 RAMP PER LAP",
@@ -230,13 +235,13 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
     let steering = if r.touch_driver() {
         "Point the stick where you want to go. Hold Brake to stop and reverse."
     } else {
-        "Use WASD, the arrows or a stick. Combine keys for diagonals. Hold gas for extra speed."
+        "Steer left or right with WASD, the arrows or a stick. Hold up for extra speed and down to brake or reverse."
     };
     c.text(&f.sans, steering, 600., 673., 16., PAPER, 0.);
     let jump = if r.touch_driver() {
         "Tap Jump to clear hazards"
     } else {
-        "WASD   ·   E gas, Q brake, Space jump        Arrows   ·   / gas, . brake, Enter jump        Pad   ·   RT gas, LT brake, X or Y jump"
+        "Keyboard jump   ·   Space or Enter        Controller   ·   RT gas, LT brake, X or Y jump"
     };
     c.text(&f.sans, jump, 600., 702., 16., GOLD, 0.);
     for (i, power) in Power::ALL.into_iter().enumerate() {

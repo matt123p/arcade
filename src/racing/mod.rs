@@ -722,13 +722,14 @@ mod tests {
         touch.stick = Vec2::new(0.1, 0.1);
         r.devices(touch);
         assert_eq!(r.inputs[0].direction, None);
+        assert!(r.inputs[0].coast);
         for i in 1..RACERS {
             assert_eq!(r.race.drivers[i].model, r.cpu_models[i]);
         }
     }
 
     #[test]
-    fn screen_directions_and_pedals_are_independent_for_four_drivers() {
+    fn only_touch_aims_while_keys_and_pads_steer_independently() {
         let mut r = Rally::new();
         let mut devices = pads(2, true);
         r.devices(devices);
@@ -737,27 +738,17 @@ mod tests {
         for key in [KeyS, KeyD, ArrowUp, ArrowLeft] {
             r.key(key, true);
         }
-        let stick = Vec2::new(-0.23, 0.85);
-        devices.pads[0].as_mut().unwrap().stick = stick;
-        devices.pads[1].as_mut().unwrap().buttons = 1 << 13;
+        devices.pads[0].as_mut().unwrap().stick = Vec2::new(-0.7, 0.85);
+        devices.pads[1].as_mut().unwrap().buttons = (1 << 12) | (1 << 15);
         r.devices(devices);
-        let diagonal = Vec2::ONE.normalize();
-        assert_eq!(
-            r.inputs.map(Input::heading),
-            [Some(diagonal), Some(-diagonal), Some(stick), Some(Vec2::Y)]
-        );
-        assert!(r.inputs.iter().all(|i| !i.brake && !i.gas));
-        for key in [KeyQ, Slash] {
-            r.key(key, true);
-        }
-        devices.pads[0].as_mut().unwrap().buttons = 1 << 6;
-        devices.pads[1].as_mut().unwrap().buttons = 1 << 7;
-        r.devices(devices);
+        assert!(r.inputs.iter().all(|i| i.direction.is_none() && !i.coast));
         assert_eq!(r.inputs.map(|i| i.brake), [true, false, true, false]);
         assert_eq!(r.inputs.map(|i| i.gas), [false, true, false, true]);
+        assert_eq!(r.inputs.map(|i| i.left), [false, true, true, false]);
+        assert_eq!(r.inputs.map(|i| i.right), [true, false, false, true]);
         devices.pads[0].as_mut().unwrap().stick = Vec2::splat(0.1);
         r.devices(devices);
-        assert!(r.inputs[2].heading().is_none());
+        assert!(!r.inputs[2].left && !r.inputs[2].brake);
     }
 
     #[test]
@@ -804,7 +795,7 @@ mod tests {
             r.key(key, true);
         }
         r.key(ArrowUp, false);
-        assert!(r.inputs[0].up && r.inputs[0].left && !r.inputs[1].up);
+        assert!(r.inputs[0].gas && r.inputs[0].left && !r.inputs[1].gas);
         r.act(Action::Garage);
         for key in [Digit2, KeyW, KeyD, ArrowLeft] {
             r.key(key, true);
@@ -851,12 +842,12 @@ mod tests {
                     r.devices(d);
                     let input = r.inputs[0];
                     assert_eq!(
-                        [input.up, input.down, input.left, input.right],
+                        [input.gas, input.brake, input.left, input.right],
                         [a == KeyW, a == KeyS, a == KeyA, a == KeyD]
                     );
                     r.key(second, false);
                     let input = r.inputs[0];
-                    assert!(!input.up && !input.down && !input.left && !input.right);
+                    assert!(!input.gas && !input.brake && !input.left && !input.right);
                 }
             }
         }
@@ -1010,13 +1001,9 @@ mod tests {
             {
                 r.key(keys[0], true);
                 r.key(keys[1], true);
-                assert!(r.inputs[i].up && r.inputs[i].left);
+                assert!(r.inputs[i].gas && r.inputs[i].left);
                 r.key(keys[1], false);
                 assert!(!r.inputs[i].left);
-            }
-            for i in 0..n {
-                r.key([KeyW, ArrowUp][i], false);
-                r.key([KeyE, Slash][i], true);
             }
             // Allow even the slowest starter in the back row to cross the line.
             for _ in 0..300 {

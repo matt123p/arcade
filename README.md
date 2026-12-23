@@ -253,16 +253,16 @@ Each driver has a top-down camera that follows their car. Two players race side 
 
 Each player card shows its assigned device. Only that device can change the car or confirm the choice. Once ready, use the back control to unlock your car. The race starts automatically when everyone is ready.
 
-Point where you want to drive on the screen. For example, **↓** or **S** turns the car toward the bottom of the screen. Hold two directions together for diagonals. Analog sticks support any angle. The car straightens when it reaches the requested heading and eases off for sharp turns.
+With a keyboard or physical controller, the car accelerates automatically. Steer left or right relative to the car. Hold up for extra speed or down to brake and then reverse.
 
-| Device | Choose car | Ready | Back | Drive | Gas | Brake / reverse | Jump |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Keyboard 1 | A / D | W or Space | S | WASD | E | Q | Space |
-| Keyboard 2 | ← / → | ↑ or Enter | ↓ | Arrow keys | / | . | Enter |
-| Joystick | Left / right | A or right trigger | B or left trigger | Left stick or D-pad | A or right trigger | B or left trigger | X or Y |
-| Touch | Tap arrows or steer | Ready | — | Point the stick | Automatic | Brake | Jump |
+| Device | Choose / steer | Ready | Back | Accelerate | Brake / reverse | Jump |
+| --- | --- | --- | --- | --- | --- | --- |
+| Keyboard 1 | A / D | W or Space | S | W | S | Space |
+| Keyboard 2 | ← / → | ↑ or Enter | ↓ | ↑ | ↓ | Enter |
+| Joystick | Left stick or D-pad | A or right trigger | B or left trigger | ↑, A or right trigger | ↓, B or left trigger | X or Y |
+| Touch | Point the stick | Ready | — | Hold the stick off centre | Brake | Jump |
 
-The car accelerates automatically while you point. Release to coast. Hold gas for extra speed or hold brake to stop and then reverse.
+With the on-screen joystick, point the stick where you want the car to go on the screen. The car turns towards that direction, slows for sharp turns and straightens out. Release the stick to coast. Hold **Brake** to stop and then reverse.
 
 Rivals get a fresh mix of driving styles each race, including rematches. Some launch quickly, others turn in earlier or take a wider line. Watch for drivers who go out of their way for a power pad. You can often slip past while they chase it.
 
