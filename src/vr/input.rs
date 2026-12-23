@@ -31,7 +31,40 @@ impl Hands {
     }
 }
 
+#[derive(Default)]
+struct MenuAim {
+    left: bool,
+    held: bool,
+}
+
+impl MenuAim {
+    // Keep the pointing hand stable through the release frame, even when
+    // both rays cross the launcher or a controller leaves the board.
+    fn select(
+        &mut self,
+        right: Option<Vec2>,
+        left: Option<Vec2>,
+        rt: bool,
+        lt: bool,
+    ) -> (Option<Vec2>, bool) {
+        if !self.held {
+            if rt != lt {
+                self.left = lt;
+            } else if right.is_some() != left.is_some() {
+                self.left = left.is_some();
+            }
+        }
+        let (point, pressed) = if self.left { (left, lt) } else { (right, rt) };
+        self.held = pressed;
+        (point, pressed)
+    }
+}
+
 pub(super) struct Actions {
+    menu: MenuAim,
+    left_aim: xr::Action<xr::Posef>,
+    left_space: xr::Space,
+    left_trigger: xr::Action<bool>,
     set: xr::ActionSet,
     stick: xr::Action<xr::Vector2f>,
     aim: xr::Action<xr::Posef>,
@@ -50,8 +83,10 @@ impl Actions {
         let set = instance.create_action_set("arcade", "Arcade", 0)?;
         let stick = set.create_action::<xr::Vector2f>("move", "Move", &[])?;
         let aim = set.create_action::<xr::Posef>("aim", "Point at board", &[])?;
+        let left_aim = set.create_action::<xr::Posef>("left_aim", "Point at launcher", &[])?;
         let button = |name, label| set.create_action::<bool>(name, label, &[]);
         let trigger = button("trigger", "Select or fire")?;
+        let left_trigger = button("left_trigger", "Left select or secondary action")?;
         let primary = button("primary", "Primary action")?;
         let secondary = button("secondary", "Secondary action")?;
         let extra = button("extra", "Special or undo")?;
@@ -68,18 +103,22 @@ impl Actions {
                 &aim,
                 path("/user/hand/right/input/aim/pose")?,
             )];
+            bindings.push(xr::Binding::new(
+                &left_aim,
+                path("/user/hand/left/input/aim/pose")?,
+            ));
             let mut bind = |action, p: &str| -> xr::Result<()> {
                 bindings.push(xr::Binding::new(action, path(p)?));
                 Ok(())
             };
             if profile == "khr/simple_controller" {
                 bind(&trigger, "/user/hand/right/input/select/click")?;
-                bind(&secondary, "/user/hand/left/input/select/click")?;
+                bind(&left_trigger, "/user/hand/left/input/select/click")?;
                 bind(&back, "/user/hand/left/input/menu/click")?;
             } else {
                 bind(&trigger, "/user/hand/right/input/trigger/value")?;
                 bind(&primary, "/user/hand/right/input/a/click")?;
-                bind(&secondary, "/user/hand/left/input/trigger/value")?;
+                bind(&left_trigger, "/user/hand/left/input/trigger/value")?;
                 bind(&back, "/user/hand/right/input/b/click")?;
                 if profile == "valve/index_controller" {
                     bind(&secondary, "/user/hand/left/input/a/click")?;
@@ -102,7 +141,12 @@ impl Actions {
         }
         session.attach_action_sets(&[&set])?;
         let space = aim.create_space(session, xr::Path::NULL, xr::Posef::IDENTITY)?;
+        let left_space = left_aim.create_space(session, xr::Path::NULL, xr::Posef::IDENTITY)?;
         Ok(Self {
+            menu: MenuAim::default(),
+            left_aim,
+            left_space,
+            left_trigger,
             set,
             stick,
             aim,
@@ -118,12 +162,13 @@ impl Actions {
     }
 
     pub fn sample(
-        &self,
+        &mut self,
         session: &xr::Session<xr::Vulkan>,
         base: &xr::Space,
         time: xr::Time,
         seat: &Seat,
         layout: Layout,
+        launcher: bool,
     ) -> xr::Result<Hands> {
         session.sync_actions(&[(&self.set).into()])?;
         let null = xr::Path::NULL;
@@ -137,24 +182,42 @@ impl Actions {
         } else {
             Vec2::ZERO
         };
-        let mut pointer = None;
-        if self.aim.is_active(session, null)? {
-            let location = self.space.locate(base, time)?;
-            if location.location_flags.contains(
+        let aim = |action: &xr::Action<xr::Posef>,
+                   space: &xr::Space|
+         -> xr::Result<Option<(Vec2, bool)>> {
+            if !action.is_active(session, null)? {
+                return Ok(None);
+            }
+            let location = space.locate(base, time)?;
+            if !location.location_flags.contains(
                 xr::SpaceLocationFlags::POSITION_VALID | xr::SpaceLocationFlags::ORIENTATION_VALID,
             ) {
-                let origin = seat.inverse_yaw * (position(location.pose) - seat.center);
-                let dir = seat.inverse_yaw * rotation(location.pose) * Vec3::NEG_Z;
-                pointer = layout.hit(origin, dir);
+                return Ok(None);
             }
-        }
+            let origin = seat.inverse_yaw * (position(location.pose) - seat.center);
+            let dir = seat.inverse_yaw * rotation(location.pose) * Vec3::NEG_Z;
+            Ok(layout.hit(origin, dir))
+        };
+        let right = aim(&self.aim, &self.space)?;
+        let rt = pressed(&self.trigger)?;
+        let lt = pressed(&self.left_trigger)?;
+        let (pointer, trigger) = if launcher {
+            let left = aim(&self.left_aim, &self.left_space)?;
+            let (point, click) = self
+                .menu
+                .select(right.map(|p| p.0), left.map(|p| p.0), rt, lt);
+            (point.map(|p| (p, false)), click)
+        } else {
+            self.menu = MenuAim::default();
+            (right, rt)
+        };
         Ok(Hands {
             stick,
             pointer: pointer.map(|(p, _)| p),
             over_control: pointer.is_some_and(|(_, ui)| ui),
-            trigger: pressed(&self.trigger)?,
+            trigger,
             primary: pressed(&self.primary)?,
-            secondary: pressed(&self.secondary)?,
+            secondary: pressed(&self.secondary)? || (!launcher && lt),
             extra: pressed(&self.extra)?,
             back: pressed(&self.back)?,
             scores: pressed(&self.scores)?,
@@ -168,6 +231,51 @@ mod tests {
     use super::*;
     use crate::Screen;
     use glam::vec3;
+    #[test]
+    fn either_hand_can_point_and_click_every_launcher_tile() {
+        use crate::launcher::tile_click;
+        let layout = Layout::new(Screen::Launcher, &Default::default(), Vec2::ZERO);
+        for left in [false, true] {
+            let origin = vec3(if left { -0.22 } else { 0.22 }, -0.1, -0.15);
+            for i in 0..crate::Arcade::GAMES.len() {
+                let x = 138. + 231. * (i % 5) as f32;
+                let y = 264. + 248. * (i / 5) as f32;
+                let target = vec3((x - 600.) * 0.0016, -0.13 - (y - 400.) * 0.0016, -1.65);
+                let p = layout.hit(origin, (target - origin).normalize()).unwrap().0;
+                let other = Some(vec2(50., 60.));
+                let (r, l) = if left {
+                    (other, Some(p))
+                } else {
+                    (Some(p), other)
+                };
+                let mut aim = MenuAim::default();
+                let mut pressed = None;
+                for down in [true, false] {
+                    let (pos, click) = aim.select(r, l, down && !left, down && left);
+                    assert_eq!(
+                        tile_click(&mut pressed, pos.unwrap(), click),
+                        (!down).then_some(i)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn leaving_the_menu_cancels_selection_even_with_another_ray() {
+        let mut aim = MenuAim::default();
+        let tile = Some(vec2(138., 264.));
+        assert_eq!(aim.select(None, tile, false, true), (tile, true));
+        assert_eq!(aim.select(tile, None, false, true), (None, true));
+        assert_eq!(aim.select(tile, None, false, false), (None, false));
+        let mut pressed = Some(0);
+        assert_eq!(
+            crate::launcher::tile_click(&mut pressed, vec2(1500., -500.), false),
+            None
+        );
+        assert_eq!(pressed, None);
+    }
+
     #[test]
     fn aim_matches_floating_and_tilted_boards() {
         for (desk, target) in [

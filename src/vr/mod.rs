@@ -161,9 +161,16 @@ impl Vr {
             .seat
             .get_or_insert_with(|| Seat::new(views[0].pose, views[1].pose));
         if self.focused
-            && let Some(actions) = &self.actions
+            && let Some(actions) = &mut self.actions
         {
-            match actions.sample(&self.session, &self.space, time, seat, layout) {
+            match actions.sample(
+                &self.session,
+                &self.space,
+                time,
+                seat,
+                layout,
+                screen == Screen::Launcher,
+            ) {
                 Ok(hands) => self.hands = hands,
                 Err(e) => {
                     eprintln!("OpenXR input disabled: {e}");

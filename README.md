@@ -26,7 +26,7 @@ The build number below the GitHub icon comes from GitVersion on GitHub Pages. Lo
 
 Start your headset and choose its headphones as the default audio output. You need a Vulkan GPU, an active OpenXR runtime with `XR_KHR_vulkan_enable2`, and the OpenXR loader (`openxr_loader.dll` on Windows or `libopenxr_loader.so.1` on Linux). The home screen checks for a compatible headset in the background. Select **Enter VR** when it appears. If you connect your headset later, allow up to 15 seconds on the active home screen for detection.
 
-To return to desktop mode, go home and point at **Exit VR** with the right controller, then squeeze the trigger. You can also click it in the desktop mirror. If the runtime ends the session, play continues on the desktop.
+To return to desktop mode, go home and point at **Exit VR** with either controller, then squeeze the trigger. You can also click it in the desktop mirror. If the runtime ends the session, play continues on the desktop.
 
 To start directly in VR, use the command line flag `--vr`
 
@@ -49,7 +49,9 @@ To preview a specific Acorn Ascent level, run `cargo run --locked -- --preview f
 
 ### VR motion controllers
 
-Point the right controller at a menu, Solitaire or Reef Sweep. The gold ring shows where the trigger will click. Hold the trigger to drag a card and release to drop it. In Reef Sweep, point at a tile and use the right trigger to reveal it or the left trigger to flag it. For stick navigation, use the left stick and confirm with right A. Aim away from the board and back to resume pointing.
+On the home screen, point **either controller** at a game. Squeeze and release that controller's trigger over the same tile to launch it. Move off the tile before releasing to cancel.
+
+During play, point the right controller at a menu, Solitaire or Reef Sweep. The gold ring shows where the trigger will click. Hold the trigger to drag a card and release to drop it. In Reef Sweep, point at a tile and use the right trigger to reveal it or the left trigger to flag it. For stick navigation, use the left stick and confirm with right A. Aim away from the board and back to resume pointing.
 
 | Action | Valve Index | Oculus / Meta Touch |
 | --- | --- | --- |
@@ -74,6 +76,7 @@ Tap the **sliders** button to open **Controller settings**. Turn off **On-screen
 
 Connect a USB joystick or pair a Bluetooth controller, then press a button. Windows, macOS and Linux support controllers in the desktop app and in the [browser arcade](https://matt123p.github.io/arcade/). In a browser, including on mobile, the device must be available through the Gamepad API. A green dot on the sliders shows the browser has detected it. Controllers work with the on-screen joystick hidden.
 
+- On the desktop home screen, use the **right stick** to move the cursor and press **A** or the **right trigger** to click a game. The left stick or D-pad resumes tile navigation.
 - Use the **left stick** or **D-pad** to move. In Solitaire, move the cursor and press **A** to select a card.
 - **A** performs the main action. **X** and **Y** perform secondary actions. In Volt Vixen, **A** fires right, **X** fires left and **Y** pulses.
 - In any pause menu, move with the **arrow keys**, **WASD**, **left stick** or **D-pad**. Confirm with **Enter**, **Space** or **A**.

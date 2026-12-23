@@ -156,6 +156,32 @@ fn hand_bindings(mode: &str, h: crate::vr::Hands, stick_mode: &mut bool, old: &I
     input
 }
 
+fn gamepad_bindings(
+    mode: &str,
+    left: Vec2,
+    right: Vec2,
+    cursor: bool,
+    pressed: impl Fn(Button) -> bool,
+) -> Input {
+    if mode == "launcher" && left.length() <= 0.32 && (cursor || right.length() > 0.32) {
+        let select = |b| {
+            matches!(
+                b,
+                Button::South | Button::RightTrigger | Button::RightTrigger2
+            )
+        };
+        let mut input = bindings(mode, left, |b| !select(b) && pressed(b));
+        input.click = pressed(Button::South)
+            || pressed(Button::RightTrigger)
+            || pressed(Button::RightTrigger2);
+        if right.length() > 0.32 {
+            input.motion = right;
+        }
+        return input;
+    }
+    bindings(mode, left, pressed)
+}
+
 pub struct Controller {
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     stick_mode: bool,
@@ -208,7 +234,15 @@ impl Controller {
             if pressed(DPadUp) || pressed(DPadDown) {
                 stick.y = if pressed(DPadDown) { 1. } else { -1. };
             }
-            if stick.length() <= 0.32 && !pad.state().buttons().any(|(_, b)| b.is_pressed()) {
+            let right = if mode == "launcher" {
+                vec2(pad.value(Axis::RightStickX), -pad.value(Axis::RightStickY))
+            } else {
+                Vec2::ZERO
+            };
+            if right.length() <= 0.32
+                && stick.length() <= 0.32
+                && !pad.state().buttons().any(|(_, b)| b.is_pressed())
+            {
                 continue;
             }
             if self.wait_for_release {
@@ -221,7 +255,10 @@ impl Controller {
                 };
             }
             // Unmapped joystick triggers may only have a raw button code.
-            return bindings(mode, stick, |b| {
+            if mode == "launcher" && stick.length() > 0.32 {
+                self.cursor = false;
+            }
+            return gamepad_bindings(mode, stick, right, self.cursor, |b| {
                 pressed(b)
                     || (b == South
                         && pad.button_code(South).is_none()
@@ -261,10 +298,21 @@ impl Arcade {
             return;
         }
         let old = std::mem::take(&mut self.controller.held);
+        if mode == "launcher"
+            && (next.motion != Vec2::ZERO
+                || next.click
+                || next.pointer.is_some_and(|p| p.distance(self.mouse) > 3.))
+        {
+            self.wake_launcher();
+        }
         if let Some(p) = next.pointer {
+            self.controller.cursor = false;
             self.pointer(p);
         } else if next.motion != Vec2::ZERO || (mode == "cards" && next.click) {
-            if !self.controller.cursor && !self.mouse.cmpge(Vec2::ZERO).all() {
+            if !self.controller.cursor
+                && (!self.mouse.cmpge(Vec2::ZERO).all()
+                    || !self.mouse.cmple(vec2(1200., 800.)).all())
+            {
                 self.pointer(vec2(600., 400.));
             }
             self.controller.cursor = true;
@@ -275,8 +323,7 @@ impl Arcade {
         }
         if old.pointer.is_some()
             && next.pointer.is_none()
-            && !next.click
-            && !old.click
+            && (mode == "launcher" || (!next.click && !old.click))
             && next.motion == Vec2::ZERO
             && !self.controller.cursor
         {
@@ -411,6 +458,19 @@ mod tests {
         pad.read("shooter", true, Input::default(), false);
         assert_eq!(pad.read("shooter", true, fire(), true).keys, [Space]);
         assert_eq!(pad.read("shooter", false, fire(), true), Input::default());
+    }
+
+    #[test]
+    fn launcher_right_stick_moves_and_clicks_without_sending_enter() {
+        let aim = gamepad_bindings("launcher", Vec2::ZERO, Vec2::X, false, |_| false);
+        assert_eq!(aim.motion, Vec2::X);
+        assert!(aim.keys.is_empty());
+        for button in [South, RightTrigger2] {
+            let press = gamepad_bindings("launcher", Vec2::ZERO, Vec2::ZERO, true, |b| b == button);
+            assert!(press.click && press.keys.is_empty());
+        }
+        let nav = gamepad_bindings("launcher", Vec2::X, Vec2::ZERO, true, |_| false);
+        assert_eq!(nav.keys, [ArrowRight]);
     }
 
     #[test]

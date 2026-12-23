@@ -479,12 +479,7 @@ impl Arcade {
                 {
                     self.adjust_music(change);
                 }
-                let over = launcher::choice(self.mouse);
-                if down {
-                    self.clicked = over;
-                } else if let Some(i) = self.clicked.take()
-                    && Some(i) == over
-                {
+                if let Some(i) = launcher::tile_click(&mut self.clicked, self.mouse, down) {
                     self.choice = i;
                     self.launch();
                 }
@@ -763,7 +758,10 @@ impl Arcade {
         };
         self.draw_pause_focus(&mut scene);
         #[cfg(not(target_arch = "wasm32"))]
-        if !self.in_vr() && self.controller.cursor && self.screen == Screen::Solitaire {
+        if !self.in_vr()
+            && self.controller.cursor
+            && (self.screen == Screen::Solitaire || self.layout() == "launcher")
+        {
             for axis in [Vec2::X, Vec2::Y] {
                 let (a, b) = (self.mouse - axis * 10., self.mouse + axis * 10.);
                 scene.beam(a, b, 6., 1000., 0x101f37);

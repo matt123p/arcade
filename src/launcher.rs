@@ -204,6 +204,16 @@ pub fn choice(pos: Vec2) -> Option<usize> {
     })
 }
 
+pub fn tile_click(pressed: &mut Option<usize>, pos: Vec2, down: bool) -> Option<usize> {
+    let over = choice(pos);
+    if down {
+        *pressed = over;
+        None
+    } else {
+        pressed.take().filter(|&i| Some(i) == over)
+    }
+}
+
 fn cards(c: &mut Canvas, f: &Fonts, x: f32) {
     for (dx, dy, angle, id) in [(-84., 20., -18., 0), (84., 20., 18., 25), (0., 0., -3., 26)] {
         let mut image = art::card_art(f, id, Theme::Night);
