@@ -85,10 +85,16 @@ const FLAG: usize = 10;
 const MINE: usize = 11;
 const HIT: usize = 12;
 const WRONG: usize = 13;
-const FOCUS: usize = 14;
+const FLAGGED_MINE: usize = 14;
+const FOCUS: usize = 15;
+
+fn sprite_x(n: usize) -> f32 {
+    // Fit all 16 tile sprites across the 1200-pixel atlas.
+    38. + 75. * n as f32
+}
 
 fn sprite(c: &mut Canvas, f: &Fonts, n: usize) {
-    let x = 40. + 80. * n as f32;
+    let x = sprite_x(n);
     let y = 204.;
     let face = rounded(x - 30., y - 30., 60., 60., 8.);
     if n == FOCUS {
@@ -126,6 +132,10 @@ fn sprite(c: &mut Canvas, f: &Fonts, n: usize) {
                     );
                 }
             }
+        }
+        FLAGGED_MINE => {
+            mine(c, x - 4., y + 4., 21.);
+            flag(c, x + 16., y - 15., 0.55);
         }
         MINE | HIT => mine(c, x, y, 24.),
         _ => {}
@@ -286,7 +296,7 @@ impl Reef {
             for i in 0..self.board.cells.len() {
                 let p = center(i);
                 let mut draw = |n: usize, scale: f32, alpha: f32| {
-                    let x = 40. + 80. * n as f32;
+                    let x = sprite_x(n);
                     s.overlay_piece(
                         [x - 32., 172., 64., 64.],
                         p - vec2(x, 204.),
@@ -336,10 +346,38 @@ impl Reef {
         match self.board.phase {
             Phase::Lost(n) if n == i => HIT,
             Phase::Lost(_) if cell.flagged && !cell.mine => WRONG,
-            Phase::Lost(_) if cell.mine && !cell.flagged => MINE,
+            Phase::Lost(_) | Phase::Won if cell.mine && cell.flagged => FLAGGED_MINE,
+            Phase::Lost(_) if cell.mine => MINE,
             _ if cell.flagged => FLAG,
             _ if cell.open => cell.clue as usize,
             _ => COVER,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flagged_mines_stay_hidden_until_the_board_is_revealed() {
+        let mut reef = Reef::new(184);
+        reef.board.phase = Phase::Playing;
+        reef.board.cells[0].mine = true;
+        reef.board.mark(0);
+        reef.board.mark(1);
+        reef.board.cells[2].mine = true;
+        reef.board.cells[3].mine = true;
+        assert_eq!(reef.sprite(0), FLAG);
+        assert_eq!(reef.sprite(1), FLAG);
+
+        reef.board.phase = Phase::Lost(2);
+        assert_eq!(reef.sprite(0), FLAGGED_MINE);
+        assert_eq!(reef.sprite(1), WRONG);
+        assert_eq!(reef.sprite(2), HIT);
+        assert_eq!(reef.sprite(3), MINE);
+
+        reef.board.phase = Phase::Won;
+        assert_eq!(reef.sprite(0), FLAGGED_MINE);
     }
 }
