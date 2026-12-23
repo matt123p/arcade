@@ -455,23 +455,8 @@ fn button(c: &mut Canvas, p: &Play, f: &Fonts, Control(b, x, y, w, label): Contr
 }
 
 fn header(c: &mut Canvas, p: &Play, f: &Fonts) {
-    c.dot(103., 41., 17., GOLD, 255);
-    c.poly(
-        &[
-            (76., 65.),
-            (97., 34.),
-            (108., 49.),
-            (114., 42.),
-            (132., 65.),
-        ],
-        0x0d2b38,
-    );
-    c.line(&[(76., 65.), (97., 34.), (116., 61.)], 2.3, GOLD, 255);
-    c.line(&[(108., 49.), (114., 42.), (132., 65.)], 2., GOLD, 255);
-    c.line(&[(86., 61.), (97., 45.), (104., 55.)], 1.7, GOLD, 255);
-    c.star(125., 30., 5., GOLD);
-    c.text(&f.serif, "Tiny Arcade", 223., 40., 27., WHITE, -0.6);
-    c.text(&f.sans, "SOLITAIRE", 222., 66., 11., GOLD, 4.6);
+    c.text(&f.serif, "Tiny Arcade", 166., 40., 27., WHITE, -0.6);
+    c.text(&f.sans, "SOLITAIRE", 166., 66., 11., GOLD, 4.6);
     for (x, name, val) in [
         (435., "TIME", timer(p.elapsed as u32)),
         (560., "MOVES", p.moves().to_string()),

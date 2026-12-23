@@ -159,12 +159,31 @@ impl HomeButton {
             if hot { GOLD } else { 0xa7ccc5 },
             if hot { 255 } else { 136 },
         );
-        for x in [-9., 1.] {
-            for y in [-9., 1.] {
-                c.fill(&rounded(p.x + x, p.y + y, 8., 8., 1.8), GOLD, 255);
-            }
+        arcade_mark(c, p, 1.);
+    }
+}
+
+fn arcade_mark(c: &mut Canvas, center: Vec2, scale: f32) {
+    for x in [-9., 1.] {
+        for y in [-9., 1.] {
+            let origin = center + vec2(x, y) * scale;
+            c.fill(
+                &rounded(origin.x, origin.y, 8. * scale, 8. * scale, 1.8 * scale),
+                GOLD,
+                255,
+            );
         }
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn icon() -> tiny_skia::Pixmap {
+    let mut icon = Canvas::new(128, 128, 8);
+    let frame = rounded(10., 10., 108., 108., 24.);
+    icon.gradient(&frame, 10., 118., &[(0., 0x274661), (1., NIGHT)]);
+    icon.stroke(&rounded(12., 12., 104., 104., 22.), 2., GOLD, 255);
+    arcade_mark(&mut icon, Vec2::splat(64.), 3.5);
+    icon.img
 }
 
 const TILE_W: f32 = 210.;
