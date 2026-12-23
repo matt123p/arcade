@@ -46,7 +46,7 @@ macro_rules! soundtrack {
     }
 }
 soundtrack! {
-    Launcher => "vintage", Some(clip!("vintage")), "Vintage Menu", "iamoneabe";
+    Launcher => "vintage_intro", Some(clip!("vintage")), "Vintage Menu", "iamoneabe";
     Solitaire => "snowland", Some(clip!("snowland")), "Snowland Town", "Matthew Pablo";
     Garage => "garage", Some(clip!("garage")), "Racing Game Menu", "MintoDog";
     Grid => "grid", None, "Start Grid", "MintoDog";
@@ -69,10 +69,10 @@ soundtrack! {
     RoadwayClimax => "hot_fast", Some(clip!("hot_fast")), "Hot Roadway · Climax", "MintoDog";
     Prism => "techno", Some(clip!("techno")), "Techno DRIVE!!!", "Centurion_of_war";
     Bossa => "bossa", Some(clip!("bossa")), "Bossa Antigua", "Kevin MacLeod";
-    NeonUnderworld => "neon_underworld", Some(clip!("neon_underworld")), "Neon Underworld", "Punch Deck";
-    Adrift => "adrift", Some(clip!("adrift")), "Adrift Among Infinite Stars", "Scott Buckley";
-    Hitman => "hitman", Some(clip!("hitman")), "Hitman", "Kevin MacLeod";
-    ColdFunk => "cold_funk", Some(clip!("cold_funk")), "Cold Funk", "Kevin MacLeod";
+    NeonUnderworld => "neon_underworld_intro", Some(clip!("neon_underworld")), "Neon Underworld", "Punch Deck";
+    Adrift => "adrift_intro", Some(clip!("adrift")), "Adrift Among Infinite Stars", "Scott Buckley";
+    Hitman => "hitman_intro", Some(clip!("hitman")), "Hitman", "Kevin MacLeod";
+    ColdFunk => "cold_funk_intro", Some(clip!("cold_funk")), "Cold Funk", "Kevin MacLeod";
 }
 
 /// Games without a title screen get one short credit per app session.
@@ -408,10 +408,50 @@ mod tests {
                     start.unwrap().unsigned_abs() < 1000 && last.unsigned_abs() < 1000,
                     "{theme:?} edge {start:?} {last}"
                 );
+                // These edits crossfade into the opening phrase in the repeat's
+                // tail. Check decoded frame counts to catch padding at either seam.
+                let frames = match theme {
+                    Theme::NeonUnderworld => Some((2_227_770, 8_912_842)),
+                    Theme::ColdFunk => Some((749_235, 11_340_000)),
+                    Theme::Hitman => Some((2_651_342, 5_159_910)),
+                    Theme::Adrift => Some((3_287_209, 12_000_826)),
+                    Theme::Launcher => Some((2_115_723, 9_878_400)),
+                    _ => None,
+                };
+                if let Some((intro, loop_len)) = frames {
+                    assert_eq!(
+                        samples,
+                        2 * if bytes == first { intro } else { loop_len },
+                        "{theme:?}"
+                    );
+                }
                 count += 1;
             }
         }
-        assert_eq!(count, 32);
+        assert_eq!(count, 37);
+    }
+
+    #[test]
+    fn neon_underworld_repeats_the_full_volume_section() {
+        let (intro, repeat) = Theme::NeonUnderworld.clips();
+        let repeat = repeat.unwrap();
+        // Compare the first four seconds of the two clips, using the game decoder.
+        let energy = |clip: Clip| {
+            let mut reader = OggStreamReader::new(Cursor::new(clip)).unwrap();
+            let mut remaining = 4 * RATE as usize * 2;
+            let mut sum = 0.;
+            while remaining > 0 {
+                let packet = reader.read_dec_packet_itl().unwrap().unwrap();
+                let n = remaining.min(packet.len());
+                sum += packet[..n]
+                    .iter()
+                    .map(|&s| f64::from(s).powi(2))
+                    .sum::<f64>();
+                remaining -= n;
+            }
+            sum
+        };
+        assert!(energy(repeat) > 4. * energy(intro));
     }
 
     #[test]

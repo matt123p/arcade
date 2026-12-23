@@ -13,24 +13,29 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700069
 
 ## Volt Vixen
 Neon Underworld — Punch Deck · CC BY 3.0
+The intro plays once. The 80-bar loop uses a 150 ms crossfade.
 https://soundcloud.com/punch-deck
 Royalty Free Music by https://www.free-stock-music.com
 https://www.free-stock-music.com/punch-deck-neon-underworld.html
 
 ## Comet Quarry
 Adrift Among Infinite Stars — Scott Buckley · CC BY 4.0
+The intro plays once. The loop uses a 5 s crossfade.
 https://www.scottbuckley.com.au/library/adrift-among-infinite-stars/
 
 ## Ember Ferry
 Hitman — Kevin MacLeod (incompetech.com) · CC BY 4.0
+The intro plays once. The loop uses a 340 ms crossfade.
 https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300013
 
 ## Orchard Coil
 Cold Funk — Kevin MacLeod (incompetech.com) · CC BY 4.0
+The intro plays once. The loop uses a 1 s crossfade.
 https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100499
 
 ## Launcher
 Vintage Menu — iamoneabe · CC0 1.0
+The intro plays once. The loop uses a 2 s crossfade.
 https://opengameart.org/content/vintage-menu
 
 ## Moonridge Solitaire
