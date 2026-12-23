@@ -440,6 +440,9 @@ impl Cabinet {
                     );
                 } else {
                     self.world.respawn();
+                    if self.kind == Kind::Volt {
+                        self.countdown = volt::COUNTDOWN;
+                    }
                 }
             }
             return;

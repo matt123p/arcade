@@ -1211,6 +1211,45 @@ mod tests {
     }
 
     #[test]
+    fn losing_a_life_counts_down_before_flight_resumes() {
+        let mut c = Cabinet::new(Kind::Volt, 1);
+        c.start();
+        for _ in 0..COUNTDOWN {
+            c.step();
+        }
+        let World::Volt(v) = &mut c.world else {
+            unreachable!()
+        };
+        v.grace = 0.;
+        v.hostile.push(Shot {
+            p: v.jet,
+            velocity: Vec2::ZERO,
+        });
+        c.step();
+        assert_eq!(c.lives, 2);
+        assert!(c.hit.is_some());
+        assert_eq!(c.countdown, 0);
+        let played = c.played_ticks;
+        for _ in 0..super::super::TICKS_PER_SECOND {
+            c.step();
+            if c.hit.is_none() {
+                break;
+            }
+        }
+        assert_eq!(c.countdown, COUNTDOWN);
+        for _ in 0..COUNTDOWN {
+            c.step();
+        }
+        assert_eq!(c.played_ticks, played);
+        let World::Volt(v) = &c.world else {
+            unreachable!()
+        };
+        assert_eq!(v.grace, 2.5);
+        c.step();
+        assert_eq!(c.played_ticks, played + 1);
+    }
+
+    #[test]
     fn gun_upgrades_never_absorb_alien_contact() {
         for simultaneous in [false, true] {
             let mut v = Flight::new(1);

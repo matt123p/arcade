@@ -101,14 +101,6 @@ fn marquee(c: &mut Canvas) {
             }
         }
     }
-    for (x, y, r, col) in [
-        (343., 47., 10., PINK),
-        (317., 88., 6., GOLD),
-        (841., 107., 6., MINT),
-        (561., 26., 6., PINK),
-    ] {
-        c.star(x, y, r, col);
-    }
 }
 
 // A pair of tabletop arcade cabinets flank the music controls.
@@ -125,7 +117,7 @@ fn cabinet(c: &mut Canvas, x: f32, trim: u32, side: u32) {
     block(c, -40., 0., 80., 19., trim);
     block(c, -34., 5., 68., 9., dark);
     for i in 0..5 {
-        block(c, -27. + i as f32 * 12., 7., 6., 5., GOLD);
+        block(c, -27. + i as f32 * 12., 7., 6., 5., 0x594057);
     }
     for dx in [-36., 30.] {
         block(c, dx, 24., 6., 42., trim);
@@ -335,15 +327,6 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
             .pre_translate(-x, -525.);
         if i == 0 {
             c.dot(x - 136., 302., 44., 0xffe3a0, 255);
-            for (u, v) in [
-                (-45., 258.),
-                (-206., 331.),
-                (166., 252.),
-                (96., 276.),
-                (210., 323.),
-            ] {
-                c.star(x + u, v, 5., 0xffefbd);
-            }
             for side in [-1., 1.] {
                 c.poly(
                     &[
@@ -534,30 +517,111 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
     gpu.circuit(&highlights.img);
 }
 
+// Keep the static artwork cached. Only the moving lights need new geometry.
+fn sparkle(s: &mut Scene, p: Vec2, size: f32, tint: u32, phase: f32) {
+    let pulse = (0.5 + 0.5 * phase.sin()).powi(2);
+    let radius = size * (0.32 + 0.88 * pulse);
+    s.light(p, radius * 2.4, -90., tint, 0.36 * pulse);
+    for axis in [Vec2::X, Vec2::Y, -Vec2::X, -Vec2::Y] {
+        let tip = p + axis * radius;
+        let shoulder = p + axis * radius * 0.19;
+        let edge = axis.perp() * radius * 0.19;
+        for v in [tip, p] {
+            s.triangle(
+                [v, shoulder + edge, shoulder - edge].map(|v| v.extend(50.)),
+                crate::model::color(tint, 1.),
+            );
+        }
+    }
+    s.light(p, radius * 0.48, 100., PAPER, pulse);
+}
+
+fn twinkle(s: &mut Scene, t: f32) {
+    for (i, (x, y, size, tint)) in [
+        (343., 47., 12., PINK),
+        (317., 88., 8., GOLD),
+        (841., 107., 9., MINT),
+        (561., 26., 7., PINK),
+        (207., 65., 7., MINT),
+        (253., 118., 5., VIOLET),
+        (713., 124., 5., GOLD),
+        (1094., 116., 6., PINK),
+        (405., 117., 6., MINT),
+        (794., 24., 6., VIOLET),
+        (245., 688., 8., MINT),
+        (951., 713., 9., GOLD),
+        (79., 742., 6., GOLD),
+        (1120., 684., 7., PINK),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let phase = t * (2.3 + 0.43 * (i % 4) as f32) + i as f32 * 2.4;
+        sparkle(s, vec2(x, y), size, tint, phase);
+    }
+}
+
 fn cabinet_lights(s: &mut Scene, t: f32) {
-    for (x, phase, tint) in [(151., 0., PINK), (1049., 2., MINT)] {
-        let beat = t + phase;
-        let gaze = 3. * (beat * 1.75).sin();
-        let eye = if (beat + 0.6) % 4. < 0.14 { 0.5 } else { 3. };
+    for (x, offset, tint) in [(151., 0., PINK), (1049., 1.65, MINT)] {
+        let beat = t + offset;
+        let gaze = 4. * (beat * 1.75).sin();
+        // Close the eyes into horizontal lines, holding them shut for a few frames.
+        let blink = (2. - ((beat % 3.6) - 1.).abs() * 10.).clamp(0., 1.);
+        let axis = if blink < 0.5 {
+            Vec2::Y * 3.5 * (1. - 2. * blink)
+        } else {
+            Vec2::X * 4. * (2. * blink - 1.)
+        };
         for dx in [-10., 10.] {
             let p = vec2(x + dx + gaze, 694.);
-            s.beam(p - Vec2::Y * eye, p + Vec2::Y * eye, 5., 100., tint);
+            s.beam(p - axis, p + axis, 5. - 2. * blink, 100., tint);
         }
-        s.beam(
-            vec2(x - 4. + gaze, 705.),
-            vec2(x + 4. + gaze, 705.),
-            3.,
-            100.,
-            tint,
+        let mouth = vec2(x + gaze, 705.);
+        s.beam(mouth - Vec2::X * 4., mouth + Vec2::X * 4., 3., 100., tint);
+        for side in [-1., 1.] {
+            s.beam(
+                mouth + vec2(side * 4., 0.),
+                mouth + vec2(side * 6., -2.),
+                3.,
+                100.,
+                tint,
+            );
+        }
+        // A running light sweeps back and forth across each cabinet.
+        let chase = 2. + 2. * (beat * 3.).sin();
+        for i in 0..5 {
+            let power = (1. - (i as f32 - chase).abs() * 0.75).max(0.);
+            let p = vec2(x - 24. + 12. * i as f32, 664.5);
+            s.light(p, 12., -90., GOLD, power * 0.5);
+            crate::model::streak(
+                s,
+                p - 3. * Vec2::X,
+                p + 3. * Vec2::X,
+                5.,
+                100.,
+                crate::model::color(GOLD, power),
+            );
+        }
+    }
+}
+
+fn bubbles(s: &mut Scene, x: f32, t: f32) {
+    for i in 0..8 {
+        let u = (t * (0.2 + 0.025 * (i % 3) as f32) + i as f32 / 8.).fract();
+        let p = vec2(
+            x + (i * 73 % 174) as f32 - 87. + 4. * (t * 2. + i as f32).sin(),
+            442. - 124. * u,
         );
-        let bulb = (beat * 5.) as i32 % 5;
-        s.light(
-            vec2(x - 24. + 12. * bulb as f32, 664.),
-            12.,
-            -90.,
-            GOLD,
-            0.6,
+        let r = 2.5 + (i % 3) as f32;
+        let fade = (u * (1. - u) * 6.).min(1.);
+        crate::model::ring(
+            s,
+            p,
+            Vec2::splat(r),
+            50.,
+            crate::model::color(MINT, fade * 0.4),
         );
+        s.light(p - Vec2::splat(r * 0.55), 2.5, 100., PAPER, fade);
     }
 }
 
@@ -565,8 +629,9 @@ pub fn scene(w: u32, h: u32, t: f32, selected: usize) -> Scene {
     let mut scene = Scene::arcade(w, h, false);
     let center = tile(selected) + vec2(0., TILE_H * 0.5);
     scene.circuit_piece(center, vec2(TILE_W + 8., TILE_H + 8.));
+    twinkle(&mut scene, t);
     cabinet_lights(&mut scene, t);
-    for i in 1..crate::Arcade::GAMES.len() {
+    for i in 0..crate::Arcade::GAMES.len() {
         let Vec2 { x, y } = tile(i);
         let scale = match i {
             1 => 0.81,
@@ -574,11 +639,25 @@ pub fn scene(w: u32, h: u32, t: f32, selected: usize) -> Scene {
             _ => 1.,
         };
         scene.thumbnail(vec2(x, y + 76.), scale, |s| match i {
+            0 => {
+                for (i, (dx, dy)) in [(-80., -27.), (-20., -56.), (32., -46.), (80., -22.)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    sparkle(
+                        s,
+                        vec2(x + dx, 380. + dy),
+                        4.5,
+                        GOLD,
+                        t * 3. + i as f32 * 2.,
+                    );
+                }
+            }
             1 => crate::shooter::attract(s, x, t),
             2 => crate::climb::attract(s, x, t),
             3 => crate::crossing::attract(s, x, t),
             4 => crate::cabinets::volt::attract(s, x, t),
-            9 => (),
+            9 => bubbles(s, x, t),
             5 => crate::prism::attract(s, x, t),
             _ => crate::cabinets::attract(s, crate::cabinets::Kind::ALL[i - 6], x, t),
         });
