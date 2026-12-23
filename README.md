@@ -6,6 +6,8 @@ Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
 
+Choose **Fullscreen** beside **About** on the launcher, then **Exit fullscreen** to return to a window. In the desktop app, **F11** also toggles fullscreen during a game. The browser version shows the button when the browser allows fullscreen.
+
 Click the GitHub icon on the home screen to open the [source repository](https://github.com/matt123p/arcade).
 
 Press **Esc** during play and choose **Quit Game** to end the current run or deal and return to the launcher. High scores and settings are kept.

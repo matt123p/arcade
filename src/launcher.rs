@@ -194,7 +194,14 @@ pub fn music_button(p: Vec2) -> Option<Change> {
         .find(|&(x, w, _)| hit(p, x, 670., w, 44.))
         .map(|(_, _, action)| action)
 }
-pub fn draw(gpu: &crate::Gpu, music: Settings) {
+const FULLSCREEN_X: f32 = 938.;
+const FULLSCREEN_WIDTH: f32 = 144.;
+
+pub fn fullscreen_button(p: Vec2) -> bool {
+    hit(p, FULLSCREEN_X, 64., FULLSCREEN_WIDTH, 44.)
+}
+
+pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
     let f = &gpu.fonts;
     // Games replace the circuit texture on entry. In the launcher it holds
     // transparent selection frames, so changing tiles needs only one quad.
@@ -220,6 +227,21 @@ pub fn draw(gpu: &crate::Gpu, music: Settings) {
             .pre_scale(scale, scale),
         None,
     );
+    if let Some(active) = fullscreen {
+        crate::about::button(
+            &mut c,
+            f,
+            if active {
+                "Exit fullscreen"
+            } else {
+                "Fullscreen"
+            },
+            FULLSCREEN_X,
+            64.,
+            FULLSCREEN_WIDTH,
+            active,
+        );
+    }
     crate::about::button(&mut c, f, "About", 1085., 64., 122., false);
     c.text(
         &f.sans,
@@ -660,6 +682,7 @@ mod tests {
                     let p = tile + vec2(x, y) * super::tile_scale(i);
                     assert_eq!(super::choice(p), Some(i));
                     assert!(super::music_button(p).is_none());
+                    assert!(!super::fullscreen_button(p));
                 }
             }
         }

@@ -71,6 +71,8 @@ struct Arcade {
     about: about::About,
     choice: usize,
     clicked: Option<usize>,
+    fullscreen_pressed: bool,
+    fullscreen: Option<bool>,
     mouse: Vec2,
     #[cfg(target_arch = "wasm32")]
     touch_id: Option<u64>,
@@ -126,6 +128,8 @@ impl Arcade {
             about: Default::default(),
             choice: 0,
             clicked: None,
+            fullscreen_pressed: false,
+            fullscreen: None,
             mouse: Vec2::splat(-500.),
             #[cfg(target_arch = "wasm32")]
             touch_id: None,
@@ -304,6 +308,42 @@ impl Arcade {
             Screen::Cabinet(k) => self.cabinets[k as usize].pointer(p),
         }
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn fullscreen_state(&self) -> Option<bool> {
+        Some(self.window.fullscreen().is_some())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn toggle_fullscreen(&self) {
+        let mode = self
+            .window
+            .fullscreen()
+            .is_none()
+            .then_some(winit::window::Fullscreen::Borderless(None));
+        self.window.set_fullscreen(mode);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn fullscreen_state(&self) -> Option<bool> {
+        let document = web_sys::window()?.document()?;
+        document
+            .fullscreen_enabled()
+            .then(|| document.fullscreen_element().is_some())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn toggle_fullscreen(&self) {
+        let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+            return;
+        };
+        if document.fullscreen_element().is_some() {
+            document.exit_fullscreen();
+        } else if let Some(root) = document.document_element() {
+            // Keep the touch controls and settings dialog alongside the canvas.
+            let _ = root.request_fullscreen();
+        }
+    }
+
     fn mouse(&mut self, down: bool, right: bool) {
         match self.screen {
             Screen::Launcher if !right => {
@@ -314,6 +354,14 @@ impl Arcade {
                     return;
                 }
                 if self.about.open {
+                    return;
+                }
+                let fullscreen =
+                    self.fullscreen.is_some() && launcher::fullscreen_button(self.mouse);
+                if down {
+                    self.fullscreen_pressed = fullscreen;
+                } else if std::mem::take(&mut self.fullscreen_pressed) && fullscreen {
+                    self.toggle_fullscreen();
                     return;
                 }
                 let music = launcher::music_button(self.mouse);
@@ -372,6 +420,13 @@ impl Arcade {
     }
     fn key(&mut self, code: KeyCode, logical: Key, down: bool) {
         use KeyCode::*;
+        #[cfg(not(target_arch = "wasm32"))]
+        if code == F11 {
+            if down {
+                self.toggle_fullscreen();
+            }
+            return;
+        }
         if code == F3 {
             if down {
                 self.fps = self.fps.is_none().then(fps::Counter::default);
@@ -554,13 +609,17 @@ impl Arcade {
                 )
             }
             Screen::Launcher => {
-                if std::mem::take(&mut self.dirty) {
-                    launcher::draw(&self.gpu, self.music);
+                // Escape or the window manager can also leave fullscreen.
+                let fullscreen = self.fullscreen_state();
+                if std::mem::take(&mut self.dirty) || self.fullscreen != fullscreen {
+                    self.fullscreen = fullscreen;
+                    launcher::draw(&self.gpu, self.music, fullscreen);
                 }
                 (
                     launcher::scene(w, h, self.time, self.choice),
                     launcher::choice(self.mouse).is_some()
                         || launcher::music_button(self.mouse).is_some()
+                        || (fullscreen.is_some() && launcher::fullscreen_button(self.mouse))
                         || self.about.target(self.mouse).is_some(),
                 )
             }
@@ -942,7 +1001,7 @@ fn preview(file: &str, args: &[String]) {
             reef::Reef::preview(level).render(&gpu, 1200, 800)
         }
         Some("launcher") => {
-            launcher::draw(&gpu, music::Settings::default());
+            launcher::draw(&gpu, music::Settings::default(), Some(false));
             launcher::scene(1200, 800, 1., 0)
         }
         Some(mode @ ("volt" | "quarry" | "ferry" | "cargo" | "coil")) => {
