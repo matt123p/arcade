@@ -7,6 +7,8 @@ use crate::{
 };
 use glam::{Vec2, vec2};
 use tiny_skia::{FillRule, FilterQuality, Mask, PixmapPaint, Transform};
+pub const SOURCE_CENTER: Vec2 = vec2(110., 60.);
+pub const SOURCE_SIZE: f32 = 48.;
 pub const PAPER: u32 = 0xfffae8;
 pub const GOLD: u32 = 0xffda80;
 pub const MINT: u32 = 0x69eed7;
@@ -199,18 +201,34 @@ pub fn draw(gpu: &crate::Gpu, music: Settings) {
     let mut highlights = Canvas::new(1200, 800, 2);
     let mut c = Canvas::new(1200, 800, 2);
     background(&mut c);
-    crate::about::button(&mut c, f, "GitHub source    ", 140., 64., 172., false);
-    c.line(&[(196., 69.), (206., 59.)], 1.8, MINT, 255);
-    c.line(&[(197., 59.), (206., 59.), (206., 68.)], 1.8, MINT, 255);
+    // GitHub's official white Invertocat includes the surrounding clear space.
+    let mark = tiny_skia::Pixmap::decode_png(include_bytes!(
+        "../assets/GitHub_Invertocat_White_Clearspace.png"
+    ))
+    .unwrap();
+    let scale = SOURCE_SIZE / mark.width() as f32;
+    let origin = SOURCE_CENTER - Vec2::splat(SOURCE_SIZE / 2.);
+    c.img.draw_pixmap(
+        0,
+        0,
+        mark.as_ref(),
+        &PixmapPaint {
+            quality: FilterQuality::Bicubic,
+            ..Default::default()
+        },
+        c.t.pre_translate(origin.x, origin.y)
+            .pre_scale(scale, scale),
+        None,
+    );
     crate::about::button(&mut c, f, "About", 1085., 64., 122., false);
     c.text(
         &f.sans,
         concat!("Build ", env!("MOONRIDGE_BUILD")),
-        140.,
-        105.,
-        14.,
+        SOURCE_CENTER.x,
+        96.,
+        11.,
         MUTED,
-        0.5,
+        0.2,
     );
     let base = c.t;
     c.t = base
@@ -479,22 +497,8 @@ pub fn draw(gpu: &crate::Gpu, music: Settings) {
             edge,
             0.32,
         );
-        for (layer, width, border, badge, digit) in [
-            (&mut c, 1.8, 0x7c95b6, INK, PAPER),
-            (&mut highlights, 4., edge, edge, INK),
-        ] {
-            layer.stroke(&frame, width, border, 255);
-            layer.dot(x - 82., y + 23., 15., badge, 255);
-            layer.text(
-                &f.sans,
-                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "M"][i],
-                x - 82.,
-                y + 23.,
-                16.,
-                digit,
-                0.,
-            );
-        }
+        c.stroke(&frame, 1.8, 0x7c95b6, 255);
+        highlights.stroke(&frame, 4., edge, 255);
     }
     c.t = base;
     let accent = if music.volume() == 0 { MUTED } else { MINT };
@@ -541,19 +545,10 @@ pub fn draw(gpu: &crate::Gpu, music: Settings) {
     }
     c.text(
         &f.sans,
-        "Click a game to play    ·    Arrow keys to choose    ·    Return to launch",
+        "Click or tap a game    ·    Arrow keys to choose    ·    Return to launch",
         600.,
-        730.,
+        741.,
         17.,
-        MUTED,
-        0.,
-    );
-    c.text(
-        &f.sans,
-        "In any game    ·    0  Music on / off    ·    − / +  Volume    ·    M  Effects    ·    F3  FPS",
-        600.,
-        764.,
-        14.,
         MUTED,
         0.,
     );

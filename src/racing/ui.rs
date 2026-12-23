@@ -1,5 +1,5 @@
 use super::pinball::{ANIMAL_POINTS, HIT_POINTS, LAMP_POINTS, PAD_POINTS, SPRING_POINTS};
-use super::{Action, Rally, Stage, TRACKS, desk, finish, race::*};
+use super::{Action, Device, Rally, Stage, TRACKS, desk, finish, race::*};
 use crate::{canvas::*, launcher::*};
 use Action::*;
 use glam::Vec2;
@@ -28,11 +28,13 @@ fn buttons(r: &Rally) -> Vec<Button> {
                     969.,
                     169.,
                     218.,
-                    &format!("Rivals   ·   {:?}   ·   D", r.difficulty),
+                    &format!("Rivals   ·   {:?}   ·   R", r.difficulty),
                 );
             }
-            for i in 0..4 {
-                let x = 204. + 264. * i as f32;
+            if r.setups().len() > 1 {
+                add(Devices, 161., 169., 194., "Switch devices");
+            }
+            for i in 0..r.capacity() {
                 add(
                     Count(i + 1),
                     502. + 65. * i as f32,
@@ -40,8 +42,6 @@ fn buttons(r: &Rally) -> Vec<Button> {
                     54.,
                     &(i + 1).to_string(),
                 );
-                add(Vehicle(i, 3), x - 88., 425., 41., "‹");
-                add(Vehicle(i, 1), x + 88., 425., 41., "›");
             }
             add(Track(TRACKS.len() - 1), 120., 602., 52., "‹");
             add(Track(1), 414., 602., 52., "›");
@@ -56,12 +56,18 @@ fn buttons(r: &Rally) -> Vec<Button> {
                     "Auto gas off"
                 },
             );
-            add(Start, 940., 602., 304., "Start race");
+            if r.touch_driver() {
+                add(Vehicle(0, NAMES.len() - 1), 116., 425., 42., "‹");
+                add(Vehicle(0, 1), 292., 425., 42., "›");
+                add(Ready(0), 940., 602., 304., "Ready");
+            }
         }
         Stage::Driving => add(Pause, 1120., 39., 116., "Pause"),
         Stage::Pause => {
-            add(Pause, 600., 333., 280., "Resume");
-            add(Start, 600., 394., 280., "Restart race");
+            if r.missing_pad().is_none() {
+                add(Pause, 600., 333., 280., "Resume");
+                add(Start, 600., 394., 280., "Restart race");
+            }
             add(Garage, 600., 455., 280., "Garage");
             add(Sound, 600., 516., 280., sound);
             add(Home, 600., 577., 280., "Quit Game");
@@ -96,8 +102,14 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
     }
     c.text(&f.serif, "Pocket Rally", 600., 68., 48., PAPER, -1.2);
     c.text(&f.sans, "LOCAL PLAYERS", 367., 169., 15., MUTED, 1.6);
+    if r.setups().len() > 1 {
+        c.text(&f.sans, "Tab  /  Y", 161., 204., 12., MUTED, 0.7);
+    }
+    if r.devices.pads[0].is_some() {
+        c.text(&f.sans, "↑ / ↓ on pad", 367., 196., 12., MUTED, 0.);
+    }
     c.label(&f.sans, "3 laps", 769., 169., 17., GOLD);
-    for i in 0..4 {
+    for (i, model) in r.grid_models().into_iter().enumerate() {
         let x = 204. + 264. * i as f32;
         let color = PAINT[i];
         let frame = rounded(x - 122., 222., 244., 298., 21.);
@@ -112,16 +124,37 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
             format!("CPU {}", i + 1)
         };
         c.text(&f.sans, &player, x, 256., 15., INK, 1.2);
-        c.text(&f.sans, NAMES[r.models[i]], x, 425., 20., PAPER, 0.);
-        c.text(
-            &f.sans,
-            if i < r.players { KEYS[i] } else { "Computer" },
-            x,
-            482.,
-            17.,
-            MUTED,
-            0.4,
-        );
+        c.text(&f.sans, NAMES[model], x, 425., 20., PAPER, 0.);
+        c.text(&f.sans, &r.label(i), x, 460., 15., MUTED, 0.);
+        let (pick, back) = match r.seats[i] {
+            Device::Wasd => ("A / D    ·    W ready", "S to change"),
+            Device::Arrows => ("← / →    ·    ↑ ready", "↓ to change"),
+            Device::Pad(_) => ("← / →    ·    A ready", "B to change"),
+            Device::Touch => ("Tap ‹  › to choose", ""),
+            Device::Cpu => ("Random pick", ""),
+        };
+        if r.ready[i] {
+            c.fill(&rounded(x - 100., 478., 200., 30., 12.), MINT, 255);
+            c.text(
+                &f.sans,
+                &format!("READY   ·   {back}"),
+                x,
+                493.,
+                14.,
+                INK,
+                0.,
+            );
+        } else {
+            c.text(
+                &f.sans,
+                pick,
+                x,
+                492.,
+                15.,
+                if i < r.players { color } else { MUTED },
+                0.,
+            );
+        }
     }
     c.text(
         &f.sans,
@@ -153,11 +186,32 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
     );
     c.text(&f.sans, "THROTTLE", 602., 554., 13., MUTED, 1.8);
     let hint = match course.ramps.len() {
-        0 => "READY?",
+        0 => "FLAT COURSE",
         1 => "1 JUMP PER LAP",
         _ => "2 JUMPS PER LAP",
     };
     c.text(&f.sans, hint, 940., 554., 13., GOLD, 1.8);
+    if !r.touch_driver() {
+        let ready = r.ready.iter().filter(|&&b| b).count();
+        c.text(
+            &f.sans,
+            &format!("{ready} / {} ready", r.players),
+            940.,
+            595.,
+            25.,
+            MINT,
+            0.,
+        );
+        c.text(
+            &f.sans,
+            "Race starts when everyone is ready",
+            940.,
+            625.,
+            15.,
+            MUTED,
+            0.,
+        );
+    }
     for &ramp in &course.ramps {
         let (p, _) = course.sample(ramp);
         c.dot(
@@ -265,13 +319,13 @@ fn racing(c: &mut Canvas, r: &Rally, f: &Fonts) {
     c.label(&f.sans, TRACKS[r.course].name, 16., 777., 15., GOLD);
     for i in 0..r.players {
         let x = 666. + (i as f32 - (r.players - 1) as f32 / 2.) * 232.;
-        c.dot(x - 79., 777., 7., PAINT[i], 255);
+        c.dot(x - 104., 777., 7., PAINT[i], 255);
         c.text(
             &f.sans,
-            &format!("P{}    {}", i + 1, KEYS[i]),
+            &format!("P{}    {}", i + 1, r.label(i)),
             x,
             777.,
-            16.,
+            14.,
             PAPER,
             0.5,
         );
@@ -311,7 +365,28 @@ fn racing(c: &mut Canvas, r: &Rally, f: &Fonts) {
                     GOLD,
                     0.,
                 );
-            c.text(&f.sans, "Esc to resume", 600., 664., 14., MUTED, 0.);
+            if let Some(id) = r.missing_pad() {
+                c.text(
+                    &f.sans,
+                    &format!("Reconnect joystick {}", id + 1),
+                    600.,
+                    346.,
+                    24.,
+                    MINT,
+                    0.,
+                );
+                c.text(
+                    &f.sans,
+                    "Or return to the garage to change devices",
+                    600.,
+                    388.,
+                    16.,
+                    PAPER,
+                    0.,
+                );
+            } else {
+                c.text(&f.sans, "Esc to resume", 600., 664., 14., MUTED, 0.);
+            }
         }
         _ => {}
     }
@@ -331,7 +406,7 @@ pub(super) fn draw(r: &Rally, f: &Fonts) -> Pixmap {
         let selected = action == Count(r.players) || action == Auto && r.auto;
         let main = matches!(
             (r.stage, action),
-            (Stage::Garage, Start) | (Stage::Pause, Pause) | (_, NextRace)
+            (Stage::Garage, Ready(_)) | (Stage::Pause, Pause) | (_, NextRace)
         );
         let h = button_height(r);
         let shape = rounded(x - w / 2., y - h / 2., w, h, 13.);

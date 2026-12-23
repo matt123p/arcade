@@ -12,7 +12,6 @@ pub const WIDTH: f32 = 67.;
 pub const STEP: f32 = 1. / 120.;
 pub const NAMES: [&str; 4] = ["Roadster", "Tank", "Buggy", "Pickup"];
 pub const PAINT: [u32; 4] = [0xff473b, 0x268bff, 0xffbc19, 0x1ccb91];
-pub const KEYS: [&str; 4] = ["Arrows", "W A S D", "I J K L", "T F G H"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Power {

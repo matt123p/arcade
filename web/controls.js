@@ -1,14 +1,16 @@
 // Bind virtual controls to the same inputs as the keyboard. Each layout
 // lists the bottom, left and top face buttons, in that order.
 const layouts = {
-  launcher: [['Play', 'Enter'], ['About', 'KeyA']],
+  launcher: [['Play', 'Enter'], ['About', 'ContextMenu']],
   about: [['Next', 'ArrowRight'], ['Section', 'Tab']],
   scores: [['OK', 'Enter']],
   cards: [['Select', 'Click'], ['Draw', 'Space'], ['Undo', 'KeyZ']],
+  garage: [['Ready', 'Space']],
   race: [['Start', 'Space']],
   driving: [['Gas', 'ArrowUp'], ['Brake', 'ArrowDown']],
   paused: [['Resume', 'Enter']],
   resume: [['Resume', 'Enter']],
+  'cards-paused': [['Resume', 'Enter']],
   shooter: [['Fire', 'Space']],
   climb: [['Jump', 'Space']],
   crossing: [['Start', 'Space']],
@@ -21,7 +23,7 @@ const layouts = {
 const preference = 'moonridge:joystick';
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 
-export function installControls(canvas) {
+export function installControls(canvas, rallyDevices) {
   const controls = document.querySelector('#controls');
   const settings = document.querySelector('#settings');
   const dialog = document.querySelector('#controller-settings');
@@ -38,6 +40,8 @@ export function installControls(canvas) {
   const mobile = navigator.userAgentData?.mobile ||
     /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let keyboard = !mobile;
+  window.addEventListener('keydown', e => { if (e.isTrusted) keyboard = true; });
   toggle.parentElement.hidden = !mobile;
   toggle.checked = mobile;
   try { toggle.checked = mobile && localStorage.getItem(preference) !== 'off'; } catch {}
@@ -52,7 +56,9 @@ export function installControls(canvas) {
 
   function display() {
     controls.hidden = !mobile && !connected;
-    pad.hidden = !mobile || !toggle.checked;
+    pad.hidden = !mobile || !toggle.checked ||
+      (['garage','driving','resume','race'].includes(mode) && canvas.dataset.rallyTouch === 'off') ||
+      ['launcher', 'about', 'cards', 'cards-paused'].includes(mode);
     controls.classList.toggle('compact', pad.hidden);
     document.body.classList.toggle('pad-on', !pad.hidden);
     settings.classList.toggle('connected', !!connected);
@@ -77,7 +83,9 @@ export function installControls(canvas) {
       }));
       return;
     }
-    const key = code === 'Space' ? ' ' : code.startsWith('Key') ? code.slice(3).toLowerCase() : code;
+    const touchDrive = ['garage','driving'].includes(mode) && (code.startsWith('Arrow') || code === 'Space');
+    const key = code === 'ContextMenu' || touchDrive ? 'Unidentified' :
+      code === 'Space' ? ' ' : code.startsWith('Key') ? code.slice(3).toLowerCase() : code;
     canvas.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup',
       {code, key, bubbles: true, cancelable: true}));
   }
@@ -108,13 +116,14 @@ export function installControls(canvas) {
 
   function layout() {
     const name = canvas.dataset.controls || 'launcher';
-    if (name === mode) return;
+    if (name === mode) { display(); return; }
     if (mode) reset();
     mode = name;
+    display();
     const actions = layouts[mode];
     codes = actions.map(action => action[1]);
-    if (mode !== 'launcher' && mode !== 'resume') codes[3] = 'Escape';
-    const start = ['launcher', 'paused', 'resume', 'race'].includes(mode) ? 'Enter' : 'Escape';
+    if (!['launcher', 'resume', 'cards-paused'].includes(mode)) codes[3] = 'Escape';
+    const start = ['launcher', 'paused', 'resume', 'cards-paused', 'race'].includes(mode) ? 'Enter' : 'Escape';
     // Standard gamepad order: A/B/X/Y, shoulders, triggers, Select, Start.
     const hasScores = ['shooter', 'climb', 'crossing', 'prism', 'volt', 'flight', 'coil', 'cards'].includes(mode);
     const select = hasScores ? 'KeyL' : undefined;
@@ -125,13 +134,14 @@ export function installControls(canvas) {
       button.textContent = i < 3 ? actions[i]?.[0] :
         mode === 'paused' ? 'Arcade' : ['about','scores','race'].includes(mode) ? 'Back' : 'Pause';
     });
+    if (mode === 'garage') buttons[3].textContent = 'Back';
     buttons[0].classList.toggle('solo', actions.length === 1);
-    document.querySelector('#bindings').textContent = actions.map(([name], i) =>
+    document.querySelector('#bindings').textContent = mode === 'garage' ?
+      '← / → · Car     ↑ / ↓ · Players\nA · Ready     B · Back     Y · Devices\nShoulders · Course' : actions.map(([name], i) =>
       ['A', 'X', 'Y'][i] + ' · ' + name).join('    ') + '\nB · Back    Start · Pause / resume';
   }
   layout();
-  new MutationObserver(layout).observe(canvas, {attributes:true, attributeFilter:['data-controls']});
-  display();
+  new MutationObserver(layout).observe(canvas, {attributes:true, attributeFilter:['data-controls','data-rally-touch']});
 
   function openSettings() {
     reset();
@@ -208,14 +218,15 @@ export function installControls(canvas) {
     setInput('stick', []);
   });
 
-  function gamepad() {
-    if (unavailable) return;
+  function gamepads() {
+    if (unavailable) return [];
     try {
-      return Array.from(navigator.getGamepads()).find(g => g?.connected);
+      return Array.from(navigator.getGamepads());
     } catch {
       // An embedding page may forbid gamepad access.
       unavailable = true;
       display();
+      return [];
     }
   }
 
@@ -223,14 +234,31 @@ export function installControls(canvas) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - previous) / 1000, .05);
     previous = now;
-    const device = gamepad();
+    const pads = gamepads();
+    const device = pads.find(g => g?.connected);
     if ((device?.id || '') !== connected) {
       setInput('gamepad', []);
       connected = device?.id || '';
       waitForRelease = false;
       display();
     }
-    if (document.hidden || dialog.open || !document.hasFocus()) return;
+    const active = !document.hidden && !dialog.open && document.hasFocus();
+    if (['garage','driving','resume'].includes(mode)) {
+      // Send independent samples with their browser slots, including gaps.
+      // Buttons 12–15 represent both the D-pad and the left stick.
+      rallyDevices(mobile, keyboard, Uint32Array.from(pads, g => {
+        if (!g?.connected) return 0xffffffff;
+        if (!active) return 0;
+        let mask = 0;
+        for (let i=0; i<16; i++) if (g.buttons[i]?.pressed) mask |= 1 << i;
+        const [x,y] = g.axes;
+        if (Math.abs(x) > .45) mask |= 1 << (x < 0 ? 14 : 15);
+        if (Math.abs(y) > .45) mask |= 1 << (y < 0 ? 12 : 13);
+        return mask;
+      }));
+      return;
+    }
+    if (!active) return;
     let x = 0, y = 0;
     if (device) {
       const pressed = n => !!device.buttons[n]?.pressed;
@@ -251,5 +279,5 @@ export function installControls(canvas) {
     }
   }
   // Poll on desktop too. Devices can already be paired when the page opens.
-  if (mobile || !unavailable) requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
 }

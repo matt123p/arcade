@@ -2,11 +2,11 @@
 
 **[Play Moonridge Arcade in your browser](https://matt123p.github.io/arcade/)**
 
-Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click a game, use the arrow keys and Return, or press **1** for Solitaire, **2** for Pocket Rally, **3** for Nova Patrol, **4** for Acorn Ascent, **5** for Puddle Dash, **6** for Volt Vixen, **7** for Prism Break, **8** for Comet Quarry, **9** for Ember Ferry, **C** for Orchard Coil or **M** for Reef Sweep.
+Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click or tap a game, use the arrow keys and Return, or choose a game with a controller and press **A**.
 
 ![Moonridge Arcade launcher](docs/Launcher.png)
 
-Click **GitHub source** on the home screen or press **G** to open the [source repository](https://github.com/matt123p/arcade).
+Click the GitHub icon on the home screen to open the [source repository](https://github.com/matt123p/arcade).
 
 Press **Esc** during play and choose **Quit Game** to end the current run or deal and return to the launcher. High scores and settings are kept.
 
@@ -16,13 +16,13 @@ When you lose a life in an arcade game, the action pauses briefly to show what h
 
 In the desktop build, press **F3** anywhere to show or hide the FPS counter and its rolling 30-second chart. The overlay starts off and samples rendered frames every quarter second.
 
-The build number below **GitHub source** comes from GitVersion on GitHub Pages. Local builds use `gitversion` when available, otherwise they show the local commit or package version.
+The build number below the GitHub icon comes from GitVersion on GitHub Pages. Local builds use `gitversion` when available, otherwise they show the local commit or package version.
 
 ## Keyboard, touch and controllers
 
 Use a keyboard on any device, including phones and iPads. In the browser, click or tap the game if it needs keyboard focus.
 
-The browser shows the on-screen joystick only on phones and tablets. Touch laptops keep the full playfield. Tap a game or move the joystick and press **Play**. Hold a direction with one thumb and use the action buttons with the other. The labels change for each game. Tap the board directly to play cards, reveal tiles or use menus.
+The browser shows the on-screen joystick only on phones and tablets. Touch laptops keep the full playfield. The main menu and Solitaire use direct touch and leave the joystick hidden. In other games, the joystick appears automatically if enabled. Hold a direction with one thumb and use the action buttons with the other. The labels change for each game. Tap the board directly to play cards, reveal tiles or use menus.
 
 Tap the **sliders** button to open **Controller settings**. Turn off **On-screen joystick** to use the full screen. The sliders stay at the lower left so you can switch it back on. The browser remembers your choice.
 
@@ -58,7 +58,7 @@ full soundtrack. No external asset server is required.
 ## About and credits
 
 Copyright © 2026 Matt Pyne. The arcade code is licensed under the [GNU GPL version 3 or later](LICENSE).
-Open **About** on the home screen or press **A** for the [recording credits](CREDITS.md),
+Open **About** on the home screen for the [recording credits](CREDITS.md),
 [third-party software notices](THIRD-PARTY.txt), font licences and GPL. Use Tab to change
 sections, the arrow keys to turn pages, Page Up or Page Down to skip ten pages and Esc to return.
 
@@ -78,7 +78,7 @@ The [soundtrack guide](docs/music.md) links to the recordings and explains the m
 
 ![Reef Sweep in the Shallows](docs/ReefSweep.png)
 
-Press **M** from the launcher. Reveal every safe tile to clear the reef. The first reveal and its immediate neighbors are always safe. Each number counts mines in the eight surrounding positions, including diagonals.
+Reveal every safe tile to clear the reef. The first reveal and its immediate neighbors are always safe. Each number counts mines in the eight surrounding positions, including diagonals.
 
 | Key | Board | Size | Mines |
 | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ Press **M** from the launcher. Reveal every safe tile to clear the reef. The fir
 
 ![Comet Quarry with glowing rock outlines and loose diamond-shaped gems](docs/CometQuarry.png)
 
-Press **8** in the arcade and **Space** to launch. Turn with **← / →**, thrust with **↑**, brake with **↓** and hold **Space** to fire. WASD works too. You keep drifting after you release thrust. The ship, shots and rocks wrap around the edges.
+Press **Space** to launch. Turn with **← / →**, thrust with **↑**, brake with **↓** and hold **Space** to fire. WASD works too. You keep drifting after you release thrust. The ship, shots and rocks wrap around the edges.
 
 Break every rock to clear the belt. The jagged outlines mark solid rocks. Large rocks split in two for 40 points, medium rocks for 70. Small rocks release diamond-shaped gems and earn 120. Fly through a loose gem within seven seconds for 275 more. The dotted circle protects you for two seconds after launch or a crash.
 
@@ -103,7 +103,7 @@ Break every rock to clear the belt. The jagged outlines mark solid rocks. Large 
 
 ![Ember Ferry flying between the orange edges of a wireframe cavern](docs/EmberFerry.png)
 
-Press **9** and **Space** to start. Tilt with **← / →**, then tap **↑** to thrust in that direction. Release the tilt control to level out. Hold **↓** to brake. WASD also works. Hold **Space** to fire downwards and steer to angle the shots.
+Press **Space** to start. Tilt with **← / →**, then tap **↑** to thrust in that direction. Release the tilt control to level out. Hold **↓** to brake. WASD also works. Hold **Space** to fire downwards and steer to angle the shots.
 
 - Rescue the green pods for 300 points each. They refill the fuel bar above your ship. Thrust and braking use fuel.
 - Avoid the bright orange edges of the cavern and the red sentries. You can fly across the faint mountain outlines in the distance. Destroy a sentry for 200 points.
@@ -113,7 +113,7 @@ Press **9** and **Space** to start. Tilt with **← / →**, then tap **↑** to
 
 ![A centipede gathering fruit in Orchard Coil](docs/OrchardCoil.png)
 
-Press **C** in the arcade and **Space** to start. Steer the centipede with the **arrow keys**, **WASD** or a click in the direction you want to turn. Hold **Space** for a burst of speed. You can queue two turns. The centipede cannot reverse into its own body.
+Press **Space** to start. Steer the centipede with the **arrow keys**, **WASD** or a click in the direction you want to turn. Hold **Space** for a burst of speed. You can queue two turns. The centipede cannot reverse into its own body.
 
 Eat eight fruits to clear the garden. Each fruit earns 100 points and grows the centipede by one segment. A golden pear appears for five seconds after the third and sixth fruits. Catch it for 400 bonus points and an extra segment. Avoid the fence, rocks and your own tail. Five garden layouts cycle as you speed up.
 
@@ -137,7 +137,7 @@ Move the paddle with the **mouse**, **← / →** or **A / D**. Follow the dotte
 
 ![Volt Vixen facing the Tidal guardian](docs/VoltVixen.png)
 
-Press **6**, then **Space** to launch. Fly with the **arrow keys** or **WASD**. Hold **Z** to shoot left and **X** or **Space** to shoot right. Hold **Z** and **X** together to cover both sides at a slower rate. Gold chevrons warn of drones approaching from behind.
+Press **Space** to launch. Fly with the **arrow keys** or **WASD**. Hold **Z** to shoot left and **X** or **Space** to shoot right. Hold **Z** and **X** together to cover both sides at a slower rate. Gold chevrons warn of drones approaching from behind.
 
 The [five wave enemies](docs/VoltFleet.png) appear above the Start button. Blue darts fly straight. Pink wasps weave and aim single shots. Purple squids fire pairs with a gap down the middle. Orange tanks take five hits and fire three-shot fans. Teal cruisers take 14 hits and fire four shots at once.
 
@@ -162,7 +162,7 @@ Watch for return fire. Every other distant enemy you shoot down before it fires 
 - Every eighth on-screen kill drops a pickup. Once you reach eight kills, guardians also drop one at half health. Each upgrade lasts nine seconds. The bars at the top show the remaining time. Kill progress, uncollected pickups and active upgrades carry over between districts.
 - Both upgrades together make your jet 40% larger. A bomb strips all active upgrades and spares your life. A direct collision with an alien still costs a life.
 - Destroy six drones to light up **C READY**. Press **C** to clear hostile shots and destroy drones. A pulse also deals 18 damage to a guardian or three damage to each surviving fragment.
-- Each level starts paused after a clear. Your jet keeps its position and facing. Press Space, Enter or P to continue.
+- Every level starts with a **3–2–1** countdown. Once the guardian or its last fragment explodes, the sky clears and the next countdown begins automatically. Your jet keeps its position and facing.
 - The strip across the sky fills as you fly. At the end of each district, aim at the guardian’s central reactor. The fox, manta and horned skull give way to a crab, moth, jellyfish, solar rotor, raptor and spider. From level ten, rotating stations vary their solar arrays and orbit each level.
 - Guardian health starts at 66 and rises by 22 per level through level four, then by 6 per level through level ten. The stage display shows current and maximum guardian HP. As the guardian takes damage, parts break off and tumble away harmlessly.
 - Each escort takes eight hits. From level seven, the reactor checks for missing escorts after 12 seconds and every eight seconds thereafter. It can launch one replacement at a time.
@@ -237,13 +237,27 @@ A run ends when the fleet reaches the line or you lose your last ship. Press **S
 
 ## Pocket Rally
 
-Race four toy vehicles around ten miniature worlds on one screen. Each race lasts three laps. Pick **1–4 players**, use the arrows beside each vehicle to swap toys, then use the course arrows to preview **10 tracks**. Computer drivers fill the remaining seats.
+Race four toy vehicles around ten miniature worlds on one screen. Each race lasts three laps. Pick the number of local drivers in the garage. The arcade chooses random cars for the remaining computer drivers.
+
+- **Touch joystick** supports one local driver. Tap the arrows on your card or steer to pick a car, then tap **Ready**.
+- **Keyboard** supports one or two drivers. When playing solo, use either WASD or the arrow keys.
+- **Joysticks** support one driver per connected controller. Press a button on each controller so the browser detects it. Use up and down to change the player count.
+- **Mixed play** supports up to four drivers, including up to two sharing the keyboard. With multiple possible combinations, use **Switch devices**, **Tab** or **Y** to cycle through them. On mobile, press a physical key to make the keyboard available.
+
+Each player card shows its assigned device. Only that device can change the car or confirm the choice. Once ready, use the back control to unlock your car. The race starts automatically when everyone is ready.
+
+| Device | Choose / steer | Ready | Back | Accelerate | Brake / reverse |
+| --- | --- | --- | --- | --- | --- |
+| Keyboard 1 | A / D | W or Space | S | W | S |
+| Keyboard 2 | ← / → | ↑ or Enter | ↓ | ↑ | ↓ |
+| Joystick | Left stick or D-pad | A or right trigger | B or left trigger | A or right trigger | B or left trigger |
+| Touch | Joystick | Ready | — | Gas | Brake |
 
 Rivals get a fresh mix of driving styles each race, including rematches. Some launch quickly, others turn in earlier or take a wider line. Watch for drivers who go out of their way for a power pad. You can often slip past while they chase it.
 
 ![Pocket Rally garage with Sport rivals selected](docs/Garage.png)
 
-Click **Rivals** or press **D** in the garage to change the computer drivers. **Sport** is the default. Use extra throttle on the straights to get ahead. **Relaxed** rivals take corners more cautiously, miss more power pads and attempt fewer shoves. **Expert** gives you the quickest, most aggressive field. Rivals can bump each other just as readily as human players. The setting lasts for the session and is hidden with four local players.
+Click **Rivals** or press **R** in the garage to change the computer drivers. **Sport** is the default. Use extra throttle on the straights to get ahead. **Relaxed** rivals take corners more cautiously, miss more power pads and attempt fewer shoves. **Expert** gives you the quickest, most aggressive field. Rivals can bump each other just as readily as human players. The game saves your choice and hides the option with four local players.
 
 Drive over **orange ramps** at speed to jump automatically. Line up before takeoff. You can steer a little in the air, but braking and acceleration resume when you land. A jump can clear a rival or an animal crossing. Watch your shadow to see where you’ll land.
 
@@ -261,13 +275,6 @@ Drive over **orange ramps** at speed to jump automatically. Line up before takeo
 | 10 · Star Circuit | A rocket among planets and stars | 0 |
 
 The roadster has the highest top speed. The tank turns quickly and holds its ground in a collision. The buggy is light and nimble. The pickup balances speed and grip. Players keep their colour when they change vehicles.
-
-| Player | Accelerate | Left | Brake / reverse | Right |
-| --- | --- | --- | --- | --- |
-| 1 · Red | ↑ | ← | ↓ | → |
-| 2 · Blue | W | A | S | D |
-| 3 · Yellow | I | J | K | L |
-| 4 · Green | T | F | G | H |
 
 **Auto gas** starts the toys moving at the green light. Hold accelerate for extra speed. Turn off Auto gas in the garage for manual throttle. Some keyboards limit simultaneous key presses, so Auto gas helps when sharing a keyboard.
 
@@ -316,7 +323,8 @@ Aim the centre of your toy at a coloured pad while moving forward. The four pads
 - Hit a rival's side or rear corner to knock it off line. A heavy vehicle has the advantage. Scraping the rails slows you down.
 - The leaderboard shows the running order and lap number. The race ends when all human players finish. Any remaining computer drivers are ranked by distance.
 - **Esc** or **P** pauses and resumes. **M** toggles effects. From pause, choose **Restart race**, **Garage** or **Quit Game**. Use the **four gold squares** or **Esc** in the garage to return to the launcher.
-- In the garage, **1–4** sets the number of players, **Q / W / E / R** cycles the four toys, **← / →** changes course, **A** toggles Auto gas, **D** changes rival difficulty and **Return** starts the race.
+- In the garage, use **1–4** to select an available player count, **[** and **]** or the shoulder buttons to change course, **T** for Auto gas and **R** for rival difficulty.
+- If a driver's controller disconnects, the race pauses. Reconnect it to resume or return to the garage to change devices.
 
 ## Moonridge Solitaire
 
@@ -419,7 +427,7 @@ cargo run --release --locked -- --preview target/quarry.png quarry 1 5.5
 cargo run --release --locked -- --preview target/ferry.png ferry 1 3.53
 cargo run --release --locked -- --preview target/coil.png coil 1 2.82
 cargo run --release --locked -- --preview target/prism.png breakout 8 3.5
-cargo run --release --locked -- --preview target/volt.png volt 2 26.25
+cargo run --release --locked -- --preview target/volt.png volt 2 29.25
 cargo run --release --locked -- --preview target/puddle.png crossing
 cargo run --release --locked -- --preview target/ascent.png ascent 7
 cargo run --release --locked -- --preview target/battle.png battle 5 3.35
@@ -450,4 +458,4 @@ The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, 
 
 The preview command renders an isolated scene without updating saved games. For `volt`, `quarry`, `ferry` and `coil`, pass a stage number and optionally elapsed seconds. Omit seconds to see the start panel. For `battle`, `patrol`, `prism` and `breakout`, add a wave or court number and elapsed seconds (up to 30) to preview the animated scenery. Previews keep a fixed order so you can reproduce a screenshot. Levels 1–10 use the original colours, followed by ten each in Sunset, Lagoon, Electric Violet and Citrus. Try `battle 5 3.35` for the black hole or `breakout 8 3.5` for the mirrorball.
 
-Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Try `volt 2 26.25` for the Tidal guardian. Use `prism` for a ready serve or `breakout` for a rally in progress. Try `shield 1 0.50` to see the wide paddle and a threatened force field, then `shield 1 0.86` to see it break. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. For `race`, pass the elapsed race time in seconds after the course number. For `results`, the time starts when the last player finishes. Try `results 7 0.86` for the finish banner or `results 7 4.2` for the podium. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Try `volt 2 29.25` for the Tidal guardian. Use `prism` for a ready serve or `breakout` for a rally in progress. Try `shield 1 0.50` to see the wide paddle and a threatened force field, then `shield 1 0.86` to see it break. For Pocket Rally, use `garage`, `grid`, `race`, `pause` or `results` and an optional course number from 1 to 10. For `race`, pass the elapsed race time in seconds after the course number. For `results`, the time starts when the last player finishes. Try `results 7 0.86` for the finish banner or `results 7 4.2` for the podium. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

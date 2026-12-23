@@ -98,7 +98,13 @@ fn open_source() {
 impl About {
     pub fn target(&self, p: Vec2) -> Option<Action> {
         if !self.open {
-            if hit(p, 140., 64., 172., 44.) {
+            if hit(
+                p,
+                SOURCE_CENTER.x,
+                SOURCE_CENTER.y,
+                SOURCE_SIZE,
+                SOURCE_SIZE,
+            ) {
                 return Some(Action::Source);
             }
             return hit(p, 1085., 64., 122., 44.).then_some(Action::Open);
@@ -136,7 +142,7 @@ impl About {
     pub fn key(&mut self, k: KeyCode, f: &Fonts) {
         use KeyCode::*;
         let action = match k {
-            Escape | Enter | KeyA => Action::Close,
+            Escape | Enter => Action::Close,
             PageUp => Action::Page(-10),
             PageDown => Action::Page(10),
             ArrowLeft | ArrowUp => Action::Page(-1),
@@ -282,7 +288,9 @@ mod tests {
     fn navigation_and_close() {
         let f = Fonts::new();
         let mut a = About::default();
-        let source = vec2(140., 64.);
+        let source = SOURCE_CENTER;
+        assert_eq!(a.target(vec2(110., 96.)), None);
+        assert_eq!(a.target(vec2(200., 64.)), None);
         assert_eq!(a.target(source), Some(Action::Source));
         a.mouse(true, source, &f);
         assert!(!a.mouse(false, vec2(1085., 64.), &f));

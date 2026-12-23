@@ -366,9 +366,13 @@ fn badge(s: &mut Scene, p: Vec2, power: Power, size: f32) {
 
 // Keep the blast behind the jet, pickups and both kinds of ammunition.
 pub fn explosion(s: &mut Scene, p: Vec2, u: f32) {
+    fireball(s, p, u, 1.);
+}
+
+fn fireball(s: &mut Scene, p: Vec2, u: f32, scale: f32) {
     const Z: f32 = 90.;
     let phase = p.x * 0.13 + p.y * 0.31;
-    let shock = u.sqrt() * 131.;
+    let shock = u.sqrt() * 131. * scale;
     ring(s, p, Vec2::splat(shock), Z, color(GOLD, (1. - u).powi(2)));
     for i in 0..32 {
         let d = Vec2::from_angle(phase + i as f32 * 2.4);
@@ -391,9 +395,9 @@ pub fn explosion(s: &mut Scene, p: Vec2, u: f32) {
             continue;
         }
         let d = Vec2::from_angle(phase + i as f32 * 2.4);
-        let travel = 60. + (i % 4) as f32 * 24.;
+        let travel = (60. + (i % 4) as f32 * 24.) * scale;
         let center = p + d * travel * (1. - (1. - age).powi(3)) - Vec2::Y * age * age * 34.;
-        let radius = (30. + (i % 3) as f32 * 6.) * (age * 8.).min(1.) * (1. - age);
+        let radius = scale * (30. + (i % 3) as f32 * 6.) * (age * 8.).min(1.) * (1. - age);
         let tail = center - d * radius * 1.8;
         facet(
             s,
@@ -416,7 +420,7 @@ pub fn explosion(s: &mut Scene, p: Vec2, u: f32) {
             WHITE,
         );
     }
-    let core = 50. * (1. - u).powi(2);
+    let core = scale * 50. * (1. - u).powi(2);
     disk(s, p, core, Z, GOLD);
     disk(s, p, core * 0.71, Z, WHITE);
     if u < 0.48 {
@@ -427,6 +431,87 @@ pub fn explosion(s: &mut Scene, p: Vec2, u: f32) {
             Z,
             GOLD,
         );
+    }
+}
+
+// Each digit lands on the beat. The outer ticks drain over one second.
+pub fn countdown(s: &mut Scene, ticks: u32) {
+    let second = super::super::TICKS_PER_SECOND;
+    let digit = ticks.div_ceil(second);
+    let beat = ((ticks - 1) % second + 1) as f32 / second as f32;
+    let p = vec2(600., 410.);
+    let tint = [ICE, GOLD, PINK][digit as usize - 1];
+    let radius = 105. + 15. * beat.powi(10);
+    disk(s, p, radius, 220., INK);
+    ring(s, p, Vec2::splat(radius - 5.), 221., color(tint, 0.8));
+    for i in 0..60 {
+        let d = Vec2::from_angle((i as f32 / 60. - 0.25) * TAU);
+        let len = if i % 5 == 0 { 16. } else { 9. };
+        let lit = (i as f32) < 60. * beat;
+        streak(
+            s,
+            p + d * (radius + 3.),
+            p + d * (radius + 3. + len),
+            5.,
+            222.,
+            color(if lit { tint } else { INK }, 1.),
+        );
+    }
+    let path: &[(f32, f32)] = match digit {
+        3 => &[
+            (-33., -54.),
+            (33., -54.),
+            (33., 0.),
+            (-19., 0.),
+            (33., 0.),
+            (33., 54.),
+            (-33., 54.),
+        ],
+        2 => &[
+            (-33., -54.),
+            (33., -54.),
+            (33., 0.),
+            (-33., 0.),
+            (-33., 54.),
+            (33., 54.),
+        ],
+        _ => &[(-21., -33.), (0., -54.), (0., 54.)],
+    };
+    let at = |(x, y)| p + vec2(x, y) * (radius / 105.);
+    for (width, z, col) in [(15., 223., tint), (6., 224., WHITE)] {
+        for segment in path.windows(2) {
+            s.beam(at(segment[0]), at(segment[1]), width, z, col);
+        }
+    }
+}
+
+impl Flight {
+    pub(in crate::cabinets) fn draw_finale(&self, s: &mut Scene, remaining: f32) {
+        let Some(p) = self.finale else { return };
+        let u = (super::CLEAR_TIME - remaining) / super::BLAST_TIME;
+        if u >= 1. {
+            return;
+        }
+        // The shock front outruns the burning core, leaving a shower of embers.
+        let wave = 650. * (1. - (1. - u).powi(3));
+        for (scale, tint) in [(1., WHITE), (0.96, GOLD), (0.8, PINK)] {
+            ring(s, p, Vec2::splat(wave * scale), 91., color(tint, 1. - u));
+        }
+        for i in 0..88 {
+            let dir = Vec2::from_angle(i as f32 * 2.4);
+            let speed = 0.35 + (i % 9) as f32 * 0.09;
+            let head = p + dir * wave * speed + Vec2::Y * u * u * 310.;
+            let tail = head - (dir * speed + Vec2::Y * u) * 80. * (1. - u);
+            streak(
+                s,
+                head,
+                tail,
+                6. * (1. - u),
+                92.,
+                color([WHITE, GOLD, PINK][i % 3], 1. - u),
+            );
+        }
+        fireball(s, p, u, 3.);
     }
 }
 

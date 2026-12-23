@@ -205,6 +205,7 @@ pub struct Cabinet {
     events: Events,
     hit: Option<Impact<Vec2>>,
     clear: f32,
+    countdown: u32,
     input: Input,
     elapsed: f32,
     time: f32,
@@ -227,6 +228,7 @@ impl Cabinet {
             phase: Phase::Ready,
             hit: None,
             clear: 0.,
+            countdown: 0,
             input: Input::default(),
             events: Events::default(),
             elapsed: 0.,
@@ -288,6 +290,7 @@ impl Cabinet {
         self.lives = 3;
         self.hit = None;
         self.clear = 0.;
+        self.countdown = 0;
         self.time = 0.;
         self.played_ticks = 0;
         self.elapsed = 0.;
@@ -300,6 +303,9 @@ impl Cabinet {
     fn start(&mut self) {
         if self.phase == Phase::Over {
             self.restart();
+        }
+        if self.phase == Phase::Ready && self.kind == Kind::Volt {
+            self.countdown = volt::COUNTDOWN;
         }
         self.phase = Phase::Playing;
     }
@@ -436,9 +442,9 @@ impl Cabinet {
             return;
         }
         if self.clear > 0. {
-            // Keep detached guardian parts falling through the final explosions.
+            // Let debris and outgoing shots leave the screen during the blast.
             if let World::Volt(v) = &mut self.world {
-                v.advance_clock();
+                v.advance_clear();
             }
             self.clear -= STEP;
             if self.clear <= 0. {
@@ -446,14 +452,22 @@ impl Cabinet {
                 self.world = match &mut self.world {
                     World::Volt(v) => {
                         self.lives = (self.lives + 1).min(3);
+                        self.countdown = volt::COUNTDOWN;
                         World::Volt(v.next_stage(self.stage))
                     }
                     _ => World::new(self.kind, self.stage),
                 };
-                if self.kind == Kind::Volt {
-                    self.pause();
-                }
                 self.upload = true;
+            }
+            return;
+        }
+        if self.countdown > 0 {
+            if self.countdown.is_multiple_of(TICKS_PER_SECOND) {
+                self.events.tones.push((660., 660., 0.12));
+            }
+            self.countdown -= 1;
+            if self.countdown == 0 {
+                self.events.tones.push((990., 1320., 0.22));
             }
             return;
         }
@@ -472,9 +486,14 @@ impl Cabinet {
                 self.events.tones.push((290., 52., 0.48));
             }
             Outcome::Clear => {
-                self.clear = 1.15;
+                if self.kind == Kind::Volt {
+                    self.clear = volt::CLEAR_TIME;
+                    self.events.tones.push((160., 22., 1.25));
+                } else {
+                    self.clear = 1.15;
+                    self.events.tones.push((523., 1976., 0.45));
+                }
                 self.events.points += 500 * self.lives as u32;
-                self.events.tones.push((523., 1976., 0.45));
             }
         }
         self.input = Input::default();
@@ -510,7 +529,7 @@ impl Cabinet {
                 "← → Turn    ↑ Thrust    ↓ Brake    Space Fire",
                 "ROCKS",
                 q.rocks.len(),
-                "Belt cleared!",
+                Some("Belt cleared!"),
             ),
             World::Ferry(f) => (
                 0x351e3a,
@@ -519,7 +538,7 @@ impl Cabinet {
                 "← → Tilt    ↑ Lift    ↓ Brake    Space Fire",
                 "PODS",
                 f.pods.len(),
-                "Crew rescued!",
+                Some("Crew rescued!"),
             ),
             World::Volt(v) => {
                 let (stat, count) = v.meter();
@@ -530,7 +549,7 @@ impl Cabinet {
                     "Arrows Move    Z Left    X Right    C Pulse",
                     stat,
                     count,
-                    "Guardian offline!",
+                    None,
                 )
             }
             World::Coil(g) => (
@@ -540,7 +559,7 @@ impl Cabinet {
                 "Arrows / WASD / click    Space Boost",
                 "FRUIT",
                 g.eaten,
-                "Harvest complete!",
+                Some("Harvest complete!"),
             ),
         };
         let hud = Hud {
@@ -548,7 +567,7 @@ impl Cabinet {
             stage: self.stage,
             score: self.events.points,
             lives: self.lives,
-            notice: (self.clear > 0.).then_some(notice),
+            notice: notice.filter(|_| self.clear > 0.),
             muted: self.muted,
             hover: stage_ui::button(self.mouse, self.phase),
         };
@@ -599,7 +618,10 @@ impl Cabinet {
         }
         let mut s = Scene::arcade(w, h, true);
         // Draw behind the jet and pickups before their transparent glows write depth.
-        if self.kind == Kind::Volt {
+        if let World::Volt(v) = &self.world {
+            if self.clear > 0. {
+                v.draw_finale(&mut s, self.clear);
+            }
             for &(p, age) in &self.events.bursts {
                 if age >= 0. {
                     volt::explosion(&mut s, p, age / self.kind.burst_duration());
@@ -611,6 +633,8 @@ impl Cabinet {
         if self.kind == Kind::Volt {
             if self.phase == Phase::Ready {
                 volt::lineup(&mut s, self.time);
+            } else if self.countdown > 0 && self.phase == Phase::Playing && !self.board.visible() {
+                volt::countdown(&mut s, self.countdown);
             }
         } else {
             for &(p, age) in &self.events.bursts {
@@ -769,20 +793,31 @@ mod tests {
         c.tick(1., None);
         assert_eq!(c.flight_seconds(), Some(0));
         c.start();
+        for digit in (1..=3).rev() {
+            assert_eq!(c.countdown, digit * TICKS_PER_SECOND);
+            for _ in 0..TICKS_PER_SECOND {
+                c.step();
+            }
+        }
+        assert_eq!(c.played_ticks, 0);
+        for _ in 0..TICKS_PER_SECOND {
+            c.step();
+        }
+        c.clear = STEP;
+        c.step();
+        assert_eq!(c.stage, 2);
+        assert!(!c.paused());
         for _ in 0..TICKS_PER_SECOND {
             c.step();
         }
         c.pause();
         c.tick(2., None);
-        assert_eq!(c.flight_seconds(), Some(1));
+        assert_eq!(c.countdown, 2 * TICKS_PER_SECOND);
         press(&mut c, KeyP);
-        c.clear = STEP;
-        c.step();
-        assert_eq!(c.stage, 2);
-        assert!(c.paused());
-        c.tick(2., None);
-        assert_eq!(c.flight_seconds(), Some(1));
-        press(&mut c, Space);
+        for _ in 0..2 * TICKS_PER_SECOND {
+            c.step();
+        }
+        assert_eq!(c.played_ticks, TICKS_PER_SECOND);
         for _ in 0..TICKS_PER_SECOND {
             c.step();
         }

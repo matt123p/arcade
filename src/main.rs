@@ -396,8 +396,8 @@ impl Arcade {
                 self.dirty = true;
             }
             Screen::Launcher if down => match code {
-                KeyG => self.about.apply(about::Action::Source, &self.gpu.fonts),
-                KeyA => {
+                // Controller X sends a menu action without a logical keyboard key.
+                ContextMenu if matches!(logical, Key::Unidentified(_)) => {
                     self.about.apply(about::Action::Open, &self.gpu.fonts);
                     self.clicked = None;
                     self.music_click = None;
@@ -406,29 +406,12 @@ impl Arcade {
                 ArrowUp | ArrowDown => {
                     self.choice = launcher::other_row(self.choice);
                 }
-                ArrowRight | ArrowLeft | Tab => {
+                ArrowRight | ArrowLeft => {
                     let count = Self::GAMES.len();
                     self.choice =
                         (self.choice + if code == ArrowLeft { count - 1 } else { 1 }) % count;
                 }
                 Enter | Space => self.launch(),
-                Digit1 | Digit2 | Digit3 | Digit4 | Digit5 | Digit6 | Digit7 | Digit8 | Digit9
-                | KeyC | KeyM => {
-                    self.choice = match code {
-                        Digit1 => 0,
-                        Digit2 => 1,
-                        Digit3 => 2,
-                        Digit4 => 3,
-                        Digit5 => 4,
-                        Digit6 => 5,
-                        Digit7 => 6,
-                        Digit8 => 7,
-                        Digit9 => 8,
-                        KeyC => 9,
-                        _ => 10,
-                    };
-                    self.launch();
-                }
                 _ => {}
             },
             Screen::Solitaire if down => {
@@ -470,6 +453,13 @@ impl Arcade {
                 }
             }
             Screen::Shooter if self.patrol.key(code, down) => self.switch(Screen::Launcher),
+            #[cfg(target_arch = "wasm32")]
+            Screen::Racing
+                if matches!(logical, Key::Unidentified(_))
+                    && matches!(code, ArrowUp | ArrowDown | ArrowLeft | ArrowRight | Space) =>
+            {
+                self.rally.touch_key(code, down)
+            }
             Screen::Racing if self.rally.key(code, down) => self.switch(Screen::Launcher),
             _ => {}
         }
@@ -486,9 +476,11 @@ impl Arcade {
             Screen::Crossing if self.crossing.board.visible() => "scores",
             Screen::Prism if self.prism.board.visible() => "scores",
             Screen::Cabinet(k) if self.cabinets[k as usize].scores_visible() => "scores",
-            Screen::Solitaire | Screen::Racing if self.paused() => "resume",
+            Screen::Solitaire if self.paused() => "cards-paused",
+            Screen::Racing if self.paused() => "resume",
             _ if self.paused() => "paused",
             Screen::Solitaire => "cards",
+            Screen::Racing if self.rally.garage() => "garage",
             Screen::Racing if self.rally.driving() => "driving",
             Screen::Racing => "race",
             Screen::Reef => "reef",
@@ -505,6 +497,22 @@ impl Arcade {
     #[cfg(target_arch = "wasm32")]
     fn sync_controls(&mut self) {
         let mode = self.layout();
+        if self.screen == Screen::Racing {
+            let canvas = web_sys::window()
+                .unwrap()
+                .document()
+                .unwrap()
+                .get_element_by_id("arcade")
+                .unwrap();
+            let value = if self.rally.touch_driver() {
+                "on"
+            } else {
+                "off"
+            };
+            if canvas.get_attribute("data-rally-touch").as_deref() != Some(value) {
+                canvas.set_attribute("data-rally-touch", value).unwrap();
+            }
+        }
         if mode != self.control_mode {
             self.control_mode = mode;
             let doc = web_sys::window().unwrap().document().unwrap();
@@ -608,6 +616,10 @@ impl Arcade {
     fn tick(&mut self, dt: f32) -> u64 {
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_controller(dt);
+        #[cfg(target_arch = "wasm32")]
+        if self.screen == Screen::Racing && self.rally.web_devices() {
+            self.switch(Screen::Launcher);
+        }
         if self.title_timer > 0. {
             self.title_timer -= dt;
             if self.title_timer <= 0. {

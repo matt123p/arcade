@@ -85,3 +85,7 @@ Both use the SIL Open Font License 1.1. See DMSans-OFL.txt and LibreBaskerville-
 ## Software
 See LICENSE for the GPL and THIRD-PARTY.txt for dependency notices.
 Moonridge Arcade is provided without warranty.
+
+## GitHub icon
+The Invertocat logo is a trademark of GitHub, Inc.
+https://brand.github.com/foundations/logo

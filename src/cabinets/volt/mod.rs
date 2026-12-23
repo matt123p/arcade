@@ -4,7 +4,7 @@ mod art;
 mod playtest;
 use super::{Events, Input, Outcome, STEP};
 use crate::stage_ui::BossStatus;
-pub use art::{attract, explosion, lineup, marquee};
+pub use art::{attract, countdown, explosion, lineup, marquee};
 use glam::{Vec2, vec2};
 use std::f32::consts::TAU;
 
@@ -14,6 +14,10 @@ const SPLIT_LEVEL: u32 = 6;
 const REINFORCEMENT_LEVEL: u32 = 7;
 const REAR_LEVEL: u32 = 8;
 const LIMITS: [usize; 10] = [9, 13, 17, 20, 23, 26, 27, 28, 29, 29];
+
+pub(super) const COUNTDOWN: u32 = 3 * super::TICKS_PER_SECOND;
+const BLAST_TIME: f32 = 1.55;
+pub(super) const CLEAR_TIME: f32 = BLAST_TIME + 0.25;
 
 const ARRIVAL: f32 = 24.;
 const FIRST_REINFORCEMENT: f32 = 12.;
@@ -191,6 +195,7 @@ pub(super) struct Flight {
     guardian: Option<Guardian>,
     detached: [Option<Detachment>; 4],
     split: bool,
+    finale: Option<Vec2>,
     shots: Vec<Shot>,
     hostile: Vec<Shot>,
 }
@@ -219,6 +224,7 @@ impl Flight {
             guardian: None,
             detached: [None; 4],
             split: false,
+            finale: None,
             shots: vec![],
             hostile: vec![],
         }
@@ -547,21 +553,29 @@ impl Flight {
         g.volley += 1;
     }
 
-    pub(super) fn advance_clock(&mut self) {
-        self.time += STEP;
+    pub(super) fn advance_clear(&mut self) {
+        self.advance_effects();
+        self.shots.retain_mut(|shot| {
+            shot.p += shot.velocity * STEP;
+            (0. ..=1200.).contains(&shot.p.x)
+        });
     }
 
-    pub fn step(&mut self, input: &Input, e: &mut Events) -> Outcome {
-        self.advance_clock();
-        self.grace -= STEP;
+    fn advance_effects(&mut self) {
+        self.time += STEP;
+        self.pulse -= STEP;
         if let Some(effect) = &mut self.gun_break {
             effect.age += STEP;
             if effect.age >= BREAK_TIME {
                 self.gun_break = None;
             }
         }
+    }
+
+    pub fn step(&mut self, input: &Input, e: &mut Events) -> Outcome {
+        self.advance_effects();
+        self.grace -= STEP;
         self.reload -= STEP;
-        self.pulse -= STEP;
         let motion = vec2(
             input.right as i8 as f32 - input.left as i8 as f32,
             input.down as i8 as f32 - input.up as i8 as f32,
@@ -667,6 +681,9 @@ impl Flight {
                 Hull::Tank | Hull::Escort | Hull::Shard => 350,
                 _ => 150,
             };
+            if self.split {
+                self.finale = Some(d.p);
+            }
             e.bursts.push((d.p, 0.));
             e.tones.push((230., 27., 0.24));
             if !pulse {
@@ -719,6 +736,7 @@ impl Flight {
                     self.grace = self.grace.max(0.65);
                     return Outcome::Play;
                 }
+                self.finale = Some(center);
                 return Outcome::Clear;
             }
         }
@@ -987,6 +1005,9 @@ mod tests {
     fn clear_preserves_remaining_gun_time_but_restart_resets_it() {
         let mut c = Cabinet::new(Kind::Volt, 2);
         c.start();
+        for _ in 0..COUNTDOWN {
+            c.step();
+        }
         let World::Volt(v) = &mut c.world else {
             unreachable!()
         };
@@ -1001,9 +1022,12 @@ mod tests {
             unreachable!()
         };
         assert_eq!((v.jet, v.facing), (vec2(331., 551.), -1.));
-        assert!(c.paused());
+        assert!(!c.paused());
+        assert_eq!(c.countdown, COUNTDOWN);
         assert_eq!((v.level, v.spread, v.rapid, v.charge), (3, 2.5, 6., 0));
-        c.start();
+        for _ in 0..COUNTDOWN {
+            c.step();
+        }
         c.step();
         let World::Volt(v) = &c.world else {
             unreachable!()
@@ -1139,6 +1163,9 @@ mod tests {
         for (spread, rapid) in [(GUN_TIME, 0.), (0., GUN_TIME), (GUN_TIME, GUN_TIME)] {
             let mut c = Cabinet::new(Kind::Volt, 1);
             c.start();
+            for _ in 0..COUNTDOWN {
+                c.step();
+            }
             let World::Volt(v) = &mut c.world else {
                 unreachable!()
             };
@@ -1228,6 +1255,9 @@ mod tests {
     fn pause_freezes_reinforcement_timer() {
         let mut c = Cabinet::new(Kind::Volt, 10);
         c.start();
+        for _ in 0..COUNTDOWN {
+            c.step();
+        }
         let World::Volt(v) = &mut c.world else {
             unreachable!()
         };
@@ -1422,6 +1452,9 @@ mod tests {
         ] {
             let mut c = Cabinet::new(Kind::Volt, stage);
             c.start();
+            for _ in 0..COUNTDOWN {
+                c.step();
+            }
             c.lives = 2;
             let World::Volt(v) = &mut c.world else {
                 unreachable!()
@@ -1482,9 +1515,16 @@ mod tests {
                 assert!(c.kind.burst_duration() - age <= c.clear);
                 explosion(&mut scene, p, 0.4);
             }
+            v.draw_finale(&mut scene, CLEAR_TIME - 0.45);
+            v.draw(&mut scene, c.time, false);
             assert!(scene.fits_vertex_buffer());
             assert_eq!(c.events.points, expected_points);
-            c.tick(1.2, None);
+            assert!(v.finale.is_some());
+            c.tick(BLAST_TIME + 0.05, None);
+            assert_eq!(c.stage, stage);
+            assert!(c.events.bursts.is_empty());
+            c.tick(0.25, None);
+            assert!(!c.paused() && c.countdown > 0);
             assert_eq!((c.stage, c.lives), (stage + 1, 3));
             let World::Volt(v) = &c.world else {
                 unreachable!()
@@ -1495,6 +1535,25 @@ mod tests {
             assert_eq!(v.district, stage as usize % 3);
             assert!(v.guardian.is_none());
         }
+    }
+
+    #[test]
+    fn demo_flies_into_the_next_district_without_a_resume_key() {
+        let mut c = Cabinet::new(Kind::Volt, 1);
+        c.start();
+        for _ in 0..60 * super::super::TICKS_PER_SECOND {
+            let World::Volt(v) = &c.world else {
+                unreachable!()
+            };
+            if c.stage == 2 && v.time > 0. {
+                assert_eq!(c.countdown, 0);
+                assert!(v.finale.is_none());
+                return;
+            }
+            c.input = v.demo();
+            c.step();
+        }
+        panic!("did not resume flight");
     }
 
     #[test]

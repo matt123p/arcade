@@ -1,3 +1,8 @@
+mod controls;
+pub(crate) use controls::Devices;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use controls::Pad;
+use controls::{Device, Setup};
 mod desk;
 mod finish;
 pub mod models;
@@ -15,12 +20,6 @@ use race::*;
 use winit::keyboard::KeyCode::{self, *};
 
 const SETTINGS: &str = "rally-settings.txt";
-const BINDINGS: [[KeyCode; 4]; 4] = [
-    [ArrowUp, ArrowLeft, ArrowDown, ArrowRight],
-    [KeyW, KeyA, KeyS, KeyD],
-    [KeyI, KeyJ, KeyK, KeyL],
-    [KeyT, KeyF, KeyG, KeyH],
-];
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Stage {
     Garage,
@@ -33,6 +32,9 @@ enum Stage {
 enum Action {
     Home,
     Count(usize),
+    Devices,
+    Ready(usize),
+    Back(usize),
     Vehicle(usize, usize),
     Track(usize),
     Auto,
@@ -49,6 +51,12 @@ pub struct Rally {
     stage: Stage,
     players: usize,
     models: [usize; 4],
+    cpu_models: [usize; 4],
+    devices: Devices,
+    setup: Setup,
+    seats: [Device; 4],
+    ready: [bool; 4],
+    keyboard_input: [Input; 2],
     course: usize,
     auto: bool,
     difficulty: Difficulty,
@@ -97,6 +105,10 @@ impl Rally {
         let mut rally = Self::new();
         if let Some(data) = crate::storage::load(SETTINGS) {
             rally.restore_settings(&data);
+        }
+        // Wait for the first hardware sample before limiting a saved four-player grid.
+        if rally.players <= 2 {
+            rally.assign(false);
         }
         rally
     }
@@ -147,6 +159,12 @@ impl Rally {
             stage: Stage::Garage,
             players: 1,
             models,
+            cpu_models: std::array::from_fn(|_| fastrand::usize(..NAMES.len())),
+            devices: Devices::default(),
+            setup: Setup::Keys(1),
+            seats: [Device::Wasd, Device::Cpu, Device::Cpu, Device::Cpu],
+            ready: [false; 4],
+            keyboard_input: Default::default(),
             course: 0,
             auto: true,
             difficulty: Difficulty::default(),
@@ -165,7 +183,17 @@ impl Rally {
     pub fn preview(mode: &str, course: usize, seconds: Option<f32>) -> Self {
         let mut r = Self::new();
         r.course = course;
-        if mode != "garage" {
+        r.cpu_models = [0, 1, 2, 3];
+        if mode == "garage" {
+            r.devices(Devices {
+                pads: [Some(Pad::default()), None, None, None],
+                ..Default::default()
+            });
+            r.players = 3;
+            r.assign(false);
+            r.ready[0] = true;
+            r.ready[2] = true;
+        } else {
             // Use a reproducible CPU grid for screenshots.
             r.players = 0;
             r.start_race(0);
@@ -185,6 +213,7 @@ impl Rally {
                 }
             }
             r.players = 4;
+            r.seats = [Device::Wasd, Device::Arrows, Device::Pad(0), Device::Pad(1)];
             r.race.players = 4;
             if mode == "results" {
                 r.time = seconds.unwrap_or(6.).clamp(0., 10.);
@@ -200,10 +229,27 @@ impl Rally {
         }
         r
     }
+    fn grid_models(&self) -> [usize; 4] {
+        std::array::from_fn(|i| {
+            if i < self.players {
+                self.models[i]
+            } else {
+                self.cpu_models[i]
+            }
+        })
+    }
     pub fn show(&mut self) {
         self.dirty = true;
+        if self.garage() {
+            self.cpu_models = std::array::from_fn(|_| fastrand::usize(..NAMES.len()));
+            // A button held to launch Rally must be released before confirming a car.
+            for pad in self.devices.pads.iter_mut().flatten() {
+                pad.buttons = u32::MAX;
+            }
+        }
     }
     pub fn focus_lost(&mut self) {
+        self.keyboard_input = Default::default();
         self.inputs = Default::default();
         self.pressed = None;
         if self.stage == Stage::Driving {
@@ -211,21 +257,8 @@ impl Rally {
         }
     }
     pub fn key(&mut self, key: KeyCode, down: bool) -> bool {
-        if self.stage == Stage::Driving {
-            for (keys, i) in BINDINGS.iter().zip(&mut self.inputs) {
-                if key == keys[0] {
-                    i.gas = down
-                }
-                if key == keys[1] {
-                    i.left = down
-                }
-                if key == keys[2] {
-                    i.brake = down
-                }
-                if key == keys[3] {
-                    i.right = down
-                }
-            }
+        if self.driving() || self.garage() {
+            self.keyboard(key, down);
         }
         if !down {
             return false;
@@ -235,26 +268,20 @@ impl Rally {
             (_, KeyM) => Sound,
             (Stage::Finish, Enter | Space | Escape) => Skip,
             (Stage::Garage, Escape) => Home,
-            (Stage::Garage, ArrowLeft) => Track(TRACKS.len() - 1),
-            (Stage::Garage, ArrowRight) => Track(1),
+            (Stage::Garage, BracketLeft) => Track(TRACKS.len() - 1),
+            (Stage::Garage, BracketRight) => Track(1),
             (Stage::Garage, Digit1) => Count(1),
             (Stage::Garage, Digit2) => Count(2),
             (Stage::Garage, Digit3) => Count(3),
             (Stage::Garage, Digit4) => Count(4),
-            (Stage::Garage, KeyA) => Auto,
-            (Stage::Garage, KeyD) if self.players < 4 => Rivals,
+            (Stage::Garage, KeyT) => Auto,
+            (Stage::Garage, Tab) => Devices,
+            (Stage::Garage, KeyR) if self.players < 4 => Rivals,
             (Stage::Pause | Stage::Driving, Escape | KeyP) => Pause,
             (Stage::Pause, Enter | Space) => Pause,
             (Stage::Pause | Stage::Results, KeyR) => Start,
             (Stage::Pause, KeyG) | (Stage::Results, Escape) => Garage,
-            (Stage::Garage, Enter | Space) => Start,
             (Stage::Results, Enter | Space) => NextRace,
-            (Stage::Garage, _) => {
-                let Some(i) = [KeyQ, KeyW, KeyE, KeyR].iter().position(|&k| k == key) else {
-                    return false;
-                };
-                Vehicle(i, 1)
-            }
             _ => return false,
         };
         self.act(action)
@@ -278,8 +305,15 @@ impl Rally {
         false
     }
     fn start_race(&mut self, seed: u64) {
-        self.race = Race::new(self.course, self.players, self.models, self.auto, seed);
+        self.race = Race::new(
+            self.course,
+            self.players,
+            self.grid_models(),
+            self.auto,
+            seed,
+        );
         self.race.difficulty = self.difficulty;
+        self.keyboard_input = Default::default();
         self.inputs = Default::default();
         self.stage = Stage::Driving;
         self.remainder = 0.;
@@ -290,17 +324,47 @@ impl Rally {
         self.dirty = true;
         self.hover = None;
         self.pressed = None;
+        if self.paused() && self.missing_pad().is_some() && matches!(act, Pause | Start) {
+            return false;
+        }
         match act {
             Home => {
                 self.stage = Stage::Garage;
+                self.assign(false);
                 return true;
             }
             Skip => {
                 self.stage = Stage::Results;
                 self.time = finish::READY;
             }
-            Count(n) => self.players = n,
-            Vehicle(i, change) => self.models[i] = (self.models[i] + change) % NAMES.len(),
+            Count(n) => {
+                if n > self.capacity() || n == self.players {
+                    return false;
+                }
+                self.players = n;
+                self.assign(false);
+            }
+            Devices => {
+                if self.setups().len() > 1 {
+                    self.assign(true);
+                }
+            }
+            Ready(i) => {
+                if i >= self.players {
+                    return false;
+                }
+                self.ready[i] = true;
+                if self.ready[..self.players].iter().all(|r| *r) {
+                    self.start_race(fastrand::u64(..));
+                }
+            }
+            Back(i) => self.ready[i] = false,
+            Vehicle(i, change) => {
+                if i >= self.players || self.ready[i] {
+                    return false;
+                }
+                self.models[i] = (self.models[i] + change) % NAMES.len();
+            }
             Track(change) => self.course = (self.course + change) % TRACKS.len(),
             Auto => self.auto = !self.auto,
             Rivals => self.difficulty = self.difficulty.next(),
@@ -312,6 +376,7 @@ impl Rally {
                 self.start_race(fastrand::u64(..));
             }
             Pause => {
+                self.keyboard_input = Default::default();
                 self.inputs = Default::default();
                 self.stage = if self.stage == Stage::Pause {
                     Stage::Driving
@@ -319,7 +384,11 @@ impl Rally {
                     Stage::Pause
                 };
             }
-            Garage => self.stage = Stage::Garage,
+            Garage => {
+                self.stage = Stage::Garage;
+                self.cpu_models = std::array::from_fn(|_| fastrand::usize(..NAMES.len()));
+                self.assign(false);
+            }
         }
         if matches!(
             act,
@@ -354,6 +423,7 @@ impl Rally {
                 self.remainder -= STEP;
                 if self.race.complete() {
                     self.stage = Stage::Finish;
+                    self.keyboard_input = Default::default();
                     self.inputs = Default::default();
                     self.pressed = None;
                     self.hover = None;
@@ -405,10 +475,10 @@ impl Rally {
         let mut s = Scene::arcade(w, h, track);
         if !track {
             crate::launcher::starlight(&mut s, self.time, true);
-            for i in 0..4 {
+            for (i, model) in self.grid_models().into_iter().enumerate() {
                 models::vehicle(
                     &mut s,
-                    self.models[i],
+                    model,
                     i,
                     glam::vec2(204. + 264. * i as f32, 363.),
                     0.56 + 0.23 * (self.time * 1.4 + i as f32).sin(),
@@ -535,9 +605,9 @@ mod tests {
         assert!(TRACKS.len() >= 10);
         click(&mut r, 120., 602.);
         assert_eq!(r.course, TRACKS.len() - 1);
-        r.key(ArrowRight, true);
+        r.key(BracketRight, true);
         assert_eq!(r.course, 0);
-        r.key(ArrowLeft, true);
+        r.key(BracketLeft, true);
         for expected in 0..TRACKS.len() {
             click(&mut r, 414., 602.);
             assert_eq!(r.course, expected);
@@ -550,7 +620,7 @@ mod tests {
         assert_eq!(r.difficulty, Difficulty::Sport);
         click(&mut r, 969., 169.);
         assert_eq!(r.difficulty, Difficulty::Expert);
-        r.key(KeyD, true);
+        r.key(KeyR, true);
         r.key(Enter, true);
         assert_eq!(r.race.difficulty, Difficulty::Relaxed);
         r.key(KeyP, true);
@@ -558,26 +628,178 @@ mod tests {
         assert_eq!(r.race.difficulty, Difficulty::Relaxed);
         r.key(KeyP, true);
         r.key(KeyG, true);
+        r.devices(pads(2, true));
         r.key(Digit4, true);
         click(&mut r, 969., 169.);
         assert_eq!(r.difficulty, Difficulty::Relaxed);
     }
 
+    fn pads(count: usize, keyboard: bool) -> Devices {
+        Devices {
+            touch: !keyboard && count == 0,
+            keyboard,
+            pads: std::array::from_fn(|id| (id < count).then_some(Pad { id, buttons: 0 })),
+        }
+    }
+
+    #[test]
+    fn touch_is_solo_and_only_the_human_car_has_arrows() {
+        let mut r = Rally::new();
+        r.devices(pads(0, false));
+        r.key(Digit2, true);
+        assert_eq!(r.players, 1);
+        assert!(r.touch_driver());
+        r.key(KeyD, true);
+        r.key(Enter, true);
+        assert!(r.garage());
+        assert_eq!(r.models[0], 0);
+        click(&mut r, 292., 425.);
+        click(&mut r, 556., 425.);
+        assert_eq!(r.models, [1, 1, 2, 3]);
+        click(&mut r, 940., 602.);
+        assert!(r.driving());
+        for i in 1..4 {
+            assert_eq!(r.race.drivers[i].model, r.cpu_models[i]);
+        }
+    }
+
+    #[test]
+    fn keyboard_ready_lock_back_and_solo_keys() {
+        let mut r = Rally::new();
+        r.key(Digit3, true);
+        assert_eq!(r.players, 1);
+        r.key(ArrowRight, true);
+        r.key(KeyW, true);
+        assert!(r.driving());
+        for key in [ArrowUp, KeyW, KeyA] {
+            r.key(key, true);
+        }
+        r.key(ArrowUp, false);
+        assert!(r.inputs[0].gas && r.inputs[0].left && !r.inputs[1].gas);
+        r.act(Action::Garage);
+        for key in [Digit2, KeyW, KeyD, ArrowLeft] {
+            r.key(key, true);
+        }
+        assert_eq!(r.models[..2], [1, 0]);
+        assert!(r.ready[0] && !r.ready[1]);
+        for key in [KeyS, KeyD, Enter] {
+            r.key(key, true);
+        }
+        assert_eq!(r.models[..2], [2, 0]);
+        assert!(r.garage() && !r.ready[0] && r.ready[1]);
+        r.key(Space, true);
+        assert!(r.driving());
+    }
+
+    #[test]
+    fn simultaneous_joysticks_and_mixed_seats_are_independent() {
+        for n in 1..=4 {
+            let mut r = Rally::new();
+            let mut d = pads(n, false);
+            r.devices(d);
+            assert_eq!(r.capacity(), n);
+            r.act(Action::Count(n));
+            for i in 0..n {
+                assert_eq!(r.seats[i], Device::Pad(i));
+            }
+            r.key(KeyD, true);
+            d.pads[n - 1].as_mut().unwrap().buttons = 1 << 15;
+            r.devices(d);
+            assert_eq!(r.models[n - 1], n % 4);
+            for pad in d.pads.iter_mut().flatten() {
+                pad.buttons = 1;
+            }
+            r.devices(d);
+            assert!(r.driving());
+            for pad in d.pads.iter_mut().flatten() {
+                pad.buttons = if pad.id % 2 == 0 {
+                    1 << 14 | 1 << 7
+                } else {
+                    1 << 15 | 1 << 6
+                };
+            }
+            r.devices(d);
+            for i in 0..n {
+                assert_eq!(r.inputs[i].gas && r.inputs[i].left, i % 2 == 0);
+                assert_eq!(r.inputs[i].brake && r.inputs[i].right, i % 2 == 1);
+            }
+        }
+        let mut r = Rally::new();
+        let mut d = pads(2, true);
+        r.devices(d);
+        r.key(Digit4, true);
+        assert_eq!(
+            r.seats,
+            [Device::Wasd, Device::Arrows, Device::Pad(0), Device::Pad(1)]
+        );
+        r.key(KeyW, true);
+        r.key(ArrowUp, true);
+        d.pads[1].as_mut().unwrap().buttons = 1;
+        r.devices(d);
+        assert_eq!(r.ready, [true, true, false, true]);
+        d.pads[1].as_mut().unwrap().buttons = 2;
+        r.devices(d);
+        assert!(!r.ready[3]);
+        d.pads[0] = None;
+        r.devices(d);
+        assert_eq!(r.players, 3);
+        assert_eq!(r.seats[2], Device::Pad(1));
+        assert_eq!(r.ready, [false; 4]);
+    }
+
+    #[test]
+    fn switch_devices_and_reconnect_preserve_driver_ownership() {
+        let mut r = Rally::new();
+        let mut d = pads(1, true);
+        r.devices(d);
+        r.key(Digit2, true);
+        assert_eq!(r.seats[..2], [Device::Wasd, Device::Pad(0)]);
+        r.key(Tab, true);
+        assert_eq!(r.seats[..2], [Device::Wasd, Device::Arrows]);
+        r.key(Tab, true);
+        r.show();
+        d.pads[0].as_mut().unwrap().buttons = 1;
+        r.devices(d);
+        assert!(!r.ready[1]);
+        r.devices(pads(1, true));
+        r.key(KeyW, true);
+        r.devices(d);
+        assert!(r.driving());
+        r.devices(pads(0, true));
+        assert!(r.paused());
+        r.key(Enter, true);
+        assert!(r.paused());
+        r.devices(pads(1, true));
+        r.key(Enter, true);
+        assert!(r.driving());
+        assert_eq!(r.seats[..2], [Device::Wasd, Device::Pad(0)]);
+    }
+
     #[test]
     fn local_player_counts_and_bindings() {
-        for n in 1..=4 {
+        for n in 1..=2 {
             let mut r = Rally::new();
             click(&mut r, 502. + 65. * (n - 1) as f32, 169.);
             click(&mut r, 292., 425.);
+            assert_eq!(r.models[0], 0);
+            r.key(KeyD, true);
             click(&mut r, 414., 602.);
             click(&mut r, 602., 602.);
-            click(&mut r, 940., 602.);
+            r.key(KeyW, true);
+            if n == 2 {
+                assert_eq!(r.stage, Stage::Garage);
+                r.key(ArrowUp, true);
+            }
             assert_eq!(r.stage, Stage::Driving);
             assert_eq!(r.race.players, n);
             assert_eq!(r.race.drivers[0].model, 1);
             assert_eq!(r.course, 1);
             assert!(!r.race.auto);
-            for (i, keys) in BINDINGS.iter().enumerate().take(n) {
+            for (i, keys) in [[KeyW, KeyA], [ArrowUp, ArrowLeft]]
+                .iter()
+                .enumerate()
+                .take(n)
+            {
                 r.key(keys[0], true);
                 r.key(keys[1], true);
                 assert!(r.inputs[i].gas && r.inputs[i].left);
@@ -609,6 +831,7 @@ mod tests {
     fn finish_waits_for_humans_and_restart_clears_results() {
         let mut rally = Rally::new();
         rally.key(Digit2, true);
+        rally.key(KeyW, true);
         rally.key(Enter, true);
         rally.race.time = 50.;
         rally.race.drivers[0].finish = Some(49.);
@@ -672,7 +895,7 @@ mod tests {
     #[test]
     fn podium_keeps_the_setup_across_wrap_replay_and_exit() {
         let mut r = Rally::new();
-        for key in [ArrowLeft, Digit2, KeyQ, KeyA, KeyD, Enter] {
+        for key in [BracketLeft, Digit2, KeyD, KeyT, KeyR, KeyW, Enter] {
             r.key(key, true);
         }
         r.stage = Stage::Results;

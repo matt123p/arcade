@@ -2,7 +2,19 @@
 use crate::{Arcade, Key, KeyCode};
 use gilrs::{Axis, Button, Gilrs};
 use glam::{Vec2, vec2};
-use winit::keyboard::NativeKey;
+use winit::keyboard::{NamedKey, NativeKey};
+
+// Solitaire uses logical keys so its commands follow the keyboard layout.
+fn logical_key(code: KeyCode) -> Key {
+    match code {
+        KeyCode::Space => Key::Named(NamedKey::Space),
+        KeyCode::Enter => Key::Named(NamedKey::Enter),
+        KeyCode::Escape => Key::Named(NamedKey::Escape),
+        KeyCode::KeyZ => Key::Character("z".into()),
+        KeyCode::KeyL => Key::Character("l".into()),
+        _ => Key::Unidentified(NativeKey::Unidentified),
+    }
+}
 
 #[derive(Default, PartialEq, Debug)]
 struct Input {
@@ -40,10 +52,9 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
         }
     }
     let (main, secondary) = match mode {
-        "launcher" => (Enter, Some(KeyA)),
+        "launcher" => (Enter, Some(ContextMenu)),
         "about" => (ArrowRight, Some(Tab)),
-        "paused" | "resume" | "scores" => (Enter, None),
-        "driving" => (ArrowUp, Some(ArrowDown)),
+        "paused" | "resume" | "cards-paused" | "scores" => (Enter, None),
         "cards" => (Space, Some(Space)),
         "volt" => (Space, Some(KeyZ)),
         "reef" => (Space, Some(KeyF)),
@@ -78,7 +89,11 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
         input.keys.push(KeyL);
     }
     if pressed(East) || pressed(Start) {
-        let key = if !pressed(East) && matches!(mode, "launcher" | "paused" | "resume" | "race") {
+        let key = if !pressed(East)
+            && matches!(
+                mode,
+                "launcher" | "paused" | "resume" | "cards-paused" | "race"
+            ) {
             Enter
         } else {
             Escape
@@ -111,6 +126,61 @@ impl Controller {
         }
     }
 
+    fn rally_devices(&self) -> crate::racing::Devices {
+        use Button::*;
+        let mut result = crate::racing::Devices::default();
+        let Some(devices) = &self.devices else {
+            return result;
+        };
+        for (slot, (id, pad)) in result.pads.iter_mut().zip(devices.gamepads()) {
+            let mut buttons = 0;
+            for (i, b) in [
+                South,
+                East,
+                West,
+                North,
+                LeftTrigger,
+                RightTrigger,
+                LeftTrigger2,
+                RightTrigger2,
+                Button::Select,
+                Start,
+                LeftThumb,
+                RightThumb,
+                DPadUp,
+                DPadDown,
+                DPadLeft,
+                DPadRight,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if pad.is_pressed(b) {
+                    buttons |= 1 << i;
+                }
+            }
+            if buttons == 0
+                && pad.button_code(South).is_none()
+                && pad.state().buttons().any(|(_, b)| b.is_pressed())
+            {
+                buttons = 1;
+            }
+            let x = pad.value(Axis::LeftStickX);
+            let y = pad.value(Axis::LeftStickY);
+            if x.abs() > 0.45 {
+                buttons |= 1 << if x < 0. { 14 } else { 15 };
+            }
+            if y.abs() > 0.45 {
+                buttons |= 1 << if y > 0. { 12 } else { 13 };
+            }
+            *slot = Some(crate::racing::Pad {
+                id: id.into(),
+                buttons,
+            });
+        }
+        result
+    }
+
     fn read(&mut self, mode: &'static str, focus: bool) -> Input {
         if !focus || (mode != self.mode && !self.mode.is_empty()) {
             self.wait_for_release = true;
@@ -122,6 +192,10 @@ impl Controller {
         };
         while devices.next_event().is_some() {}
         devices.inc();
+        if matches!(mode, "garage" | "driving" | "resume") {
+            self.connected = devices.gamepads().next().is_some();
+            return Input::default();
+        }
         self.connected = false;
         for (_, pad) in devices.gamepads() {
             self.connected = true;
@@ -160,6 +234,12 @@ impl Arcade {
     pub fn poll_controller(&mut self, dt: f32) {
         let mode = self.layout();
         let next = self.controller.read(mode, self.focus);
+        if matches!(mode, "garage" | "driving" | "resume")
+            && self.focus
+            && self.rally.devices(self.controller.rally_devices())
+        {
+            self.switch(crate::Screen::Launcher);
+        }
         let old = std::mem::take(&mut self.controller.held);
         if next.motion != Vec2::ZERO || next.click {
             if !self.controller.cursor && !self.mouse.cmpge(Vec2::ZERO).all() {
@@ -177,7 +257,7 @@ impl Arcade {
         for (from, to, down) in [(&old, &next, false), (&next, &old, true)] {
             for &code in &to.keys {
                 if !from.keys.contains(&code) {
-                    self.key(code, Key::Unidentified(NativeKey::Unidentified), down);
+                    self.key(code, logical_key(code), down);
                     if self.layout() != mode {
                         break;
                     }
@@ -198,17 +278,25 @@ mod tests {
     fn controller_actions_follow_the_game_and_pause_menu() {
         let action = |mode, button| bindings(mode, Vec2::ZERO, |b| b == button).keys;
         assert_eq!(action("launcher", South), [Enter]);
+        assert_eq!(action("launcher", West), [ContextMenu]);
+        assert_eq!(
+            logical_key(action("cards", West)[0]),
+            Key::Named(NamedKey::Space)
+        );
+        assert_eq!(
+            logical_key(action("cards", Start)[0]),
+            Key::Named(NamedKey::Escape)
+        );
+        assert_eq!(
+            logical_key(action("cards-paused", Start)[0]),
+            Key::Named(NamedKey::Enter)
+        );
         assert_eq!(action("volt", South), [Space]);
         assert_eq!(action("volt", West), [KeyZ]);
         assert_eq!(action("volt", North), [KeyC]);
         assert_eq!(action("volt", Start), [Escape]);
         assert_eq!(action("paused", Start), [Enter]);
         assert_eq!(action("reef", West), [KeyF]);
-        assert_eq!(action("driving", LeftTrigger2), [ArrowDown]);
-        assert_eq!(
-            bindings("driving", -Vec2::Y, |b| b == RightTrigger2).keys,
-            [ArrowUp]
-        );
     }
 
     #[test]
