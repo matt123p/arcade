@@ -22,6 +22,7 @@ const LEVELS: [&str; 3] = ["Shallows", "Lagoon", "Trench"];
 #[derive(PartialEq, Clone, Copy)]
 enum Action {
     Home,
+    Scores,
     Level(usize),
     Restart,
     Mode,
@@ -31,7 +32,7 @@ enum Action {
     Tile(usize),
 }
 
-pub(crate) const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(600., 522.);
+const TABLES: [&str; 3] = ["reef-shallows.txt", "reef-lagoon.txt", "reef-trench.txt"];
 const BUTTONS: [(Action, f32, f32); 7] = [
     (Action::Level(0), 348., 120.),
     (Action::Level(1), 478., 120.),
@@ -58,6 +59,8 @@ pub struct Reef {
     board: Board,
     level: usize,
     best: [u64; 3],
+    scores: [crate::leaderboard::Board; 3],
+    showing_scores: bool,
     elapsed: Duration,
     started: Option<Instant>,
     mouse: Vec2,
@@ -81,6 +84,8 @@ impl Reef {
             board,
             level: 0,
             best: [0; 3],
+            scores: TABLES.map(crate::leaderboard::Board::fastest_times),
+            showing_scores: false,
             elapsed: Duration::ZERO,
             started: None,
             mouse: Vec2::splat(-1.),
@@ -109,9 +114,59 @@ impl Reef {
                 *slot = value.parse().unwrap_or(0);
             }
         }
+        // The personal best can be faster if the player skipped initials.
+        for (best, table) in r.best.iter_mut().zip(&r.scores) {
+            let saved = u64::from(table.best());
+            if saved > 0 && (*best == 0 || saved < *best) {
+                *best = saved;
+            }
+        }
         r
     }
 
+    pub fn scores(&mut self) -> &mut crate::leaderboard::Board {
+        &mut self.scores[self.level]
+    }
+    pub fn scores_visible(&self) -> bool {
+        self.scores[self.level].visible()
+    }
+    pub fn persist(&mut self) {
+        for (board, file) in self.scores.iter_mut().zip(TABLES) {
+            board.persist(file);
+        }
+    }
+    pub(crate) fn demo() -> Self {
+        let mut r = Self::new(184);
+        r.set_board(1, 184);
+        r.play(136, false);
+        r.started = None;
+        r
+    }
+    pub(crate) fn demo_step(&mut self, tick: u32) {
+        self.elapsed = Duration::from_secs(12 + u64::from(tick / 120));
+        if tick.is_multiple_of(52) {
+            // Pick an exposed frontier tile and keep the demo away from a real win.
+            let b = &self.board;
+            let flag = tick.is_multiple_of(156);
+            if let Some(i) = (0..b.cells.len())
+                .filter(|&i| {
+                    let c = b.cells[i];
+                    !c.open
+                        && !c.flagged
+                        && c.mine == flag
+                        && (flag || c.clue > 0)
+                        && b.neighbors(i).any(|j| b.cells[j].open)
+                })
+                .min_by_key(|&i| (i % b.cols).abs_diff(8) + (i / b.cols).abs_diff(8))
+            {
+                if flag || b.cells.iter().filter(|c| !c.open && !c.mine).count() > 1 {
+                    self.play(i, flag);
+                    self.started = None;
+                }
+            }
+        }
+        self.tick(1. / 120., None);
+    }
     pub fn show(&mut self, p: Vec2) {
         self.credit.enter();
         self.upload = true;
@@ -226,6 +281,8 @@ impl Reef {
             Phase::Won => {
                 self.stop();
                 let seconds = self.seconds().max(1);
+                self.scores[self.level]
+                    .finish(seconds.min(u32::MAX as u64) as u32, self.level as u32 + 1);
                 let record = &mut self.best[self.level];
                 if *record == 0 || seconds < *record {
                     *record = seconds;
@@ -264,11 +321,11 @@ impl Reef {
                 return Some(action);
             }
         }
-        if self.paused() && QUIT.hit(self.mouse) {
-            return Some(Action::Quit);
+        if !self.paused() && hit(self.mouse, 901., 118., 170., 42.) {
+            return Some(Action::Scores);
         }
-        if self.paused() && hit(self.mouse, 600., 446., 360., 110.) {
-            return Some(Action::Pause);
+        if self.paused() {
+            return crate::pause::button(self.mouse, Action::Pause, Action::Quit);
         }
         if !self.board.active() {
             return None;
@@ -290,16 +347,29 @@ impl Reef {
         };
     }
     pub fn interactive(&self) -> bool {
+        if self.scores_visible() {
+            return self.scores[self.level].interactive(self.mouse);
+        }
         self.target().is_some()
     }
 
     pub fn click(&mut self, right: bool) -> bool {
+        if self.scores_visible() {
+            if !right {
+                self.scores[self.level].click(self.mouse);
+            }
+            return false;
+        }
         match self.target() {
             Some(Action::Tile(i)) => self.play(i, right || self.flag_mode),
             _ if right => {}
             Some(Action::Home) => {
                 self.pause();
                 return true;
+            }
+            Some(Action::Scores) => {
+                self.pause();
+                self.scores().open();
             }
             Some(Action::Level(level)) => self.reset(level),
             Some(Action::Quit) => {
@@ -328,6 +398,10 @@ impl Reef {
             Escape | F1 => {
                 self.pause();
                 return true;
+            }
+            KeyL => {
+                self.pause();
+                self.scores().open();
             }
             KeyP => self.toggle_pause(),
             KeyR => self.reset(self.level),
@@ -376,6 +450,24 @@ impl Reef {
     }
 
     pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
+        let panel = self.paused() || self.scores_visible();
+        let changed = std::mem::take(&mut self.scores().dirty);
+        if panel {
+            if !self.showing_scores || changed || self.upload || self.dirty {
+                if self.upload {
+                    self.upload_art(gpu);
+                }
+                self.shown = self.seconds();
+                self.header(gpu);
+                self.showing_scores = true;
+                self.upload = false;
+                self.dirty = false;
+            }
+            let mut scene = Scene::arcade(w, h, true);
+            scene.controls(true);
+            return scene;
+        }
+        self.upload |= std::mem::take(&mut self.showing_scores);
         let seconds = self.seconds();
         if std::mem::take(&mut self.upload) {
             self.upload_art(gpu);
@@ -406,6 +498,46 @@ impl Reef {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wins_record_initials_on_the_right_difficulty_and_keep_legacy_bests() {
+        use winit::keyboard::{Key, NamedKey};
+        storage::save(FILE, "8 0 9").unwrap();
+        storage::save("initials.txt", "ACE").unwrap();
+        let mut r = Reef::load();
+        r.reset(1);
+        r.set_board(1, 184);
+        r.play(136, false);
+        r.elapsed = Duration::from_millis(42200);
+        for i in 0..r.board.cells.len() {
+            if !r.board.cells[i].mine && !r.board.cells[i].open {
+                r.play(i, false);
+            }
+        }
+        assert_eq!(r.board.phase, Phase::Won);
+        assert!(r.scores_visible());
+        r.scores().key(KeyCode::Enter, &Key::Named(NamedKey::Enter));
+        r.persist();
+        assert_eq!(storage::load(TABLES[1]).unwrap(), "ACE 43 2\n");
+        let r = Reef::load();
+        assert_eq!(r.best, [8, 43, 9]);
+        assert_eq!(r.scores.each_ref().map(|b| b.best()), [0, 43, 0]);
+    }
+
+    #[test]
+    fn demo_makes_progress_without_recording_a_win() {
+        let mut r = Reef::demo();
+        for tick in 0..720 {
+            r.demo_step(tick);
+        }
+        let open = r.board.cells.iter().filter(|c| c.open).count();
+        for tick in 720..1920 {
+            r.demo_step(tick);
+        }
+        assert!(r.board.cells.iter().filter(|c| c.open).count() > open + 5);
+        assert_eq!(r.board.phase, Phase::Playing);
+        assert!(storage::load(FILE).is_none());
+    }
 
     #[test]
     fn level_and_sound_survive_reload() {
@@ -447,7 +579,7 @@ mod tests {
     fn quit_resets_the_board_at_the_selected_level() {
         let mut r = Reef::preview(1);
         r.pause();
-        r.pointer(vec2(600., 522.));
+        r.pointer(vec2(720., 669.));
         assert!(r.click(false));
         assert_eq!(
             (r.level, r.board.phase, r.board.flags, r.seconds()),
@@ -470,7 +602,7 @@ mod tests {
         assert!(r.key(KeyCode::Escape));
         assert!(r.paused() && r.started.is_none());
         let elapsed = r.elapsed;
-        r.show(vec2(600., 446.));
+        r.show(vec2(480., 669.));
         r.tick(5., None);
         assert_eq!(r.elapsed, elapsed);
         r.click(false);

@@ -65,6 +65,7 @@ enum View {
 #[derive(Default)]
 pub struct Board {
     rows: Vec<Row>,
+    fastest: bool,
     view: View,
     pending_save: Option<[u8; 3]>,
     pub dirty: bool,
@@ -76,7 +77,16 @@ impl Board {
         Self::decode(&data)
     }
     fn decode(data: &str) -> Self {
-        let mut board = Self::default();
+        Self::parse(data, false)
+    }
+    pub fn fastest_times(file: &str) -> Self {
+        Self::parse(&storage::load(file).unwrap_or_default(), true)
+    }
+    fn parse(data: &str, fastest: bool) -> Self {
+        let mut board = Self {
+            fastest,
+            ..Default::default()
+        };
         for row in data.lines().filter_map(Row::parse) {
             board.insert(row);
         }
@@ -104,11 +114,21 @@ impl Board {
             eprintln!("Could not save {file}: {e}");
         }
     }
+    #[cfg(test)]
+    pub fn best_seconds(&self) -> Option<u32> {
+        self.rows.first().and_then(|row| row.seconds)
+    }
     pub fn best(&self) -> u32 {
         self.rows.first().map_or(0, |r| r.points)
     }
     fn rank(&self, points: u32) -> usize {
-        self.rows.partition_point(|r| r.points >= points)
+        self.rows.partition_point(|r| {
+            if self.fastest {
+                r.points <= points
+            } else {
+                r.points >= points
+            }
+        })
     }
     fn insert(&mut self, row: Row) -> usize {
         let i = self.rank(row.points);
@@ -223,14 +243,15 @@ impl Board {
         }
         self.confirm();
     }
-    pub fn draw(&self, c: &mut Canvas, f: &Fonts, title: &str, stage: &str, timed: bool) {
+    pub fn draw(&self, c: &mut Canvas, f: &Fonts, title: &str, stage: &str, paused: bool) {
+        let paused = paused && !self.visible();
         const DARK: u32 = 0x0c1531;
         let text = &f.sans;
         let button = |c: &mut Canvas, y, label: &str| {
             c.fill(&rounded(498., y - 23., 204., 46., 14.), MINT, 255);
             c.text(text, label, 600., y, 17., DARK, 0.);
         };
-        if !self.visible() {
+        if !paused && !self.visible() {
             return;
         }
         c.fill(&rounded(0., 0., 1200., 800., 0.), 0x070920, 187);
@@ -239,17 +260,30 @@ impl Board {
         let rect = rounded(296., top, 608., 800. - 2. * top, 29.);
         c.fill(&rect, DARK, 255);
         c.stroke(&rect, 2., MINT, 176);
-        c.text(text, title, 600., top + 36., 15., MINT, 3.5);
+        let caption = if paused {
+            format!("PAUSED   ·   {title}")
+        } else {
+            title.to_owned()
+        };
+        c.text(text, &caption, 600., top + 36., 15., MINT, 3.0);
         match &self.view {
             View::Initials { row, cursor } => {
                 c.text(text, "NEW HIGH SCORE", 600., 225., 32., PAPER, 2.);
                 c.text(
                     text,
-                    &format!(
-                        "RANK {:02}     ·     {:06} POINTS",
-                        self.rank(row.points) + 1,
-                        row.points
-                    ),
+                    &if self.fastest {
+                        format!(
+                            "RANK {:02}     ·     {}",
+                            self.rank(row.points) + 1,
+                            crate::canvas::timer(row.points)
+                        )
+                    } else {
+                        format!(
+                            "RANK {:02}     ·     {:06} POINTS",
+                            self.rank(row.points) + 1,
+                            row.points
+                        )
+                    },
                     600.,
                     269.,
                     18.,
@@ -308,28 +342,49 @@ impl Board {
                 button(c, 555., "Save   ·   Return");
                 c.text(text, "Skip   ·   Esc", 600., 615., 16., MUTED, 0.);
             }
-            View::Table(selected) => {
-                c.text(text, "HIGH SCORES", 600., 157., 33., PAPER, 3.);
-                let (rank, name, level) = if timed {
-                    (372., 468., 564.)
+            View::Closed if !paused => {}
+            _ => {
+                let selected = if let View::Table(i) = self.view {
+                    i
                 } else {
-                    (383., 511., 647.)
+                    None
+                };
+                c.text(
+                    text,
+                    if self.fastest {
+                        "FASTEST TIMES"
+                    } else {
+                        "HIGH SCORES"
+                    },
+                    600.,
+                    157.,
+                    33.,
+                    PAPER,
+                    3.,
+                );
+                let (rank, name, level) = if self.fastest {
+                    (400., 600., 0.)
+                } else {
+                    (372., 468., 564.)
                 };
                 let time = 664.;
                 for (x, s) in [
                     (rank, "RANK"),
                     (name, "NAME"),
                     (level, stage),
-                    (790., "SCORE"),
+                    (790., if self.fastest { "TIME" } else { "SCORE" }),
                 ] {
+                    if x == 0. {
+                        continue;
+                    }
                     c.text(text, s, x, 211., 13., MINT, 2.);
                 }
-                if timed {
+                if !self.fastest {
                     c.text(text, "TIME", time, 211., 13., MINT, 2.);
                 }
                 for i in 0..LIMIT {
                     let y = 249. + 39. * i as f32;
-                    let hot = Some(i) == *selected;
+                    let hot = Some(i) == selected;
                     if hot || i % 2 == 0 {
                         c.fill(
                             &rounded(331., y - 18., 538., 36., 9.),
@@ -339,7 +394,7 @@ impl Board {
                     }
                     let col = if i < 3 { GOLD } else { PAPER };
                     c.text(text, &format!("{:02}", i + 1), rank, y, 17., col, 1.);
-                    if timed {
+                    if !self.fastest {
                         let duration = self
                             .rows
                             .get(i)
@@ -351,17 +406,36 @@ impl Board {
                     }
                     if let Some(r) = self.rows.get(i) {
                         c.text(text, r.name(), name, y, 20., col, 3.);
+                        if self.fastest {
+                            c.text(text, &crate::canvas::timer(r.points), 790., y, 18., col, 1.);
+                            continue;
+                        }
                         c.text(text, &format!("{:02}", r.stage), level, y, 18., col, 1.);
                         c.text(text, &format!("{:06}", r.points), 790., y, 18., col, 1.);
                     } else {
                         for x in [name, level, 790.] {
+                            if x == 0. {
+                                continue;
+                            }
                             c.text(text, "—", x, y, 16., 0x536889, 0.);
                         }
                     }
                 }
-                button(c, 669., "Back   ·   Esc");
+                if paused {
+                    use crate::pause::{QUIT, RESUME, WIDTH};
+                    for ((x, y), label, bg, fg) in [
+                        (RESUME, "Resume", MINT, DARK),
+                        (QUIT, "Quit Game", 0x49243e, 0xffc4bd),
+                    ] {
+                        let rect = rounded(x - WIDTH / 2., y - 23., WIDTH, 46., 14.);
+                        c.fill(&rect, bg, 255);
+                        c.stroke(&rect, 1., fg, 155);
+                        c.text(text, label, x, y, 18., fg, 0.);
+                    }
+                } else {
+                    button(c, 669., "Back   ·   Esc");
+                }
             }
-            View::Closed => {}
         }
     }
 }
@@ -372,6 +446,21 @@ mod tests {
     use glam::vec2;
     use winit::keyboard::NamedKey;
     const ENTER: Key = Key::Named(NamedKey::Enter);
+
+    #[test]
+    fn fastest_times_limit_to_ten_and_keep_earlier_ties() {
+        let mut b = Board::parse("OLD 15 1\nNEW 15 1\nABC 9 1", true);
+        for time in 16..25 {
+            b.finish(time, 1);
+            b.key(KeyCode::Enter, &ENTER);
+        }
+        assert_eq!(b.rows.len(), 10);
+        assert_eq!(b.best(), 9);
+        assert_eq!(b.rows[1].name(), "OLD");
+        assert_eq!(b.rows[2].name(), "NEW");
+        assert_eq!(b.rows.last().unwrap().points, 22);
+        assert_eq!(Board::parse(&b.encode(), true).rows, b.rows);
+    }
 
     #[test]
     fn timed_scores_keep_legacy_rows_and_rank_by_points() {

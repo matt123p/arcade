@@ -29,7 +29,6 @@ enum Button {
     Action,
     Quit,
 }
-pub(crate) const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(MID, 494.);
 #[derive(PartialEq)]
 struct Hud {
     credit: bool,
@@ -72,6 +71,20 @@ impl Prism {
             mouse: Vec2::splat(-1.),
         }
     }
+    pub(crate) fn demo() -> Self {
+        let mut game = Self::load();
+        game.game.stage = 3;
+        game.game.layout();
+        game.game.action();
+        game
+    }
+    pub(crate) fn demo_step(&mut self) {
+        if self.game.phase == Phase::Ready {
+            self.game.action();
+        }
+        self.game.target = self.game.balls.first().map(|ball| ball.pos.x + 30.);
+        self.tick(1. / 120., None);
+    }
     pub fn load() -> Self {
         let mut game = Self::new(Board::load(TABLE));
         game.muted = crate::storage::load_mute(MUTE_FILE);
@@ -90,6 +103,13 @@ impl Prism {
         self.game = Game::new();
         self.elapsed = 0.;
         self.lights.shuffle();
+    }
+    pub fn music(&self) -> crate::music::Theme {
+        if self.game.fast_music() {
+            crate::music::Theme::PrismClimax
+        } else {
+            crate::music::Theme::Prism
+        }
     }
     pub fn paused(&self) -> bool {
         self.game.phase == Phase::Paused
@@ -119,8 +139,8 @@ impl Prism {
             && matches!(self.game.phase, Phase::Playing | Phase::Paused)
         {
             Some(Pause)
-        } else if self.paused() && QUIT.hit(p) {
-            Some(Quit)
+        } else if self.paused() {
+            crate::pause::button(p, Pause, Quit)
         } else if self.game.phase != Phase::Playing
             && hit(p, MID, (TOP + FLOOR) * 0.5, RIGHT - LEFT, FLOOR - TOP)
         {
@@ -225,7 +245,11 @@ impl Prism {
             self.lights.shuffle();
         }
         if playing && g.phase == Phase::Over {
-            self.board.finish(g.score, g.stage);
+            self.board.finish_with_time(
+                g.score,
+                g.stage,
+                Some(g.played_ticks / game::TICKS_PER_SECOND),
+            );
         }
         for (start, end, length) in g.tones.drain(..) {
             if !self.muted
@@ -513,37 +537,15 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
                     0.1,
                 );
             }
-            Phase::Paused | Phase::Over => {
-                let paused = h.phase == Phase::Paused;
+            Phase::Over => {
                 c.fill(&rounded(LEFT, TOP, RIGHT - LEFT, FLOOR - TOP, 0.), INK, 152);
-                let panel = rounded(
-                    MID - 217.,
-                    321.,
-                    434.,
-                    if paused { 216. } else { 171. },
-                    20.,
-                );
+                let panel = rounded(MID - 217., 321., 434., 171., 20.);
                 c.fill(&panel, INK, 251);
                 c.stroke(&panel, 2., ICE, 255);
-                if paused {
-                    QUIT.draw(&mut c, f, h.hover == Some(Button::Quit));
-                }
+                c.text(font, "GAME OVER", MID, 370., 34., WHITE, 2.);
                 c.text(
                     font,
-                    if paused { "PAUSED" } else { "GAME OVER" },
-                    MID,
-                    370.,
-                    34.,
-                    WHITE,
-                    2.,
-                );
-                c.text(
-                    font,
-                    if paused {
-                        "P to resume   ·   R to restart"
-                    } else {
-                        "Click or press Space to play again"
-                    },
+                    "Click or press Space to play again",
                     MID,
                     438.,
                     19.,
@@ -551,10 +553,10 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
                     0.,
                 );
             }
-            Phase::Playing => {}
+            Phase::Playing | Phase::Paused => {}
         }
     }
-    board.draw(&mut c, f, "PRISM BREAK", "COURT", false);
+    board.draw(&mut c, f, "PRISM BREAK", "COURT", h.phase == Phase::Paused);
     c.img
 }
 
@@ -622,6 +624,7 @@ mod tests {
     fn final_miss_offers_initials_once_and_keeps_best_on_restart() {
         let mut p = Prism::new(Board::default());
         p.key(Space, true);
+        p.tick(1.1, None);
         p.game.score = 950;
         p.game.lives = 1;
         p.game.balls[0].pos = vec2(LEFT + 30., FLOOR);
@@ -647,6 +650,7 @@ mod tests {
         p.tick(0.5, None);
         assert!(!p.board.visible());
         p.key(Space, true);
+        assert_eq!(p.board.best_seconds(), Some(1));
         assert_eq!(p.board.best(), 950);
         assert_eq!(p.game.lives, 3);
         assert_eq!(p.game.score, 0);

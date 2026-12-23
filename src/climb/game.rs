@@ -116,6 +116,7 @@ pub struct Game {
     pub level: &'static Level,
     wave: u32,
     pub score: u32,
+    pub(super) played_ticks: u32,
     pub lives: u8,
     pub input: Input,
     pub hero: Vec2,
@@ -151,6 +152,7 @@ impl Game {
             level: stage_level(1),
             wave: 0,
             score: 0,
+            played_ticks: 0,
             lives: 3,
             input: Input::default(),
             hero: Vec2::ZERO,
@@ -243,6 +245,21 @@ impl Game {
             *self = Self::new();
         }
         self.phase = Phase::Playing;
+    }
+    pub(super) fn demo_input(&mut self) {
+        let target = self.level.rows[self.deck]
+            .ladders
+            .iter()
+            .min_by_key(|&&x| (self.hero.x - x).abs() as i32)
+            .copied()
+            .unwrap_or(600.);
+        self.input.left = self.hero.x > target + 10.;
+        self.input.right = self.hero.x < target - 10.;
+        self.input.up = true;
+        self.input.jump = self.motion == Motion::Ground
+            && self.nuts.iter().any(|n| {
+                (n.pos.y - self.hero.y).abs() < 36. && (n.pos.x - self.hero.x).abs() < 78.
+            });
     }
     fn enter_ladder(&mut self, dy: f32) {
         let lower = if dy < 0. && self.deck < self.level.top() {
@@ -508,6 +525,7 @@ impl Game {
             }
             return;
         }
+        self.played_ticks += 1;
         self.elapsed += dt;
         self.move_hero(dt);
         self.boost = (self.boost - dt).max(0.);

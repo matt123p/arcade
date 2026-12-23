@@ -41,7 +41,7 @@ impl Board {
         }
     }
 
-    fn neighbors(&self, i: usize) -> impl Iterator<Item = usize> + use<> {
+    pub(super) fn neighbors(&self, i: usize) -> impl Iterator<Item = usize> + use<> {
         let (x, y, w) = (i % self.cols, i / self.cols, self.cols);
         (y.saturating_sub(1)..=(y + 1).min(self.rows - 1))
             .flat_map(move |r| (x.saturating_sub(1)..=(x + 1).min(w - 1)).map(move |c| r * w + c))

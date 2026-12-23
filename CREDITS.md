@@ -43,15 +43,6 @@ Snowland Town (Snowland Loop) — © Matthew Pablo · CC BY 3.0
 http://www.matthewpablo.com/
 https://opengameart.org/content/snowland-town
 
-## Pocket Rally
-Racing Game Menu and Pure Raceway (regular and Climax) — MintoDog · CC0 1.0
-https://opengameart.org/content/racing-game-menu
-https://opengameart.org/content/pure-raceway
-
-Racing Game Finish & Jingle — MintoDog · CC0 1.0
-Start Grid, Final Lap and Race Finish Best, Good and Bad (jingles and loops).
-https://opengameart.org/content/racing-game-finish-jingle
-
 ## Nova Patrol
 Space Shooter Music — © Oblidivm · CC BY 3.0
 MUSIC BY OBLIDIVM
@@ -70,12 +61,20 @@ Flowerbed Fields — Zane Little Music · CC0 1.0
 https://opengameart.org/content/flowerbed-fields-loop
 
 ## Additional music choices
+Racing Game Menu and Pure Raceway — MintoDog · CC0 1.0
+https://opengameart.org/content/racing-game-menu
+https://opengameart.org/content/pure-raceway
+
 Hot Roadway (regular and Climax) — MintoDog · CC0 1.0
 https://opengameart.org/content/hot-roadway
 
-## Prism Break
 Techno DRIVE!!! (original version) — © Centurion_of_war · CC BY 4.0
 https://opengameart.org/content/techno-drive
+
+## Prism Break
+Darkness Road (regular and Climax) — MintoDog · CC0 1.0
+Slowed from 165 and 180 BPM to 120 and 135 BPM while preserving pitch.
+https://opengameart.org/content/darkness-roadremake
 
 ## Recording licences
 CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/

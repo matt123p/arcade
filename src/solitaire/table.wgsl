@@ -1,3 +1,4 @@
+@group(0) @binding(6) var demo: texture_2d<f32>;
 @group(0) @binding(5) var fps: texture_2d<f32>;
 @group(0) @binding(0) var atlas: texture_2d_array<f32>;
 @group(0) @binding(1) var filtered: sampler;
@@ -13,9 +14,8 @@ struct Varying {
 };
 
 @vertex fn vs(@location(0) pos:vec3f, @location(1) uv:vec2f,
-              @location(2) tint:vec4f, @location(3) kind:i32,
-              @location(4) camera:vec3f) -> Varying {
-    return Varying(vec4f(pos.xy * camera.z + camera.xy,pos.z,1.),uv,tint,kind);
+              @location(2) tint:vec4f, @location(3) kind:i32) -> Varying {
+    return Varying(vec4f(pos,1.),uv,tint,kind);
 }
 
 // Coordinates in this section use the illustrations' 100 by 140 grid.
@@ -150,6 +150,7 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
     if i.kind == -1 { return i.tint; }
     if i.kind == -3 { return textureSampleLevel(controls,filtered,i.uv,0.) * i.tint; }
     if i.kind == -7 { return textureSampleLevel(circuit,filtered,i.uv,0.) * i.tint; }
+    if i.kind == -34 { return textureSampleLevel(demo,filtered,i.uv,0.); }
     if i.kind == -33 { return textureSampleLevel(fps,filtered,i.uv,0.); }
     if i.kind == -32 {
         let d = length(vec2f(max(abs(i.uv.x) - i.tint.w, 0.), i.uv.y));

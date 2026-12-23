@@ -150,7 +150,7 @@ impl Reef {
     pub(super) fn upload_art(&self, gpu: &Gpu) {
         let mut c = Canvas::new(1200, 800, 2);
         ocean::paint(&mut c, self.grid(), &self.board);
-        c.text(&gpu.fonts.sans,"Click / Space   Reveal      ·      Right-click / F   Flag      ·      Click a number   Clear neighbors      ·      Esc   Pause",600.,773.,17.,PAPER,0.);
+        c.text(&gpu.fonts.sans,"Click / Space   Reveal      ·      Right-click / F   Flag      ·      Click a number   Clear neighbors      ·      Esc   Pause      ·      L   Scores",600.,773.,17.,PAPER,0.);
         gpu.circuit(&c.img);
         let mut atlas = Canvas::new(1200, 800, 2);
         ocean::sprites(&mut atlas);
@@ -164,25 +164,12 @@ impl Reef {
         for n in 0..=FOCUS {
             sprite(&mut atlas, &gpu.fonts, n);
         }
-        let panel = rounded(420., 391., 360., 170., 20.);
-        atlas.fill(&panel, SEA, 249);
-        atlas.stroke(&panel, 2., MINT, 255);
-        QUIT.draw(&mut atlas, &gpu.fonts, false);
-        atlas.text(&gpu.fonts.serif, "Paused", 600., 429., 34., PAPER, 0.);
-        atlas.text(
-            &gpu.fonts.sans,
-            "Click or press P to resume",
-            600.,
-            471.,
-            17.,
-            MINT,
-            0.,
-        );
         gpu.overlay(&atlas.img);
     }
 
     pub(super) fn header(&self, gpu: &Gpu) {
-        let mut c = Canvas::new(1200, 148, 2);
+        let panel = self.paused() || self.scores_visible();
+        let mut c = Canvas::new(1200, if panel { 800 } else { 148 }, 2);
         let f = &gpu.fonts;
         c.fill(&rounded(0., 0., 1200., 148., 0.), SEA, 255);
         HOME.draw(&mut c, false);
@@ -258,7 +245,16 @@ impl Reef {
             PAPER,
         );
         c.text(&f.sans, message, 600., 118., 20., tint, 0.);
-        c.label(&f.sans, &format!("Best   {best}"), 854., 118., 20., MINT);
+        c.stroke(&rounded(816., 97., 170., 42., 12.), 1.5, MINT, 180);
+        c.text(
+            &f.sans,
+            &format!("Best   {best}"),
+            901.,
+            118.,
+            19.,
+            MINT,
+            0.,
+        );
         c.text(
             &f.sans,
             &format!(
@@ -271,7 +267,16 @@ impl Reef {
             MUTED,
             0.,
         );
-        // Only replace the header. The cached tile sprites start below it.
+        // A modal temporarily replaces the sprite atlas. Restore it when play resumes.
+        if panel {
+            self.scores[self.level].draw(
+                &mut c,
+                f,
+                &format!("REEF SWEEP   ·   {}", LEVELS[self.level].to_uppercase()),
+                "",
+                self.paused(),
+            );
+        }
         gpu.overlay(&c.img);
     }
 
@@ -282,9 +287,7 @@ impl Reef {
         if self.credit.visible() {
             s.overlay_piece([360., 344., 480., 32.], vec2(0., 373.), 1., 1.);
         }
-        if self.paused() {
-            s.overlay_piece([420., 391., 360., 170.], Vec2::ZERO, 1., 1.);
-        } else {
+        if !self.paused() {
             let (origin, size) = self.grid();
             let center = |i: usize| {
                 origin

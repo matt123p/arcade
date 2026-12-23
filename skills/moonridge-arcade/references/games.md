@@ -19,16 +19,6 @@ Test contact, mid-animation pause, resume, recovery and final score entry. Verif
 
 The four-square button or F1 leaves the table. Esc cancels dialogs. Preserve the deal, clock, drag and click semantics, double-click to foundation, hints, undo and redo, and the distinction between restart and new deal. Keep rule edits and appearance changes in the settings draft until applied. Respect the animation preference, including card backs. Let subtle table motion frame the cards without obscuring rank or suit. Draw One and Draw Three keep separate top-ten wins in `high-scores.txt`. Preserve `last-game.txt` replay compatibility. Use `play.rs`, `ui.rs`, `scores.rs` and `table.wgsl`.
 
-## Pocket Rally · src/racing
-
-The garage selects 1–4 humans, four toys, course, Auto gas and CPU difficulty. Hide Rivals when all four seats are human. Keep each player’s colour, marker and controls together when vehicles change. Check `BINDINGS` and `KEYS` before assigning shortcuts. Esc or P pauses during driving. From pause, G returns to the garage, R restarts and Return resumes. The four squares and Esc leave from the garage.
-
-Draw rival driving styles once per new race or restart. Keep them stable through pause and resume. Use fixed seeds for previews and benchmarks. When tuning, measure close pairs of rivals, variation in the fastest rival across rematches and player wins with and without extra throttle on all ten tracks.
-
-When the last human finishes, freeze the official order and scores. Use `finish.rs` for the short coast, chequered flags, podium and staggered standings. Keep the race state immutable during this sequence. Skip input should reach settled results without starting another race. Offer Next race (Return or Space), Replay race (R) and Exit to garage (Esc) once the standings settle. Show the upcoming course, wrap after the last one and preserve the garage settings. Preview `results 7 0.86` and `results 7 4.2` to check the banner and podium.
-
-Time and progress decide the race. Pinball points award a separate star. Preserve the three-lap flow, AI finish handling, per-driver scoring and the safety of jumping over a crossing. Keep course-specific landmarks, ramps, subtle ambient detail and the tiny toy scale. Use `tracks.rs`, `scenery.rs`, `trails.rs`, `pinball.rs` and `models/animals.rs` together. Each of the ten locations has three animal trails. Link paths to actual props, keep the off-road walk clear of the asphalt, reverse visits and allow collisions only on the road. Check both directions and all CPU races when moving a landmark.
-
 ## Animated backgrounds in Nova Patrol and Prism Break
 
 Each game starts with a random choice of ten animated backgrounds and five palettes. Change both on each new run, wave or court, excluding the current choices. B cycles only the scenery. Keep the selection through life loss and pause. Use elapsed time in `src/neon.rs` and `src/neon.wgsl` to animate scenery independently of the soundtrack. Freeze it on pause or while a scoreboard is open. Apply palettes only to scenery so the ball, shots and pickups stay recognisable. Keep previews deterministic. Avoid large pulsing circles and audio visualisers across the playfield.

@@ -17,7 +17,8 @@ use winit::keyboard::KeyCode;
 const RECORD: &str = "nova-best.txt";
 const MUTE_FILE: &str = "nova-mute.txt";
 const TABLE: &str = "nova-scores.txt";
-const STEP: f32 = 1. / 120.;
+const TICKS_PER_SECOND: u32 = 120;
+const STEP: f32 = 1. / TICKS_PER_SECOND as f32;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Button {
@@ -28,7 +29,6 @@ enum Button {
     Quit,
     Start,
 }
-pub(crate) const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(600., 566.);
 
 #[derive(PartialEq)]
 struct Hud {
@@ -95,6 +95,20 @@ impl Patrol {
             elapsed: 0.,
         }
     }
+    pub(crate) fn demo() -> Self {
+        let mut game = Self::load();
+        game.game.wave = 3;
+        game.game.bots.clear();
+        game.game.deploy();
+        game.game.start();
+        game
+    }
+    pub(crate) fn demo_step(&mut self, i: u32) {
+        self.game.controls.fire = true;
+        self.game.controls.left = (i + 100) % 400 < 200;
+        self.game.controls.right = !self.game.controls.left;
+        self.tick(STEP, None);
+    }
     pub fn load() -> Self {
         let best = storage::load(RECORD)
             .and_then(|s| s.trim().parse().ok())
@@ -140,8 +154,8 @@ impl Patrol {
             Some(Button::Mute)
         } else if self.game.phase == Phase::Playing && hit(p, 1129., 45., 92., 42.) {
             Some(Button::Pause)
-        } else if self.paused() && QUIT.hit(p) {
-            Some(Button::Quit)
+        } else if self.paused() {
+            crate::pause::button(p, Button::Start, Button::Quit)
         } else if self.game.phase != Phase::Playing && hit(p, 600., 505., 252., 50.) {
             Some(Button::Start)
         } else {
@@ -263,7 +277,11 @@ impl Patrol {
             }
         }
         if playing && self.game.phase == Phase::Over {
-            self.board.finish(self.game.score, self.game.wave);
+            self.board.finish_with_time(
+                self.game.score,
+                self.game.wave,
+                Some(self.game.played_ticks / TICKS_PER_SECOND),
+            );
         }
         if self.game.score > self.best {
             self.new_record = true;
@@ -310,7 +328,7 @@ impl Patrol {
             p.game.score = 3725;
             p.game.wave = 2;
             p.best = p.game.score;
-            p.board.finish(p.best, 2);
+            p.board.finish_with_time(p.best, 2, Some(87));
             if mode == "patrol-scores" {
                 for letter in ["A", "C", "E"] {
                     p.board.key(
@@ -446,6 +464,10 @@ mod score_tests {
     fn breach_offers_initials_once_and_clicking_best_pauses() {
         let mut p = Patrol::new(0);
         p.game.start();
+        p.tick(1.1, None);
+        p.game.pause();
+        p.tick(3., None);
+        p.game.start();
         p.game.score = 500;
         p.game.bots[0].pos.y = game::LIMIT;
         p.tick(STEP, None);
@@ -456,6 +478,7 @@ mod score_tests {
         p.board.click(vec2(600., 669.));
         p.tick(0.6, None);
         assert!(!p.board.visible());
+        assert_eq!(p.board.best_seconds(), Some(1));
         assert_eq!(p.board.best(), 500);
         p.key(KeyCode::Space, true);
         p.pointer(vec2(446., 43.));

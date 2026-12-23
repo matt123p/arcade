@@ -1,7 +1,8 @@
 use super::weather::Weather;
 use glam::{Vec2, vec2};
 
-pub const STEP: f32 = 1. / 120.;
+pub(super) const TICKS_PER_SECOND: u32 = 120;
+pub const STEP: f32 = 1. / TICKS_PER_SECOND as f32;
 pub const TRAIN_LENGTH: f32 = 640.;
 const HOP: f32 = 0.155;
 const EDGE: f32 = 36.;
@@ -132,6 +133,7 @@ pub struct Game {
     pub stage: u32,
     pub lives: u8,
     pub score: u32,
+    pub(super) played_ticks: u32,
     pub homes: [bool; 3],
     pub pos: Vec2,
     pub facing: Direction,
@@ -160,6 +162,7 @@ impl Game {
             stage: 1,
             lives: 3,
             score: 0,
+            played_ticks: 0,
             homes: [false; 3],
             pos: START,
             facing: Direction::Up,
@@ -432,6 +435,7 @@ impl Game {
             }
             return;
         }
+        self.played_ticks += 1;
         self.crossing_time += STEP;
         self.repeat -= STEP;
         if self.jump.is_none() && self.slide == 0. {

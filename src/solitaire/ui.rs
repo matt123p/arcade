@@ -170,10 +170,13 @@ fn buttons(p: &Play) -> Vec<Control> {
     if let Some(m) = p.modal {
         return match m {
             Modal::Settings(r) => settings_buttons(p, r),
-            Modal::Paused => vec![
-                Control(Confirm, 505., 460., 170., "Resume"),
-                Control(Quit, 695., 460., 170., "Quit Game"),
-            ],
+            Modal::Paused => {
+                use crate::pause::{QUIT, RESUME, WIDTH};
+                vec![
+                    Control(Confirm, RESUME.0, RESUME.1, WIDTH, "Resume"),
+                    Control(Quit, QUIT.0, QUIT.1, WIDTH, "Quit Game"),
+                ]
+            }
             Modal::Help => vec![Control(Confirm, 600., 594., 166., "Got it")],
             Modal::Won => vec![
                 Control(scores, 501., 487., 178., "High scores"),
@@ -600,6 +603,9 @@ fn high_scores(c: &mut Canvas, p: &Play, f: &Fonts, draw_three: bool) {
             c.text(&f.sans, entry.theme.name(), columns[4], y, 17., color, 0.);
         }
     }
+    if p.paused() {
+        return;
+    }
     c.text(
         &f.sans,
         "Top 10 wins   ·   1 bonus point per second under 10 minutes",
@@ -618,7 +624,7 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
         Modal::Settings(_) => (710., 600.),
         Modal::Help => (610., 494.),
         Modal::Won => (510., 298.),
-        Modal::Scores(_) => (690., 680.),
+        Modal::Scores(_) | Modal::Paused => (690., 680.),
         _ => (484., 224.),
     };
     let top = 400. - h * 0.5;
@@ -644,15 +650,23 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
     };
     c.text(&f.serif, title, 600., title_y, 29., WHITE, -0.3);
     match m {
-        Modal::Paused => c.text(
-            &f.sans,
-            "Esc resumes. Quit Game ends this deal.",
-            600.,
-            top + 118.,
-            17.,
-            MUTED,
-            0.,
-        ),
+        Modal::Paused => {
+            let three = p.board.rules.draw_three;
+            c.text(
+                &f.sans,
+                if three {
+                    "High scores   ·   Draw Three"
+                } else {
+                    "High scores   ·   Draw One"
+                },
+                600.,
+                192.,
+                21.,
+                GOLD,
+                0.,
+            );
+            high_scores(c, p, f, three);
+        }
         Modal::Scores(draw_three) => high_scores(c, p, f, draw_three),
         Modal::Settings(draft) if p.modes_open => {
             let note = if draft != p.board.rules {

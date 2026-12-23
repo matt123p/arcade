@@ -1,15 +1,12 @@
 // Bind virtual controls to the same inputs as the keyboard. Each layout
 // lists the bottom, left and top face buttons, in that order.
 const layouts = {
+  demo: [['Return to menu', 'Enter']],
   launcher: [['Play', 'Enter'], ['About', 'ContextMenu']],
   about: [['Next', 'ArrowRight'], ['Section', 'Tab']],
   scores: [['OK', 'Enter']],
   cards: [['Select', 'Click'], ['Draw', 'Space'], ['Undo', 'KeyZ']],
-  garage: [['Ready', 'Space']],
-  race: [['Start', 'Space']],
-  driving: [['Jump', 'Space'], ['Brake', 'ArrowDown']],
   paused: [['Select', 'Enter']],
-  resume: [['Select', 'Enter']],
   'board-paused': [['Select', 'Enter']],
   shooter: [['Fire', 'Space']],
   climb: [['Jump', 'Space']],
@@ -23,7 +20,7 @@ const layouts = {
 const preference = 'moonridge:joystick';
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 
-export function installControls(canvas, rallyDevices) {
+export function installControls(canvas) {
   const controls = document.querySelector('#controls');
   const settings = document.querySelector('#settings');
   const dialog = document.querySelector('#controller-settings');
@@ -40,8 +37,6 @@ export function installControls(canvas, rallyDevices) {
   const mobile = navigator.userAgentData?.mobile ||
     /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  let keyboard = !mobile;
-  window.addEventListener('keydown', e => { if (e.isTrusted) keyboard = true; });
   toggle.parentElement.hidden = !mobile;
   toggle.checked = mobile;
   try { toggle.checked = mobile && localStorage.getItem(preference) !== 'off'; } catch {}
@@ -57,8 +52,7 @@ export function installControls(canvas, rallyDevices) {
   function display() {
     controls.hidden = !mobile && !connected;
     pad.hidden = !mobile || !toggle.checked ||
-      (['garage','driving','resume','race'].includes(mode) && canvas.dataset.rallyTouch === 'off') ||
-      ['launcher', 'about', 'cards', 'reef', 'board-paused'].includes(mode);
+      ['demo', 'launcher', 'about', 'cards', 'reef', 'board-paused'].includes(mode);
     controls.classList.toggle('compact', pad.hidden);
     document.body.classList.toggle('pad-on', !pad.hidden);
     settings.classList.toggle('connected', !!connected);
@@ -83,8 +77,7 @@ export function installControls(canvas, rallyDevices) {
       }));
       return;
     }
-    const touchDrive = ['garage','driving'].includes(mode) && (code.startsWith('Arrow') || code === 'Space');
-    const key = code === 'ContextMenu' || touchDrive ? 'Unidentified' :
+    const key = code === 'ContextMenu' ? 'Unidentified' :
       code === 'Space' ? ' ' : code.startsWith('Key') ? code.slice(3).toLowerCase() : code;
     canvas.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup',
       {code, key, bubbles: true, cancelable: true}));
@@ -122,9 +115,9 @@ export function installControls(canvas, rallyDevices) {
     display();
     const actions = layouts[mode];
     codes = actions.map(action => action[1]);
-    if (!['launcher', 'resume', 'board-paused'].includes(mode)) codes[3] = 'Escape';
+    if (!['demo', 'launcher', 'board-paused'].includes(mode)) codes[3] = 'Escape';
     const start = ['paused','board-paused'].includes(mode) ? 'KeyP' :
-      ['launcher','resume','race'].includes(mode) ? 'Enter' : 'Escape';
+      mode === 'launcher' ? 'Enter' : 'Escape';
     // Standard gamepad order: A/B/X/Y, shoulders, triggers, Select, Start.
     const hasScores = ['shooter', 'climb', 'crossing', 'prism', 'volt', 'flight', 'coil', 'cards'].includes(mode);
     const select = hasScores ? 'KeyL' : undefined;
@@ -133,19 +126,14 @@ export function installControls(canvas, rallyDevices) {
     buttons.forEach((button, i) => {
       button.hidden = !codes[i];
       button.textContent = i < 3 ? actions[i]?.[0] :
-        mode === 'paused' ? 'Arcade' : ['about','scores','race'].includes(mode) ? 'Back' : 'Pause';
+        mode === 'paused' ? 'Arcade' : ['about','scores'].includes(mode) ? 'Back' : 'Pause';
     });
-    if (mode === 'garage') buttons[3].textContent = 'Back';
     buttons[0].classList.toggle('solo', actions.length === 1);
-    document.querySelector('#bindings').textContent = mode === 'driving' ?
-      (canvas.dataset.rallyTouch === 'on' ? 'Point to drive · Release to coast · Jump over hazards · Hold Brake to reverse' :
-        'Stick / D-pad · Steer    A / RT · Gas    B / LT · Brake    X / Y · Jump    Start · Pause') :
-      mode === 'garage' ?
-      '← / → · Car     ↑ / ↓ · Players\nA · Ready     B · Back     Y · Devices\nShoulders · Course' : actions.map(([name], i) =>
+    document.querySelector('#bindings').textContent = actions.map(([name], i) =>
       ['A', 'X', 'Y'][i] + ' · ' + name).join('    ') + '\nB · Back    Start · Pause / resume';
   }
   layout();
-  new MutationObserver(layout).observe(canvas, {attributes:true, attributeFilter:['data-controls','data-rally-touch']});
+  new MutationObserver(layout).observe(canvas, {attributes:true, attributeFilter:['data-controls']});
 
   function openSettings() {
     reset();
@@ -188,7 +176,7 @@ export function installControls(canvas, rallyDevices) {
   function directions(x, y) {
     if (mode === 'cards' || Math.hypot(x,y) < .32) return [];
     const keys = [];
-    const cardinal = ['launcher','about','scores','reef','coil','crossing','paused','board-paused','resume'].includes(mode);
+    const cardinal = ['launcher','about','scores','reef','coil','crossing','paused','board-paused'].includes(mode);
     const threshold = cardinal ? 1 : .45;
     if (Math.abs(x) >= Math.abs(y) * threshold) keys.push(x < 0 ? 'ArrowLeft' : 'ArrowRight');
     if (Math.abs(y) > Math.abs(x) * threshold) keys.push(y < 0 ? 'ArrowUp' : 'ArrowDown');
@@ -205,7 +193,7 @@ export function installControls(canvas, rallyDevices) {
     stickX = dx / distance;
     stickY = dy / distance;
     knob.style.transform = 'translate(' + stickX * radius + 'px,' + stickY * radius + 'px)';
-    if (mode !== 'driving') setInput('stick', directions(stickX,stickY));
+    setInput('stick', directions(stickX,stickY));
   }
   stick.addEventListener('pointerdown', e => {
     if (stickId !== undefined) return;
@@ -247,22 +235,6 @@ export function installControls(canvas, rallyDevices) {
       display();
     }
     const active = !document.hidden && !dialog.open && document.hasFocus();
-    if (['garage','driving','resume'].includes(mode)) {
-      // Send independent samples with their browser slots, including gaps.
-      const axes = new Float32Array(pads.length * 2);
-      // Only the on-screen stick supplies a target heading.
-      const drive = active && mode === 'driving' && !pad.hidden;
-      rallyDevices(mobile, keyboard, drive ? stickX : 0, drive ? stickY : 0, Uint32Array.from(pads, (g, index) => {
-        if (!g?.connected) return 0xffffffff;
-        if (!active) return 0;
-        let mask = 0;
-        for (let i=0; i<16; i++) if (g.buttons[i]?.pressed) mask |= 1 << i;
-        axes[index * 2] = g.axes[0] || 0;
-        axes[index * 2 + 1] = g.axes[1] || 0;
-        return mask;
-      }), axes);
-      return;
-    }
     if (!active) return;
     let x = 0, y = 0;
     if (device) {
@@ -272,6 +244,11 @@ export function installControls(canvas, rallyDevices) {
       if (waitForRelease) {
         if (!device.buttons.some(b => b.pressed) && Math.hypot(x,y) <= .32) waitForRelease = false;
         else x = y = 0;
+      }
+      if (mode === 'demo') {
+        const wake = !waitForRelease && (device.buttons.some(b => b.pressed) || Math.hypot(x,y) > .32);
+        setInput('gamepad', wake ? ['Enter'] : []);
+        return;
       }
       const keys = directions(x,y);
       mapping.forEach((code, n) => { if (!waitForRelease && code && pressed(n)) keys.push(code); });

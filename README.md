@@ -4,15 +4,17 @@
 
 Open **Moonridge Arcade.app** on this Mac or run `cargo run --release --locked`. Click or tap a game, use the arrow keys and Return, or choose a game with a controller and press **A**.
 
+Leave the launcher idle for 30 seconds to watch a demo. Each game plays for 10 seconds, then shows its high scores for 6 seconds before the next game starts. Any input returns you to the launcher. Demos leave your saves and scores untouched.
+
 ![Moonridge Arcade launcher](docs/Launcher.png)
 
 Choose **Fullscreen** beside **About** on the launcher, then **Exit fullscreen** to return to a window. In the desktop app, **F11** also toggles fullscreen during a game. The browser version shows the button when the browser allows fullscreen.
 
 Click the GitHub icon on the home screen to open the [source repository](https://github.com/matt123p/arcade).
 
-Press **Esc** during play and choose **Quit Game** to end the current run or deal and return to the launcher. High scores and settings are kept.
+Press **Esc** during play to pause and see the game’s high scores. Choose **Resume** to keep playing or **Quit Game** to end the run or deal and return to the launcher. High scores and settings are kept.
 
-Click the **four gold squares** to return to the launcher. Look at the top left, or at the bottom of the side panel in Prism Break. In Pocket Rally, return to the garage first.
+Click the **four gold squares** to return to the launcher. Look at the top left, or at the bottom of the side panel in Prism Break.
 
 When you lose a life in an arcade game, the action pauses briefly to show what happened. The last hit stays visible a little longer before the game shows your result or asks for initials.
 
@@ -31,7 +33,7 @@ Tap the **sliders** button to open **Controller settings**. Turn off **On-screen
 Connect a USB joystick or pair a Bluetooth controller, then press a button. Windows, macOS and Linux support controllers in the desktop app and in the [browser arcade](https://matt123p.github.io/arcade/). In a browser, including on mobile, the device must be available through the Gamepad API. A green dot on the sliders shows the browser has detected it. Controllers work with the on-screen joystick hidden.
 
 - Use the **left stick** or **D-pad** to move. In Solitaire, move the cursor and press **A** to select a card.
-- **A** performs the main action. **X** and **Y** perform secondary actions. In Volt Vixen, **A** fires right, **X** fires left and **Y** pulses. In Pocket Rally, use the right trigger for gas and the left trigger to brake.
+- **A** performs the main action. **X** and **Y** perform secondary actions. In Volt Vixen, **A** fires right, **X** fires left and **Y** pulses.
 - In any pause menu, move with the **arrow keys**, **WASD**, **left stick** or **D-pad**. Confirm with **Enter**, **Space** or **A**.
 - **Start** pauses or resumes play. **B** goes back. In the browser, Controller settings show the current button assignments.
 
@@ -69,7 +71,7 @@ sections, the arrow keys to turn pages, Page Up or Page Down to skip ten pages a
 
 Click **Music** in the launcher or press **0** anywhere to mute or restore the music. Use **−** and **+** to change the volume in 10% steps. **M** toggles the current game’s effects independently. The arcade remembers the music setting in `music.txt` alongside your saved games.
 
-Tracks crossfade as you switch games and resume where you left them. Music gets quieter when you pause a race or an action game and fades out when you switch to another app.
+Tracks crossfade as you switch games and resume where you left them. Music gets quieter when you pause an action game and fades out when you switch to another app.
 
 In **Volt Vixen**, **Comet Quarry**, **Ember Ferry** and **Orchard Coil**, click the music arrows at the bottom right or press **[** and **]**. Each game remembers its own choice of 19 tracks or **No music**. You can change the track before starting, while playing or during a pause.
 
@@ -92,7 +94,7 @@ Reveal every safe tile to clear the reef. The first reveal and its immediate nei
 - Click to reveal a tile. Right-click to place or remove a flag, or click **Reveal mode** to switch to **Flag mode**. With the keyboard, use the arrows, **Space** to reveal and **F** to flag.
 - Click an open number when its flag count matches to reveal the other neighbors. A misplaced flag can expose a mine.
 - **P** pauses and hides the board. **Esc** pauses during play. Press it again to return to the arcade. **R** or **New board** starts fresh.
-- The timer starts on the first reveal. Your fastest clear for each difficulty is saved locally in `reef-times.txt`.
+- The timer starts on the first reveal. Shallows, Lagoon and Trench each have a separate top ten for the fastest clears. Click **Best** or press **L** to see the current table. Earlier entries win ties. Your personal best in `reef-times.txt` is kept even if you skip entering initials.
 
 ## Comet Quarry
 
@@ -129,6 +131,7 @@ All three games start with three lives and pay 500 points per remaining life for
 Move the paddle with the **mouse**, **← / →** or **A / D**. Follow the dotted guide and **click** or press **Space** to serve. Hit near the middle of the paddle for a steep return or use either end to send the ball across the court.
 
 - Each run starts with a random choice of [ten neon backgrounds](docs/PrismCourts.jpg) and five colour palettes. Clear a court to change both, or press **B** to cycle through the scenery while keeping your colours.
+- MintoDog’s **Darkness Road** speeds up from 120 to 135 BPM when the ball reaches 600 units per second. The music returns to its regular tempo on the next serve.
 - Break bricks without touching the paddle to raise the multiplier up to **×8**. Silver bands take an extra hit.
 - Catch the capsules from diamond bricks. **Pink** adds two balls, up to five. **Blue** widens your paddle for 14 seconds. The blue ends wobble faster over the last three seconds, and you keep the full width until the timer hits zero.
 - **Gold** puts a [single-use force field](docs/PrismShield.png) across the bottom of the court. It flickers when a ball looks likely to miss and steadies if you move to catch it. A miss bounces the ball back and [shatters the field](docs/PrismShatter.png).
@@ -221,7 +224,9 @@ Nova Patrol, Acorn Ascent, Puddle Dash, Volt Vixen, Prism Break, Comet Quarry, E
 
 At game over, a qualifying score brings up the last initials you saved in any arcade game. Press **Return** to reuse them or type three letters to replace them. To edit one letter, use **← / →** to select it and **↑ / ↓** to cycle through A–Z. You can also click the arrows. Press **Return** to save or **Esc** to skip without changing the default. The table highlights your entry and shows your wave or stage. Earlier scores win ties.
 
-The browser stores scores, settings and initials in `localStorage` under keys starting with `moonridge:`. Desktop builds keep `initials.txt` alongside the score files. The arcade also remembers each game's sound effects setting, Pocket Rally garage choices and Reef Sweep difficulty.
+Every high-score table shows game time in minutes and seconds. Action games count active play across all stages and lives, excluding pauses, countdowns and life-loss animations. Older scores without a recorded time show a dash and keep their rank.
+
+The browser stores scores, settings and initials in `localStorage` under keys starting with `moonridge:`. Desktop builds keep `initials.txt` alongside the score files. The arcade also remembers each game's sound effects setting and Reef Sweep difficulty.
 
 ![Three-letter arcade initials entry](docs/Initials.png)
 
@@ -240,123 +245,9 @@ Defend the pink line with three ships. The robots sweep across the sky, drop at 
 
 A run ends when the fleet reaches the line or you lose your last ship. Press **Space** to play again. Moonridge saves your personal best locally in `nova-best.txt` beside the Solitaire saves.
 
-## Pocket Rally
-
-Race six toy vehicles over three laps in ten miniature worlds. Choose one to four local drivers in the garage. The computer fills the remaining places with random cars.
-
-Each driver has a top-down camera that follows their car. Two players race side by side. Three or four players get a view in each corner, with a live course overview in the fourth corner for three players. Follow the white arrows along the kerbs.
-
-- **Touch joystick** supports one local driver. Tap the arrows on your card or steer to pick a car, then tap **Ready**.
-- **Keyboard** supports one or two drivers. When one driver uses the keyboard, WASD and the arrow keys both control that car. With two keyboard drivers, player 1 uses WASD and player 2 uses the arrow keys.
-- **Joysticks** support one driver per connected controller. Press a button on each controller so the browser detects it. Use up and down to change the player count.
-- **Mixed play** supports up to four drivers, including up to two sharing the keyboard. With multiple possible combinations, use **Switch devices**, **Tab** or **Y** to cycle through them. On mobile, press a physical key to make the keyboard available.
-
-Each player card shows its assigned device. Only that device can change the car or confirm the choice. Once ready, use the back control to unlock your car. The race starts automatically when everyone is ready.
-
-With a keyboard or physical controller, the car accelerates automatically. Steer left or right relative to the car. Hold up for extra speed or down to brake and then reverse.
-
-| Device | Choose / steer | Ready | Back | Accelerate | Brake / reverse | Jump |
-| --- | --- | --- | --- | --- | --- | --- |
-| Keyboard 1 | A / D | W or Space | S | W | S | Space |
-| Keyboard 2 | ← / → | ↑ or Enter | ↓ | ↑ | ↓ | Enter |
-| Joystick | Left stick or D-pad | A or right trigger | B or left trigger | ↑, A or right trigger | ↓, B or left trigger | X or Y |
-| Touch | Point the stick | Ready | — | Hold the stick off centre | Brake | Jump |
-
-With the on-screen joystick, point the stick where you want the car to go on the screen. The car turns towards that direction, slows for sharp turns and straightens out. Release the stick to coast. Hold **Brake** to stop and then reverse.
-
-Rivals get a fresh mix of driving styles each race, including rematches. Some launch quickly, others turn in earlier or take a wider line. Watch for drivers who go out of their way for a power pad. You can often slip past while they chase it.
-
-![Pocket Rally garage with Sport rivals selected](docs/Garage.png)
-
-Click **Rivals** or press **R** in the garage to change the computer drivers. **Sport** is the default. Use extra throttle on the straights to get ahead. **Relaxed** rivals take corners more cautiously, miss more power pads and attempt fewer shoves. **Expert** gives you the quickest, most aggressive field. Rivals can bump each other just as readily as human players. The game saves your choice. Even with four local players, two computer rivals join the race.
-
-### Jumps and hazards
-
-Tap **Jump** to clear a hazard. Hold the button for a single jump, then release it before jumping again. Drive over **orange ramps** at speed to jump automatically. Line up before takeoff. You can steer a little in the air, but braking and acceleration resume when you land. A jump can clear a rival or an animal crossing. Watch your shadow to see where you’ll land.
-
-If you jump over the kerb, follow the gold arrow to get back on the road within **five seconds**. If time runs out, your car explodes and returns to the track.
-
-- **Water, coffee and orange juice** slow your car and make it briefly aquaplane. Watch for the tipped coffee mug on Desktop Dash and the juice carton on Backseat Rally.
-- **Oil** from a leaking can stops you steering until your tyres clear the slick. You can still brake or jump.
-- **Paint** slows your car on Bedroom Floor and Chalk Chase. Paint, coffee, juice, syrup and chocolate leave coloured tracks only under tyres that touch the spill. Each trail fades as its tyre rolls clean.
-- **Loose sand** slows you down on Beach Break. Hit the [raised crest of a dune](docs/RallyDune.png) at speed to jump. Star Circuit has lunar dunes too.
-- **Chalk drawings**, **syrup** and **melted chocolate** slow you down on their respective courses. Grip and Shield protect against all these surface effects except dune jumps.
-- **Striped holes** swallow your car and delay you while it returns just past the hole.
-- **Green chevrons** give you a burst of speed.
-- **Themed bumpers** such as pushpins, snooker balls and beach balls knock you sideways.
-
-These hazards change position between races and stay in place for all three laps.
-
-![Coffee spills from a tipped mug on Desktop Dash](docs/RallyCoffee.png)
-
-![Pink paint coats the tyres on Chalk Chase](docs/RallyPaint.png)
-
-| Course | Setting | Orange ramps per lap |
-| --- | --- | ---: |
-| 1 · Desktop Dash | Computer, keyboard, mouse and stationery | 0 |
-| 2 · Dinner Dash | Pizza and coffee on a checkered tablecloth | 1 |
-| 3 · Bedroom Floor | A teddy bear and ticking alarm clock on a rug | 1 |
-| 4 · Snooker Table | Green baize, cue and a triangle of reds | 0 |
-| 5 · Vinyl Valley | A spinning record between two speakers | 0 |
-| 6 · Backseat Rally | Seat belts, sunglasses and a road map | 1 |
-| 7 · Beach Break | A parasol and towel by the surf | 2 |
-| 8 · Chalk Chase | Blackboard with chalk and geometry sketches | 0 |
-| 9 · Candy Curl | Wrapped sweets on candy stripes | 1 |
-| 10 · Star Circuit | A rocket among planets and stars | 0 |
-
-The roadster has the highest top speed. The tank turns quickly and holds its ground in a collision. The buggy is light and nimble. The pickup balances speed and grip. Players keep their colour when they change vehicles.
-
-Each course has three animal crossings. Watch for a cat lighting up the keyboard on Desktop Dash, a mole popping out of a snooker pocket or a crab scuttling around a starfish on Beach Break. On its next trip, each animal takes the same path back to its hiding place.
-
-![Three local views and a live overview on Beach Break](docs/Racing.png)
-
-### At the finish
-
-The last human driver across the line locks in the results. The toys coast past the chequered stripe as the crowd cheers. The finish banner shows each local player’s place, then the top three toys take the podium and the full standings appear.
-
-Click **Skip** on the finish banner or press **Return**, **Space** or **Esc** during the celebration to see the results straight away. Once the standings settle, choose what to do next.
-
-- **Next race** (**Return** or **Space**) starts the course named on the button. Star Circuit leads back to Desktop Dash.
-- **Replay race** (**R**) restarts the same course. Both racing options keep your players, toys and difficulty.
-- **Exit to garage** (**Esc**) returns to setup with the course you just raced selected.
-
-![Beach Break podium and six-driver results](docs/RallyPodium.png)
-
-### Pinball scoring
-
-Your finish time decides the race. A gold star on the results screen marks the highest points total, including ties. Each driver starts every race at zero. Press **Esc** to check the points guide.
-
-| Target | Points | What happens |
-| --- | ---: | --- |
-| Gold light | 50 | Roll over it to flash your colour and ring a bell. |
-| Rival | 75 | Land a hard hit. The driver moving into the collision earns the points after a short cooldown. |
-| Power pad | 100 | Pick up the power shown on the pad. |
-| Pink star bumper | 250 | The spring kicks your toy across the road. The angle depends on where and when you hit it. |
-| Animal crossing | 500 | Meet an animal on the road and it hops up, sending your vehicle spinning. Jumping over it avoids the spin and earns no points. |
-
-Each driver can score once per light, bumper and pad per lap, and once per animal crossing. The floating numbers add up quick combinations. A shield softens the kick from bumpers and animals.
-
-### Power pads
-
-Aim the centre of your toy at a coloured pad while moving forward. Each course has 16 pads, four of each type, spread across both sides of the road. Each driver can collect each pad once per lap. A new pickup replaces the active one. Watch the coloured ring around your toy to see how much time remains.
-
-| Pad | Effect | Duration |
-| --- | --- | --- |
-| Mint chevrons · Turbo | Accelerate faster and reach a higher top speed. | 1.15 s |
-| Blue shield · Shield | Resist shoves and keep your tyres planted on impact. | 3 s |
-| Orange hammer · Ram | Hit harder and push rivals out of their lane. | 3 s |
-| Purple tread · Grip | Turn more sharply and slide less. | 2.5 s |
-
-- Follow the white arrows clockwise. The matching coloured triangle marks each human driver's toy. You can reverse and turn around without being reset to the centre of the road.
-- Hit a rival's side or rear corner to knock it off line. A heavy vehicle has the advantage. Scraping the rails slows you down.
-- The leaderboard shows the running order and lap number. The race ends when all human players finish. Any remaining computer drivers are ranked by distance.
-- **Esc** or **P** pauses and resumes. **M** toggles effects. From pause, choose **Restart race**, **Garage** or **Quit Game**. Use the **four gold squares** or **Esc** in the garage to return to the launcher.
-- In the garage, use **1–4** to select an available player count, **[** and **]** or the shoulder buttons to change course and **R** for rival difficulty.
-- If a driver's controller disconnects, the race pauses. Reconnect it to resume or return to the garage to change devices.
-
 ## Moonridge Solitaire
 
-Play Klondike with configurable rules and animated decks. Click the four squares at the top left of the table or press **F1** on desktop to return to the arcade. Your deal and clock stay paused while you play Pocket Rally.
+Play Klondike with configurable rules and animated decks. Click the four squares at the top left of the table or press **F1** on desktop to return to the arcade. Your deal and clock stay paused while you play another game.
 
 ![Moonridge Solitaire opening deal](docs/Moonridge.png)
 
@@ -440,7 +331,6 @@ cargo test --locked check_full_soundtrack -- --ignored
 cargo test --locked only_card_backs_shimmer -- --ignored
 cargo clippy --locked --all-targets -- -D warnings
 cargo run --release --locked -- --solitaire
-cargo run --release --locked -- --racing
 cargo run --release --locked -- --shooter
 cargo run --release --locked -- --climb
 cargo run --release --locked -- --crossing
@@ -461,7 +351,6 @@ cargo run --release --locked -- --preview target/ascent.png ascent 7
 cargo run --release --locked -- --preview target/battle.png battle 5 3.35
 cargo run --release --locked -- --preview target/launcher.png launcher
 cargo run --release --locked -- --preview target/about.png about
-cargo run --release --locked -- --preview target/race.png race 2
 cargo run --release --locked -- --preview target/boats.png boats
 ./package-macos.sh
 ```
@@ -480,10 +369,9 @@ The [Moonridge Arcade skill](skills/moonridge-arcade/SKILL.md) covers controls, 
 - `src/climb/` contains Acorn Ascent movement, collisions, stage layouts, character models and interface.
 - `src/leaderboard.rs` handles the shared initials editor and top-ten tables.
 - `src/shooter/` contains the Nova Patrol simulation, controls, robot and ship models, and interface.
-- `src/racing/` contains the race simulation, toy meshes, course scenery, garage and race interface.
 - `src/solitaire/` contains the Klondike rules, save replay, high scores, card art, animated themes and interface.
 - `src/render.rs`, `src/model.rs`, `src/canvas.rs`, `src/audio.rs` and `src/storage.rs` provide shared rendering, geometry, typography, sound and local saves. Font licences are in `assets/`.
 
 The preview command renders an isolated scene without updating saved games. For `volt`, `quarry`, `ferry` and `coil`, pass a stage number and optionally elapsed seconds. Omit seconds to see the start panel. For `battle`, `patrol`, `prism` and `breakout`, add a wave or court number and elapsed seconds (up to 30) to preview the animated scenery. Previews keep a fixed order so you can reproduce a screenshot. Levels 1–10 use the original colours, followed by ten each in Sunset, Lagoon, Electric Violet and Citrus. Try `battle 5 3.35` for the black hole or `breakout 8 3.5` for the mirrorball.
 
-Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Try `volt 2 29.25` for the Tidal guardian. Use `prism` for a ready serve or `breakout` for a rally in progress. Try `shield 1 0.50` to see the wide paddle and a threatened force field, then `shield 1 0.86` to see it break. For Pocket Rally, use `garage`, `grid`, `solo`, `duo`, `trio`, `race` (four players), `pause` or `results` and an optional course number from 1 to 10. For `race`, pass the elapsed race time in seconds after the course number. For `results`, the time starts when the last player finishes. Try `results 7 0.86` for the finish banner or `results 7 4.2` for the podium. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.
+Use `launcher` for the arcade, `patrol` for the Nova Patrol title screen or `battle` for a wave in progress. Use `initials` or `patrol-scores` for a sample score entry and table, and `climb` or `ascent` with an optional stage number from 1 to 8 for Acorn Ascent. Add elapsed seconds after the stage to capture a throw, as in `ascent 1 1.12`. Use `puddle` for the Puddle Dash start screen or `crossing` with an optional stage and elapsed seconds. Try `crossing 5 4.5` for snow or `crossing 7 4.75` for lightning. Try `volt 2 29.25` for the Tidal guardian. Use `prism` for a ready serve or `breakout` for a rally in progress. Try `shield 1 0.50` to see the wide paddle and a threatened force field, then `shield 1 0.86` to see it break. With no scene name it shows the opening Solitaire deal. Solitaire previews also accept a card design and actions such as `boats draw draw hint`, `modes`, `settings`, `scores` or `help`.

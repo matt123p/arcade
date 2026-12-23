@@ -59,36 +59,6 @@ pub struct Hud {
     pub hover: Option<Button>,
 }
 
-pub struct QuitButton(pub f32, pub f32);
-impl QuitButton {
-    const WIDTH: f32 = 210.;
-    const HEIGHT: f32 = 44.;
-    pub fn hit(&self, p: Vec2) -> bool {
-        hit(p, self.0, self.1, Self::WIDTH, Self::HEIGHT)
-    }
-    pub fn draw(&self, c: &mut Canvas, f: &Fonts, hot: bool) {
-        let rect = rounded(
-            self.0 - Self::WIDTH / 2.,
-            self.1 - Self::HEIGHT / 2.,
-            Self::WIDTH,
-            Self::HEIGHT,
-            13.,
-        );
-        c.fill(&rect, if hot { 0x74334c } else { 0x24213e }, 255);
-        c.stroke(&rect, 1.5, 0xff9c91, if hot { 255 } else { 165 });
-        c.text(
-            &f.sans,
-            "Quit Game",
-            self.0,
-            self.1,
-            17.,
-            if hot { PAPER } else { 0xffc4bd },
-            0.3,
-        );
-    }
-}
-pub(crate) const QUIT: QuitButton = QuitButton(600., 524.);
-
 pub fn button(p: Vec2, phase: Phase) -> Option<Button> {
     if HOME.hit(p) {
         Some(Button::Arcade)
@@ -98,8 +68,8 @@ pub fn button(p: Vec2, phase: Phase) -> Option<Button> {
         Some(Button::Sound)
     } else if phase == Phase::Playing && hit(p, 1126., 42., 100., 42.) {
         Some(Button::Pause)
-    } else if phase == Phase::Paused && QUIT.hit(p) {
-        Some(Button::Quit)
+    } else if phase == Phase::Paused {
+        crate::pause::button(p, Button::Start, Button::Quit)
     } else if phase != Phase::Playing && hit(p, 600., 462., 232., 50.) {
         Some(Button::Start)
     } else {
@@ -337,7 +307,7 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         PAPER,
         0.,
     );
-    if h.phase != Phase::Playing {
+    if matches!(h.phase, Phase::Ready | Phase::Over) {
         c.fill(&rounded(0., 84., 1200., 666., 0.), bg, 60);
         if h.phase == Phase::Ready {
             let track = match style {
@@ -352,27 +322,13 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
             };
             music_credit(&mut c, f, track, x, 762.);
         }
-        let panel = rounded(
-            310.,
-            303.,
-            580.,
-            if h.phase == Phase::Paused { 266. } else { 207. },
-            22.,
-        );
+        let panel = rounded(310., 303., 580., 207., 22.);
         c.fill(&panel, bg, 250);
         c.stroke(&panel, 2.5, GOLD, 255);
-        if h.phase == Phase::Paused {
-            QUIT.draw(&mut c, f, h.hover == Some(Button::Quit));
-        }
         let (title, desc, action) = match h.phase {
             Phase::Ready => (name, desc, "Start"),
-            Phase::Paused => (
-                "Paused",
-                "Press R to restart or Esc to visit the arcade.",
-                "Resume",
-            ),
             Phase::Over => ("Game over", tip, "Try again"),
-            Phase::Playing => unreachable!(),
+            Phase::Playing | Phase::Paused => unreachable!(),
         };
         c.text(&f.serif, title, 600., 354., 41., PAPER, -1.);
         if matches!(style, Style::Cabinet { .. }) && h.phase == Phase::Ready {
@@ -392,14 +348,7 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         );
         c.text(
             font,
-            &format!(
-                "{action}   ·   {}",
-                if h.phase == Phase::Paused {
-                    "P"
-                } else {
-                    "Space"
-                }
-            ),
+            &format!("{action}   ·   Space"),
             600.,
             462.,
             19.,
@@ -415,13 +364,7 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         f,
         &name.to_uppercase(),
         "STAGE",
-        matches!(
-            style,
-            Style::Cabinet {
-                flight_seconds: Some(_),
-                ..
-            }
-        ),
+        h.phase == Phase::Paused,
     );
     c.img
 }

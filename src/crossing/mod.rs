@@ -46,6 +46,36 @@ impl Crossing {
             elapsed: 0.,
         }
     }
+    pub(crate) fn demo() -> Self {
+        let mut game = Self::load();
+        game.game.set_stage(2);
+        game.game.start();
+        game
+    }
+    pub(crate) fn demo_step(&mut self, i: u32) {
+        // Check a little beyond landing so the frog can safely wait for its next hop.
+        if i.is_multiple_of(42) && self.game.effect.is_none() {
+            let (near, far) = if self.game.pos.x < 600. {
+                (Direction::Right, Direction::Left)
+            } else {
+                (Direction::Left, Direction::Right)
+            };
+            for d in [Direction::Up, near, far, Direction::Down] {
+                let mut trial = self.game.clone();
+                trial.input(d, true);
+                trial.input(d, false);
+                for _ in 0..60 {
+                    trial.step();
+                }
+                if trial.lives == self.game.lives && trial.pos != self.game.pos {
+                    self.game.input(d, true);
+                    self.game.input(d, false);
+                    break;
+                }
+            }
+        }
+        self.tick(STEP, None);
+    }
     pub fn load() -> Self {
         let mut game = Self::new(Board::load(TABLE));
         game.muted = crate::storage::load_mute(MUTE_FILE);
@@ -156,7 +186,11 @@ impl Crossing {
             self.elapsed -= STEP;
         }
         if playing && g.phase == Phase::Over {
-            self.board.finish(g.score, g.stage);
+            self.board.finish_with_time(
+                g.score,
+                g.stage,
+                Some(g.played_ticks / game::TICKS_PER_SECOND),
+            );
         }
         for cue in g.sounds.drain(..) {
             if !self.muted
@@ -230,8 +264,16 @@ mod tests {
         let mut p = Crossing::new(Board::default());
         p.key(KeyCode::Space, true);
         p.game.lives = 1;
+        p.tick(1.1, None);
+        p.game.pause();
+        p.tick(3., None);
+        p.game.start();
         p.game.score = 125;
-        p.game.pos = vec2(102., game::y(1));
+        let car = p.game.lanes[0]
+            .objects(p.game.clock)
+            .find(|car| (100. ..1100.).contains(&car.x))
+            .unwrap();
+        p.game.pos = vec2(car.x, game::y(1));
         p.tick(0.4, None);
         assert!(!p.board.visible());
         assert_eq!(p.game.effect, Some(Effect::Crash));
@@ -248,6 +290,7 @@ mod tests {
         p.tick(1., None);
         assert!(!p.board.visible());
         p.key(KeyCode::Space, true);
+        assert_eq!(p.board.best_seconds(), Some(1));
         assert_eq!(p.board.best(), 125);
         assert_eq!(p.game.lives, 3);
     }

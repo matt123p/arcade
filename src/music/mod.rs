@@ -1,5 +1,5 @@
 //! Each cue keeps a streaming Vorbis decoder. Only audible cues decode packets.
-//! Game switches preserve playheads, while race and wave changes start fresh.
+//! Game switches preserve playheads, while wave changes start fresh.
 use crate::storage;
 use lewton::inside_ogg::OggStreamReader;
 use rodio::Source;
@@ -49,12 +49,7 @@ soundtrack! {
     Launcher => "vintage_intro", Some(clip!("vintage")), "Vintage Menu", "iamoneabe";
     Solitaire => "snowland", Some(clip!("snowland")), "Snowland Town", "Matthew Pablo";
     Garage => "garage", Some(clip!("garage")), "Racing Game Menu", "MintoDog";
-    Grid => "grid", None, "Start Grid", "MintoDog";
-    Pocket => "pure", Some(clip!("pure")), "Pure Raceway", "MintoDog";
-    FinalLap => "final", Some(clip!("pure_fast")), "Final Lap", "MintoDog";
-    Best => "best", Some(clip!("best_loop")), "Race Finish Best", "MintoDog";
-    Good => "good", Some(clip!("good_loop")), "Race Finish Good", "MintoDog";
-    Bad => "bad", Some(clip!("bad_loop")), "Race Finish Bad", "MintoDog";
+    Raceway => "pure", Some(clip!("pure")), "Pure Raceway", "MintoDog";
     Nova => "sky", Some(clip!("pilots")), "SkyFire / Brave Pilots", "Oblidivm";
     Heroes => "heroes", Some(clip!("heroes")), "Space Heroes", "Oblidivm";
     Stars => "stars", Some(clip!("stars")), "Battle in the Stars", "Oblidivm";
@@ -67,7 +62,9 @@ soundtrack! {
     Puddle => "flowerbed", Some(clip!("flowerbed")), "Flowerbed Fields", "Zane Little Music";
     Roadway => "hot", Some(clip!("hot")), "Hot Roadway", "MintoDog";
     RoadwayClimax => "hot_fast", Some(clip!("hot_fast")), "Hot Roadway · Climax", "MintoDog";
-    Prism => "techno", Some(clip!("techno")), "Techno DRIVE!!!", "Centurion_of_war";
+    Techno => "techno", Some(clip!("techno")), "Techno DRIVE!!!", "Centurion_of_war";
+    Prism => "darkness_road", Some(clip!("darkness_road")), "Darkness Road", "MintoDog";
+    PrismClimax => "darkness_road_fast", Some(clip!("darkness_road_fast")), "Darkness Road · Climax", "MintoDog";
     Bossa => "bossa", Some(clip!("bossa")), "Bossa Antigua", "Kevin MacLeod";
     NeonUnderworld => "neon_underworld_intro", Some(clip!("neon_underworld")), "Neon Underworld", "Punch Deck";
     Adrift => "adrift_intro", Some(clip!("adrift")), "Adrift Among Infinite Stars", "Scott Buckley";
@@ -112,7 +109,9 @@ impl IntroCredit {
 
 #[derive(Default)]
 struct Player {
-    started: bool,
+    theme: Option<Theme>,
+    position: u64,
+    fade_in: u32,
     decoder: Option<OggStreamReader<Cursor<Clip>>>,
     repeat: Option<Clip>,
     samples: std::vec::IntoIter<i16>,
@@ -121,7 +120,7 @@ impl Player {
     fn start(theme: Theme) -> Self {
         let (first, repeat) = theme.clips();
         Self {
-            started: true,
+            theme: Some(theme),
             decoder: OggStreamReader::new(Cursor::new(first)).ok(),
             repeat,
             ..Self::default()
@@ -135,6 +134,7 @@ impl Player {
             match decoder.read_dec_packet_itl() {
                 Ok(Some(packet)) => self.samples = packet.into_iter(),
                 Ok(None) => {
+                    self.position = 0;
                     self.decoder = self
                         .repeat
                         .and_then(|bytes| OggStreamReader::new(Cursor::new(bytes)).ok())
@@ -142,8 +142,69 @@ impl Player {
                 Err(_) => self.decoder = None,
             }
         }
+        self.position += 1;
         std::array::from_fn(|_| self.samples.next().unwrap() as f32 / 32768.)
     }
+
+    // Seek just before a bar. Vorbis reports the first reliable sample number
+    // at the end of the first page after a seek. Keep the rest of the packet.
+    fn seek_frame(&mut self, frame: u64) -> Option<()> {
+        let decoder = self.decoder.as_mut()?;
+        decoder.seek_absgp_pg(frame.saturating_sub(8192)).ok()?;
+        let mut end = 0;
+        loop {
+            let packet = decoder.read_dec_packet_itl().ok()??;
+            // Around short Vorbis blocks the page position can lag the decoded
+            // output by 448 frames. Never count those frames twice.
+            end += packet.len() as u64 / 2;
+            end = end.max(decoder.get_last_absgp().unwrap_or(0));
+            if end >= frame {
+                let keep = (end - frame) as usize * 2;
+                let skip = packet.len().checked_sub(keep)?;
+                self.samples = packet.into_iter();
+                self.samples.by_ref().take(skip).for_each(drop);
+                self.position = frame;
+                return Some(());
+            }
+        }
+    }
+
+    // Both arrangements have 88 bars. Change on the downbeat at the same
+    // musical position instead of crossfading two different drum tempos.
+    fn prism_frame(&mut self, requested: Theme) -> [f32; 2] {
+        const FADE_OUT: u64 = 441;
+        const FADE_IN: u32 = 88;
+        let current = self.theme.unwrap();
+        let mut gain = 1.;
+        if requested != current {
+            let bar = prism_bar(current);
+            let offset = self.position % bar;
+            if offset == 0 {
+                let next = (self.position / bar) % 88;
+                let mut player = Self::start(requested);
+                if next == 0 || player.seek_frame(next * prism_bar(requested)).is_some() {
+                    player.fade_in = FADE_IN;
+                    *self = player;
+                }
+            } else if bar - offset < FADE_OUT {
+                gain = (bar - offset) as f32 / FADE_OUT as f32;
+            }
+        }
+        if self.fade_in > 0 {
+            self.fade_in -= 1;
+            gain *= 1. - self.fade_in as f32 / FADE_IN as f32;
+        }
+        self.frame().map(|v| v * gain)
+    }
+}
+
+fn prism_bar(theme: Theme) -> u64 {
+    let bpm = if theme == Theme::PrismClimax {
+        135
+    } else {
+        120
+    };
+    RATE as u64 * 240 / bpm
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -241,12 +302,19 @@ impl Stream {
     }
     fn frame(&mut self) -> [f32; 2] {
         let [selected, level] = self.control.0.load(Ordering::Relaxed).to_le_bytes();
-        let theme = Theme::ALL[selected as usize];
+        let requested = Theme::ALL[selected as usize];
+        // Prism's two versions share one playhead and mixer gain.
+        let theme = if requested == Theme::PrismClimax {
+            Theme::Prism
+        } else {
+            requested
+        };
+        let selected = theme as usize;
         if self.selected != Some(theme) {
             let resume = self.selected == Some(Theme::Launcher) || theme == Theme::Launcher;
-            let player = &mut self.players[selected as usize];
-            if !resume || !player.started {
-                *player = Player::start(theme);
+            let player = &mut self.players[selected];
+            if !resume || player.theme.is_none() {
+                *player = Player::start(requested);
             }
             self.selected = Some(theme);
         }
@@ -258,13 +326,18 @@ impl Stream {
         let mut mix = [0.; 2];
         let fade = 1. / (RATE as f32 * 0.38);
         for (i, gain) in self.gains.iter_mut().enumerate() {
-            if i == selected as usize {
+            if i == selected {
                 *gain = (*gain + fade).min(1.);
             } else {
                 *gain = (*gain - fade).max(0.);
             }
             if *gain > 0. {
-                let [l, r] = self.players[i].frame();
+                let player = &mut self.players[i];
+                let [l, r] = if i == Theme::Prism as usize && i == selected {
+                    player.prism_frame(requested)
+                } else {
+                    player.frame()
+                };
                 mix[0] += l * *gain;
                 mix[1] += r * *gain;
             }
@@ -332,6 +405,69 @@ mod tests {
         assert_eq!(settings.volume(), 10);
         for invalid in ["0 false", "55 false", "110 false", "10", "bad data"] {
             assert!(Settings::decode(invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn prism_switches_both_ways_on_the_matching_downbeat() {
+        let mut player = Player::start(Theme::Prism);
+        for (bar, target) in [
+            (1, Theme::PrismClimax),
+            (32, Theme::Prism),
+            (87, Theme::PrismClimax),
+            (88, Theme::Prism),
+        ] {
+            let current = player.theme.unwrap();
+            let end = bar * prism_bar(current);
+            player.seek_frame(end - 2).unwrap();
+            for _ in 0..2 {
+                player.prism_frame(target);
+                assert_eq!(player.theme, Some(current));
+            }
+            player.prism_frame(target);
+            assert_eq!(player.theme, Some(target));
+            assert_eq!(player.position, (bar % 88) * prism_bar(target) + 1);
+            assert!((0..4096).any(|_| player.prism_frame(target)[0].abs() > 0.01));
+        }
+    }
+
+    #[test]
+    fn prism_uses_one_mixer_channel_across_tempo_changes() {
+        let control = Control::default();
+        let mut stream = Stream::new(control.clone());
+        let slot = Theme::Prism as usize;
+        control.set(Theme::Prism, 60);
+        stream.frame();
+        control.set(Theme::PrismClimax, 60);
+        for _ in 1..prism_bar(Theme::Prism) {
+            stream.frame();
+        }
+        assert_eq!(stream.players[slot].theme, Some(Theme::Prism));
+        stream.frame();
+        assert_eq!(stream.players[slot].theme, Some(Theme::PrismClimax));
+        assert_eq!(
+            stream.players[slot].position,
+            prism_bar(Theme::PrismClimax) + 1
+        );
+        assert_eq!(stream.gains[slot], 1.);
+        assert_eq!(stream.gains[Theme::PrismClimax as usize], 0.);
+    }
+
+    #[test]
+    fn prism_seeks_match_uninterrupted_playback_at_every_bar() {
+        for theme in [Theme::Prism, Theme::PrismClimax] {
+            let mut continuous = Player::start(theme);
+            let mut seek = Player::start(theme);
+            for bar in 1..88 {
+                let frame = bar * prism_bar(theme);
+                for _ in continuous.position..frame {
+                    continuous.frame();
+                }
+                seek.seek_frame(frame).unwrap();
+                for _ in 0..16 {
+                    assert_eq!(seek.frame(), continuous.frame(), "{theme:?} bar {bar}");
+                }
+            }
         }
     }
 
@@ -411,6 +547,10 @@ mod tests {
                 // These edits crossfade into the opening phrase in the repeat's
                 // tail. Check decoded frame counts to catch padding at either seam.
                 let frames = match theme {
+                    Theme::Prism | Theme::PrismClimax => {
+                        let frames = 88 * prism_bar(theme) as usize;
+                        Some((frames, frames))
+                    }
                     Theme::NeonUnderworld => Some((2_227_770, 8_912_842)),
                     Theme::ColdFunk => Some((749_235, 11_340_000)),
                     Theme::Hitman => Some((2_651_342, 5_159_910)),
@@ -428,7 +568,7 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 37);
+        assert_eq!(count, 30);
     }
 
     #[test]
@@ -452,20 +592,5 @@ mod tests {
             sum
         };
         assert!(energy(repeat) > 4. * energy(intro));
-    }
-
-    #[test]
-    fn jingle_leads_to_loop_or_silence() {
-        let mut player = Player::start(Theme::Best);
-        for _ in 0..RATE * 6 {
-            player.frame();
-        }
-        assert!(player.decoder.is_some());
-        let mut grid = Player::start(Theme::Grid);
-        for _ in 0..RATE * 4 {
-            grid.frame();
-        }
-        assert!(grid.decoder.is_none());
-        assert_eq!(grid.frame(), [0.; 2]);
     }
 }

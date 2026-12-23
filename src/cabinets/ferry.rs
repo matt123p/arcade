@@ -404,7 +404,6 @@ pub fn attract(s: &mut Scene, x: f32, t: f32) {
 }
 
 // Fly the preview with the same tilt, thrust and brake controls as a player.
-#[cfg(not(target_arch = "wasm32"))]
 impl Ferry {
     pub fn demo(&self) -> Input {
         let p = self.pilot.p;

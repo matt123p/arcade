@@ -1,7 +1,6 @@
 use crate::{
     canvas::*,
     music::{Change, Settings},
-    racing::models,
     render::Scene,
     solitaire::{art, theme::Theme},
 };
@@ -102,38 +101,18 @@ impl HomeButton {
 const TILE_W: f32 = 210.;
 const TILE_H: f32 = 220.;
 const SCALE: f32 = TILE_W / 484.;
-fn tile_scale(i: usize) -> f32 {
-    if i < 5 { 1. } else { 0.84 }
-}
 fn tile(i: usize) -> Vec2 {
-    if i < 5 {
-        vec2(138. + 231. * i as f32, 154.)
-    } else {
-        vec2(120. + 192. * (i - 5) as f32, 406.)
-    }
+    vec2(138. + 231. * (i % 5) as f32, 154. + 248. * (i / 5) as f32)
 }
 
 pub fn other_row(i: usize) -> usize {
-    let row = if i < 5 {
-        5..crate::Arcade::GAMES.len()
-    } else {
-        0..5
-    };
-    row.min_by_key(|&j| (tile(i).x - tile(j).x).abs() as u32)
-        .unwrap()
+    (i + 5) % crate::Arcade::GAMES.len()
 }
 
 pub fn choice(pos: Vec2) -> Option<usize> {
     (0..crate::Arcade::GAMES.len()).find(|&i| {
         let p = tile(i);
-        let scale = tile_scale(i);
-        hit(
-            pos,
-            p.x,
-            p.y + TILE_H * scale * 0.5,
-            TILE_W * scale,
-            TILE_H * scale,
-        )
+        hit(pos, p.x, p.y + TILE_H * 0.5, TILE_W, TILE_H)
     })
 }
 
@@ -166,20 +145,6 @@ fn cards(c: &mut Canvas, f: &Fonts, x: f32) {
             None,
         );
         c.t = t;
-    }
-}
-
-pub fn checker(c: &mut Canvas, x: f32, y: f32, cols: usize, rows: usize, cell: f32, color: u32) {
-    for i in 0..cols {
-        for j in 0..rows {
-            if (i + j) % 2 == 0 {
-                c.fill(
-                    &rounded(x + i as f32 * cell, y + j as f32 * cell, cell, cell, 0.),
-                    color,
-                    255,
-                );
-            }
-        }
     }
 }
 
@@ -284,15 +249,9 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
     c.t = base;
     for i in 0..crate::Arcade::GAMES.len() {
         let Vec2 { x, y } = tile(i);
-        let k = tile_scale(i);
-        c.t = base
-            .pre_translate(x, y)
-            .pre_scale(k, k)
-            .pre_translate(-x, -y);
-        highlights.t = c.t;
         let edge = [
-            MINT, GOLD, 0xff96dd, 0xb8ef85, 0x79ccff, 0xff887e, 0x68eaff, 0xc5a1ff, 0xffad64,
-            0xbfef67, 0x65ffe6,
+            MINT, 0xff96dd, 0xb8ef85, 0x79ccff, 0xff887e, 0x68eaff, 0xc5a1ff, 0xffad64, 0xbfef67,
+            0x65ffe6,
         ][i];
         let frame = rounded(x - TILE_W / 2., y, TILE_W, TILE_H, 18.);
         c.fill(
@@ -302,7 +261,6 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
         );
         let colors = [
             [0x132848, 0x24788a, 0x65c9b3],
-            [0xd74951, 0xff8846, 0xffcf72],
             [0x111539, 0x4a257d, 0xdd549d],
             [0x42c0cb, 0xffebb0, 0x75b865],
             [0x142a53, 0x17788f, 0x30bdc2],
@@ -324,7 +282,6 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
             .pre_translate(x, y + 151.)
             .pre_scale(SCALE, 0.35)
             .pre_translate(-x, -525.);
-        let left = x - 242.;
         if i == 0 {
             c.dot(x - 136., 302., 44., 0xffe3a0, 255);
             for (u, v) in [
@@ -359,55 +316,14 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
             }
             cards(&mut c, f, x);
         } else if i == 1 {
-            c.dot(x + 110., 326., 89., 0xffdd89, 255);
-            for j in 0..7 {
-                let y = 340. + j as f32 * 10.;
-                c.line(&[(x + 15., y), (x + 208., y)], j as f32 + 1., 0xff9854, 255);
-            }
-            c.poly(
-                &[
-                    (left, 393.),
-                    (left + 70., 340.),
-                    (x, 420.),
-                    (x + 150., 364.),
-                    (x + 242., 400.),
-                    (x + 242., 548.),
-                    (left, 548.),
-                ],
-                0xb14a56,
-            );
-            c.poly(
-                &[
-                    (left, 425.),
-                    (x + 242., 380.),
-                    (x + 242., 560.),
-                    (left, 560.),
-                ],
-                0x383958,
-            );
-            c.line(&[(left + 5., 438.), (x + 237., 394.)], 6., GOLD, 255);
-            for j in 0..5 {
-                let a = j as f32 * 98.;
-                c.line(
-                    &[
-                        (left + a + 5., 510. - a * 0.09),
-                        (left + a + 74., 504. - a * 0.09),
-                    ],
-                    7.,
-                    PAPER,
-                    220,
-                );
-            }
-            checker(&mut c, left + 28., 243., 10, 3, 12., PAPER);
-        } else if i == 2 {
             crate::shooter::marquee(&mut c, x);
-        } else if i == 3 {
+        } else if i == 2 {
             crate::climb::marquee(&mut c, x);
-        } else if i == 4 {
+        } else if i == 3 {
             crate::crossing::marquee(&mut c, x);
-        } else if i == 5 {
+        } else if i == 4 {
             crate::cabinets::volt::marquee(&mut c, x);
-        } else if i == 6 {
+        } else if i == 5 {
             for i in -4..=4 {
                 let d = i as f32 * 26.;
                 c.line(&[(x + d, 367.), (x + 2.28 * d, 525.)], 3., 0xe588ff, 140);
@@ -415,7 +331,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
             for y in [375., 390., 415., 452., 502.] {
                 c.line(&[(x - 235., y), (x + 235., y)], 3., 0xe588ff, 140);
             }
-        } else if i == 7 {
+        } else if i == 6 {
             for j in 0..63 {
                 c.dot(
                     x - 220. + (j * 83 % 436) as f32,
@@ -437,7 +353,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
                     98,
                 );
             }
-        } else if i == 8 {
+        } else if i == 7 {
             for j in -6..=6 {
                 let dy = j as f32 * 11.;
                 let dx = (72. * 72. - dy * dy).sqrt();
@@ -464,7 +380,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
                 );
             }
             c.line(&[(x - 229., 517.), (x + 229., 517.)], 5., 0xff632a, 255);
-        } else if i == 10 {
+        } else if i == 9 {
             crate::reef::marquee(&mut c, f, x);
         } else {
             crate::cabinets::orchard_marquee(&mut c, x);
@@ -480,12 +396,11 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
             INK,
             255,
         );
-        let title = if i == 10 {
+        let title = if i == 9 {
             "Reef Sweep"
-        } else if i < 7 {
+        } else if i < 6 {
             [
                 "Solitaire",
-                "Pocket Rally",
                 "Nova Patrol",
                 "Acorn Ascent",
                 "Puddle Dash",
@@ -493,12 +408,11 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
                 "Prism Break",
             ][i]
         } else {
-            crate::cabinets::Kind::ALL[i - 7].title()
+            crate::cabinets::Kind::ALL[i - 6].title()
         };
         c.text(&f.serif, title, x, y + 175., 22., PAPER, -0.55);
         let genre = [
             "KLONDIKE",
-            "TOY RACING",
             "SPACE SHOOTER",
             "PLATFORMER",
             "CROSSING",
@@ -509,16 +423,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
             "GARDEN SNAKE",
             "MINE PUZZLE",
         ][i];
-        let players = if i == 1 { "1–4 PLAYERS" } else { "1 PLAYER" };
-        c.text(
-            &f.sans,
-            &format!("{genre}  /  {players}"),
-            x,
-            y + 202.,
-            10.,
-            edge,
-            0.32,
-        );
+        c.text(&f.sans, genre, x, y + 202., 12., edge, 1.4);
         c.stroke(&frame, 1.8, 0x7c95b6, 255);
         highlights.stroke(&frame, 4., edge, 255);
     }
@@ -578,20 +483,12 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
     gpu.circuit(&highlights.img);
 }
 
-pub fn starlight(s: &mut Scene, t: f32, garage: bool) {
+fn starlight(s: &mut Scene, t: f32) {
     let mut rng = fastrand::Rng::with_seed(327);
     for i in 0..48 {
         let u = i as f32;
         let p = vec2(18. + rng.f32() * 1160., 15. + rng.f32() * 193.);
-        if (!garage && p.y > 143.)
-            || (p.x - 600.).abs() < 225.
-            || garage
-                && (hit(p, HOME.0.x, HOME.0.y, 68., 68.)
-                    || hit(p, 1060., 68., 152., 65.)
-                    || hit(p, 969., 169., 240., 65.)
-                    || hit(p, 367., 169., 190., 48.)
-                    || hit(p, 600., 68., 780., 54.))
-        {
+        if p.y > 143. || (p.x - 600.).abs() < 225. {
             continue;
         }
         let pulse = (0.5 + 0.5 * (t * (1.2 + (u % 3.) * 0.3) + u).sin()).powi(3);
@@ -602,7 +499,7 @@ pub fn starlight(s: &mut Scene, t: f32, garage: bool) {
 
 fn night_sky(s: &mut Scene, t: f32) {
     s.aurora(t);
-    starlight(s, t, false);
+    starlight(s, t);
     for (start, offset) in [(vec2(378., 40.), 0.), (vec2(1150., 55.), 6.)] {
         let u = (t + offset) % 12. / 1.55;
         if u < 1. {
@@ -628,41 +525,25 @@ fn night_sky(s: &mut Scene, t: f32) {
 
 pub fn scene(w: u32, h: u32, t: f32, selected: usize) -> Scene {
     let mut scene = Scene::arcade(w, h, false);
-    let center = tile(selected) + vec2(0., TILE_H * 0.5 * tile_scale(selected));
-    scene.circuit_piece(
-        center,
-        vec2(TILE_W + 8., TILE_H + 8.) * tile_scale(selected),
-    );
+    let center = tile(selected) + vec2(0., TILE_H * 0.5);
+    scene.circuit_piece(center, vec2(TILE_W + 8., TILE_H + 8.));
     night_sky(&mut scene, t);
     for i in 1..crate::Arcade::GAMES.len() {
         let Vec2 { x, y } = tile(i);
         let scale = match i {
-            2 => 0.81,
-            3..=4 | 6 | 7 => 0.92,
+            1 => 0.81,
+            2..=3 | 5 | 6 => 0.92,
             _ => 1.,
         };
-        scene.thumbnail(
-            vec2(x, y + 76. * tile_scale(i)),
-            scale * tile_scale(i),
-            |s| match i {
-                1 => models::vehicle(
-                    s,
-                    0,
-                    0,
-                    vec2(x, 406.),
-                    0.54 + 0.09 * (1.4 * t).sin(),
-                    5.8 * SCALE,
-                    t,
-                ),
-                2 => crate::shooter::attract(s, x, t),
-                3 => crate::climb::attract(s, x, t),
-                4 => crate::crossing::attract(s, x, t),
-                5 => crate::cabinets::volt::attract(s, x, t),
-                10 => (),
-                6 => crate::prism::attract(s, x, t),
-                _ => crate::cabinets::attract(s, crate::cabinets::Kind::ALL[i - 7], x, t),
-            },
-        );
+        scene.thumbnail(vec2(x, y + 76.), scale, |s| match i {
+            1 => crate::shooter::attract(s, x, t),
+            2 => crate::climb::attract(s, x, t),
+            3 => crate::crossing::attract(s, x, t),
+            4 => crate::cabinets::volt::attract(s, x, t),
+            9 => (),
+            5 => crate::prism::attract(s, x, t),
+            _ => crate::cabinets::attract(s, crate::cabinets::Kind::ALL[i - 6], x, t),
+        });
     }
     scene
 }
@@ -679,7 +560,7 @@ mod tests {
             let tile = super::tile(i);
             for x in [-103., 0., 103.] {
                 for y in [3., 110., 217.] {
-                    let p = tile + vec2(x, y) * super::tile_scale(i);
+                    let p = tile + vec2(x, y);
                     assert_eq!(super::choice(p), Some(i));
                     assert!(super::music_button(p).is_none());
                     assert!(!super::fullscreen_button(p));

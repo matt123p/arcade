@@ -24,7 +24,7 @@ impl Arcade {
             Screen::Prism => self.prism.quit(),
             Screen::Reef => self.reef.quit(),
             Screen::Cabinet(k) => self.cabinets[k as usize].quit(),
-            Screen::Launcher | Screen::Racing => return,
+            Screen::Launcher => return,
         }
         self.switch(Screen::Launcher);
     }
@@ -34,21 +34,23 @@ impl Arcade {
             return;
         }
         // Draw over the cached menu so changing focus needs no texture upload.
-        let (x, y) = match self.screen {
-            Screen::Solitaire => (if self.pause_quit { 695. } else { 505. }, 460.),
-            _ => {
-                let (button, resume_y) = match self.screen {
-                    Screen::Shooter => (crate::shooter::QUIT, 505.),
-                    Screen::Prism => (crate::prism::QUIT, 438.),
-                    Screen::Reef => (crate::reef::QUIT, 469.),
-                    _ => (crate::stage_ui::QUIT, 462.),
-                };
-                (button.0, if self.pause_quit { button.1 } else { resume_y })
-            }
-        };
+        let (x, y) = if self.pause_quit { QUIT } else { RESUME };
         let a = vec2(x - 48., y + 18.);
         let b = vec2(x + 48., y + 18.);
         scene.beam(a, b, 7., 1000., 0x101f37);
         scene.beam(a, b, 3., 1001., 0xffda80);
     }
+}
+
+pub const RESUME: (f32, f32) = (480., 669.);
+pub const QUIT: (f32, f32) = (720., 669.);
+pub const WIDTH: f32 = 210.;
+
+pub fn button<T>(p: glam::Vec2, resume: T, quit: T) -> Option<T> {
+    for ((x, y), action) in [(RESUME, resume), (QUIT, quit)] {
+        if crate::launcher::hit(p, x, y, WIDTH, 46.) {
+            return Some(action);
+        }
+    }
+    None
 }

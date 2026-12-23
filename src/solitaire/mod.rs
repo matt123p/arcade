@@ -15,10 +15,13 @@ pub fn load() -> Play {
     let mut game = storage::load(GAME_FILE)
         .and_then(|text| Play::restore(&text))
         .unwrap_or_else(|| Play::new(play::FIRST));
+    load_scores(&mut game);
+    game
+}
+pub(crate) fn load_scores(game: &mut Play) {
     if let Some(text) = storage::load(SCORES_FILE) {
         game.scores = scores::HighScores::decode(&text);
     }
-    game
 }
 pub fn key(g: &mut Play, key: Key) {
     match key {

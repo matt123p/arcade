@@ -4,7 +4,7 @@ The arcade plays bundled recordings offline. Open **About** on the home screen
 for the [artist credits and recording licences](../CREDITS.md). The links below lead to
 the original recordings, including alternate arrangements. Times are rounded for reference.
 
-## Launcher and single-track games
+## Launcher and background music
 
 | Screen | Music | Why it fits and how it repeats |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ the original recordings, including alternate arrangements. Times are rounded for
 | Reef Sweep | [Bossa Antigua](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700069) | Kevin MacLeod’s relaxed guitar and bass accompany the puzzle. The track repeats after about 4:41. |
 | Acorn Ascent | [Pleasant Creek](https://opengameart.org/content/pleasant-creek) | The bright woodland theme links the eight stages. Its 101.54 s loop continues through each rescue. |
 | Puddle Dash | [Flowerbed Fields](https://opengameart.org/content/flowerbed-fields-loop) | A cheerful chiptune keeps a steady pulse across road, railway and river. The 105.93 s loop continues between frogs. |
-| Prism Break | [Techno DRIVE!!!](https://opengameart.org/content/techno-drive) | The original 88 s electronic loop gives the ball a steady beat and keeps moving between serves. |
+| Prism Break | [Darkness Road](https://opengameart.org/content/darkness-roadremake) | Both versions loop for 88 bars. At 600 units per second the music switches from 120 to 135 BPM on the next downbeat. A new serve or game over brings back the regular version on the next downbeat. |
 
 ## Pick a soundtrack
 
@@ -24,23 +24,9 @@ the original recordings, including alternate arrangements. Times are rounded for
 | Ember Ferry | [Hitman](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300013) | Kevin MacLeod |
 | Orchard Coil | [Cold Funk](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100499) | Kevin MacLeod |
 
-Saved selections take precedence over these defaults. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 19 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
+[Techno DRIVE!!!](https://opengameart.org/content/techno-drive) remains available in the track selector. Saved selections take precedence over these defaults. Click the arrows beside the song name or press **[** and **]** to listen to each choice. The player cycles through 19 looping tracks from the arcade and a **No music** option. Volume and mute remain global.
 
 Selections are saved separately in `volt-music.txt`, `quarry-music.txt`, `ferry-music.txt` and `coil-music.txt`. The web version uses the corresponding browser storage keys.
-
-## Pocket Rally
-
-[Racing Game Menu](https://opengameart.org/content/racing-game-menu) loops in the garage (116.36 s).
-MintoDog’s [Racing Game Finish & Jingle](https://opengameart.org/content/racing-game-finish-jingle)
-marks the grid, final lap and result. [Pure Raceway](https://opengameart.org/content/pure-raceway)
-matches the music in the pack’s race preview.
-
-- Start Grid plays over the countdown. At green, crossfade to the 96 s, 160 BPM race loop.
-- When the first human driver reaches lap three, play Final Lap once, then repeat the
-  faster Climax arrangement (87.77 s, 175 BPM).
-- Once all humans finish, use the best human finishing position. First gets Best, second
-  or third gets Good and fourth gets Bad. Each jingle leads into its matching results loop
-  (41.82 s, 40.62 s or 43.20 s respectively).
 
 ## Nova Patrol
 
@@ -60,9 +46,9 @@ A new personal best earns Victory Tune. Otherwise Defeated plays once at game ov
 
 ## Playback and assets
 
-The executable embeds 32 stereo Ogg Vorbis files at 44.1 kHz from [assets/music](../assets/music).
+The executable embeds 30 stereo Ogg Vorbis files at 44.1 kHz from [assets/music](../assets/music).
 The mixer decodes packets as needed and repeats each loop at its file boundary.
-It fades between cues over 380 ms, remembers playheads across game switches and reduces
+It uses short fades at Prism Break’s tempo changes, fades between other cues over 380 ms, remembers playheads across game switches and reduces
 volume while paused. **0** mutes or restores music, **− / +** adjust volume and **M**
 controls game effects independently.
 

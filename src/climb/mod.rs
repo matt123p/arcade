@@ -14,7 +14,8 @@ use winit::keyboard::KeyCode;
 
 const MUTE_FILE: &str = "acorn-mute.txt";
 const TABLE: &str = "acorn-scores.txt";
-const STEP: f32 = 1. / 120.;
+const TICKS_PER_SECOND: u32 = 120;
+const STEP: f32 = 1. / TICKS_PER_SECOND as f32;
 
 pub struct Climb {
     game: Game,
@@ -43,6 +44,15 @@ impl Climb {
             mouse: Vec2::splat(-1.),
             elapsed: 0.,
         }
+    }
+    pub(crate) fn demo() -> Self {
+        let mut game = Self::load();
+        game.game.start();
+        game
+    }
+    pub(crate) fn demo_step(&mut self) {
+        self.game.demo_input();
+        self.tick(STEP, None);
     }
     pub fn load() -> Self {
         let mut game = Self::new(Board::load(TABLE));
@@ -137,7 +147,8 @@ impl Climb {
             self.elapsed -= STEP;
         }
         if playing && g.phase == Phase::Over {
-            self.board.finish(g.score, g.stage);
+            self.board
+                .finish_with_time(g.score, g.stage, Some(g.played_ticks / TICKS_PER_SECOND));
         }
         for cue in g.sounds.drain(..) {
             if !self.muted
@@ -219,6 +230,7 @@ mod tests {
     fn last_hit_opens_initials_once_and_restart_keeps_the_table() {
         let mut p = Climb::new(Board::default());
         p.game.start();
+        p.tick(1.1, None);
         p.game.score = 500;
         for _ in 0..150 {
             p.tick(0.25, None);
@@ -235,6 +247,7 @@ mod tests {
         p.key(KeyCode::Space, true);
         assert_eq!(p.game.lives, 3);
         assert_eq!(p.game.score, 0);
+        assert!(p.board.best_seconds().unwrap() > 1);
         assert_eq!(p.board.best(), 500);
     }
 }

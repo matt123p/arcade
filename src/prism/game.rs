@@ -3,7 +3,8 @@
 use crate::impact::Impact;
 use glam::{Vec2, vec2};
 
-pub const STEP: f32 = 1. / 240.;
+pub(super) const TICKS_PER_SECOND: u32 = 240;
+pub const STEP: f32 = 1. / TICKS_PER_SECOND as f32;
 pub const LEFT: f32 = 40.;
 pub const RIGHT: f32 = 904.;
 pub const MID: f32 = (LEFT + RIGHT) * 0.5;
@@ -93,6 +94,7 @@ pub struct Game {
     pub clear_bonus: u32,
     pub stage: u32,
     pub score: u32,
+    pub(super) played_ticks: u32,
     pub lives: u8,
     pub chain: u32,
     pub x: f32,
@@ -118,6 +120,7 @@ impl Game {
             clear_bonus: 0,
             stage: 1,
             score: 0,
+            played_ticks: 0,
             lives: 3,
             chain: 0,
             x: MID,
@@ -139,6 +142,9 @@ impl Game {
         g
     }
 
+    pub(super) fn fast_music(&self) -> bool {
+        matches!(self.phase, Phase::Playing | Phase::Paused) && self.speed >= 600.
+    }
     pub fn court(&self) -> usize {
         (self.stage as usize - 1) % COURTS.len()
     }
@@ -393,6 +399,7 @@ impl Game {
         if self.phase != Phase::Playing {
             return;
         }
+        self.played_ticks += 1;
         for i in (0..self.balls.len()).rev() {
             let mut ball = self.balls[i];
             self.move_ball(&mut ball);
@@ -432,6 +439,29 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_music_follows_speed_across_pause_and_serve() {
+        let mut game = Game::new();
+        game.action();
+        game.speed = 597.;
+        assert!(!game.fast_music());
+        game.hit(0);
+        assert!(game.fast_music());
+        game.pause();
+        assert!(game.fast_music());
+        game.action();
+        game.serve();
+        assert!(!game.fast_music());
+        game.stage = 15;
+        game.serve();
+        game.action();
+        assert!(!game.fast_music());
+        game.speed = 680.;
+        assert!(game.fast_music());
+        game.phase = Phase::Over;
+        assert!(!game.fast_music());
+    }
 
     #[test]
     fn paddle_steers_and_breaks_chain() {

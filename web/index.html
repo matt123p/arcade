@@ -66,17 +66,16 @@
     canvas.addEventListener('keydown', event => {
       if (event.ctrlKey || event.metaKey || event.altKey || /^F[0-9]+$/.test(event.key)) {
         event.stopImmediatePropagation();
-      } else if (event.code === 'Space' || event.code.startsWith('Arrow') ||
-                 (event.code === 'Tab' && canvas.dataset.controls === 'garage')) {
+      } else if (event.code === 'Space' || event.code.startsWith('Arrow')) {
         event.preventDefault();
       }
     }, true);
     canvas.addEventListener('contextmenu', event => event.preventDefault());
     canvas.addEventListener('pointerdown', () => canvas.focus());
     try {
-      const { default: init, rally_devices } = await import('./moonridge.js');
+      const { default: init } = await import('./moonridge.js');
       await init();
-      installControls(canvas, rally_devices);
+      installControls(canvas);
     } catch (error) {
       console.error(error);
       document.querySelector('#status').textContent = 'Could not load Moonridge Arcade. Serve the build over HTTP and reload.';

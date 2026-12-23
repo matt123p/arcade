@@ -62,6 +62,7 @@ pub struct Game {
     pub time: f32,
     pub wave: u32,
     pub score: u32,
+    pub(super) played_ticks: u32,
     pub lives: u8,
     pub x: f32,
     pub bank: f32,
@@ -89,6 +90,7 @@ impl Game {
             time: 0.,
             wave: 1,
             score: 0,
+            played_ticks: 0,
             lives: 3,
             x: 600.,
             bank: 0.,
@@ -324,6 +326,7 @@ impl Game {
             }
             return;
         }
+        self.played_ticks += 1;
         self.invincible = (self.invincible - dt).max(0.);
         self.triple = (self.triple - dt).max(0.);
         self.move_ship(dt);

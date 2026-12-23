@@ -781,7 +781,6 @@ impl Flight {
         Outcome::Play
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn demo(&self) -> Input {
         let target = self
             .guardian

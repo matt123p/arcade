@@ -28,8 +28,8 @@ const TRACKS: &[Theme] = &[
     Theme::Fear,
     Theme::Lasers,
     Theme::Epic,
-    Theme::Prism,
-    Theme::Pocket,
+    Theme::Techno,
+    Theme::Raceway,
     Theme::Roadway,
     Theme::RoadwayClimax,
     Theme::Garage,
@@ -436,7 +436,7 @@ impl Cabinet {
                     self.board.finish_with_time(
                         self.events.points,
                         self.stage,
-                        self.flight_seconds(),
+                        Some(self.played_ticks / TICKS_PER_SECOND),
                     );
                 } else {
                     self.world.respawn();
@@ -648,6 +648,29 @@ impl Cabinet {
         s.controls(true);
         s
     }
+    pub(crate) fn demo(kind: Kind, stage: u32) -> Self {
+        let mut game = Self::new(kind, stage);
+        game.board = Board::load(kind.table());
+        game.start();
+        game
+    }
+    pub(crate) fn demo_scores(&mut self) {
+        self.board.open();
+    }
+    pub(crate) fn demo_step(&mut self, i: u32) {
+        match &mut self.world {
+            World::Quarry(_) => {
+                self.input.fire = true;
+                self.input.right = i % 480 < 100;
+                self.input.left = (180..330).contains(&(i % 480));
+                self.input.up = (66..123).contains(&(i % 480));
+            }
+            World::Ferry(f) => self.input = f.demo(),
+            World::Volt(v) => self.input = v.demo(),
+            World::Coil(g) => g.chase_fruit(),
+        }
+        self.tick(STEP, None);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(kind: Kind, stage: u32, seconds: Option<f32>) -> Self {
         let mut c = Self::new(kind, stage.clamp(1, 99));
@@ -767,7 +790,7 @@ mod tests {
             let music = c.music();
             c.events.points = 500;
             c.pause();
-            c.pointer(vec2(600., 524.));
+            c.pointer(vec2(720., 669.));
             assert!(c.interactive() && c.click());
             assert_eq!(
                 (c.phase, c.stage, c.events.points, c.lives),
@@ -898,6 +921,7 @@ mod tests {
         }
         assert!(c.hit.unwrap().terminal && !c.board.visible());
         assert_eq!(c.events.points, 100);
+        let played = c.played_ticks / TICKS_PER_SECOND;
         c.pause();
         c.tick(2., None);
         assert_eq!(c.hit.unwrap().progress, 0.);
@@ -914,6 +938,7 @@ mod tests {
         assert!(!c.board.visible());
         press(&mut c, Space);
         assert_eq!(c.board.best(), 100);
+        assert_eq!(c.board.best_seconds(), Some(played));
         assert_eq!((c.events.points, c.lives), (0, 3));
     }
 }

@@ -127,6 +127,25 @@ impl Garden {
             self.turn(ivec2(0, delta.y.signum() as i32));
         }
     }
+    pub fn chase_fruit(&mut self) {
+        if self.wait > 0. || !self.turns.is_empty() {
+            return;
+        }
+        let head = self.body[0];
+        let next = [self.dir, self.dir.perp(), -self.dir.perp()]
+            .into_iter()
+            .filter(|&d| {
+                let p = head + d;
+                (0..COLS).contains(&p.x)
+                    && (0..ROWS).contains(&p.y)
+                    && !self.stones.contains(&p)
+                    && !self.body.contains(&p)
+            })
+            .min_by_key(|&d| (head + d - self.fruit).length_squared());
+        if let Some(d) = next {
+            self.dir = d;
+        }
+    }
     #[cfg(not(target_arch = "wasm32"))]
     pub fn demo(&mut self, i: u32) {
         match i {

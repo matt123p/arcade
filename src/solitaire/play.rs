@@ -826,6 +826,12 @@ impl Play {
 }
 
 impl Play {
+    pub(crate) fn demo_move(&mut self) {
+        if let Some(action) = self.board.hint() {
+            self.play(action);
+        }
+    }
+
     pub fn draw(&mut self) {
         if self.modal.is_none() && !self.auto {
             self.clear();
@@ -951,7 +957,7 @@ mod tests {
         g.draw();
         g.tick(1.);
         g.escape();
-        click(&mut g, vec2(695., 460.));
+        click(&mut g, vec2(720., 669.));
         assert!(g.return_to_arcade && g.modal.is_none());
         assert_eq!(g.moves(), 0);
         assert_eq!(g.elapsed, 0.);
