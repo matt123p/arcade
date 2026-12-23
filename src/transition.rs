@@ -48,8 +48,11 @@ impl Transition {
     }
 
     // Normalized smoke time and full-view black opacity.
-    pub fn effect(&self) -> [f32; 2] {
+    pub fn effect(&self, vr: bool) -> [f32; 2] {
         if self.elapsed < OUT {
+            if !vr {
+                return [0., ease(self.elapsed / OUT)];
+            }
             [
                 self.elapsed / OUT,
                 ease((self.elapsed - 0.56) / (OUT - 0.56)),
@@ -65,31 +68,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn smoke_precedes_black_and_music_precedes_reveal() {
+    fn desktop_fades_immediately_without_smoke_in_both_directions() {
         for destination in [Screen::Launcher, Screen::Solitaire] {
             let mut t = Transition::new(destination);
-            assert_eq!(t.effect(), [0., 0.]);
+            assert_eq!(t.effect(false), [0., 0.]);
+            t.advance(OUT / 2.);
+            assert_eq!(t.effect(false), [0., 0.5]);
+            assert!(t.advance(OUT / 2.));
+            assert_eq!(t.effect(false), [0., 1.]);
+            t.advance(HOLD + IN / 2.);
+            assert_eq!(t.effect(false), t.effect(true));
+            assert!((t.effect(false)[1] - 0.5).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn vr_smoke_precedes_black_and_music_precedes_reveal() {
+        for destination in [Screen::Launcher, Screen::Solitaire] {
+            let mut t = Transition::new(destination);
+            assert_eq!(t.effect(true), [0., 0.]);
             assert!(!t.advance(0.45));
-            assert!(t.effect()[0] > 0. && t.effect()[1] == 0.);
+            assert!(t.effect(true)[0] > 0. && t.effect(true)[1] == 0.);
             assert!(!t.advance(0.42));
             assert_eq!(t.volume(), 0.);
-            assert!(t.effect()[1] > 0.);
+            assert!(t.effect(true)[1] > 0.);
             assert!(t.advance(0.2));
-            assert_eq!(t.effect(), [0., 1.]);
+            assert_eq!(t.effect(true), [0., 1.]);
             assert_eq!(t.volume(), 1.);
             assert!(!t.advance(0.08));
-            assert_eq!(t.effect(), [0., 1.]);
+            assert_eq!(t.effect(true), [0., 1.]);
             assert!(!t.advance(0.3));
-            assert!((0.1..0.9).contains(&t.effect()[1]));
+            assert!((0.1..0.9).contains(&t.effect(true)[1]));
             assert!(!t.advance(0.5));
             assert!(t.finished());
-            assert_eq!(t.effect(), [0., 0.]);
+            assert_eq!(t.effect(true), [0., 0.]);
         }
     }
 
     #[test]
     #[ignore = "needs a graphics adapter"]
-    fn smoke_covers_the_center_before_the_edges_then_fades_to_black() {
+    fn desktop_fades_uniformly_to_black() {
         use crate::{Gpu, launcher};
         let gpu =
             futures_lite::future::block_on(Gpu::new(&wgpu::Instance::default(), None, 600, 400));
@@ -100,9 +118,16 @@ mod tests {
             gpu.screenshot(scene, 600, 400)
         };
         let start = frame([0., 0.]);
-        let puff = frame([0.17, 0.]);
-        assert_ne!(start.pixel(300, 200), puff.pixel(300, 200));
-        assert_eq!(start.pixel(5, 5), puff.pixel(5, 5));
+        let half = frame([0., 0.5]);
+        for (a, b) in start
+            .data()
+            .chunks_exact(4)
+            .zip(half.data().chunks_exact(4))
+        {
+            for i in 0..3 {
+                assert!(b[i].abs_diff(a[i] / 2) <= 2);
+            }
+        }
         let dark = frame([0., 1.]);
         assert!(dark.data().chunks_exact(4).all(|p| p == [0, 0, 0, 255]));
     }

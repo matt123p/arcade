@@ -6,7 +6,7 @@ Click or tap a game to play. On a keyboard, use the arrow keys and press **Enter
 
 Leave the launcher idle for 30 seconds to watch a demo. Each game plays for 10 seconds, then shows its high scores for 6 seconds before the next game starts. Any input returns you to the launcher. Demos leave your saves and scores untouched.
 
-When you launch a game or return home, a puff of smoke clears the board as its music fades. The next track starts while the view is black. Play resumes when the new screen has faded in.
+When you launch a game or return home, the screen fades to black and the music fades out. In VR, a puff of smoke clears the board before the fade. The next track starts while the view is black. Play resumes when the new screen has faded in.
 
 ![Tiny Arcade launcher](docs/Launcher.png)
 

@@ -652,7 +652,6 @@ impl Gpu {
         }
         code.push_str(include_str!("solitaire/table.wgsl"));
         code.push_str(include_str!("neon.wgsl"));
-        code.push_str(include_str!("smoke.wgsl"));
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Table"),
             source: ShaderSource::Wgsl(code.into()),
@@ -862,13 +861,13 @@ impl Gpu {
 
     pub fn render(&self, scene: &mut Scene, view: &gpu::TextureView) {
         let count = scene.vertices.len();
-        let [smoke, black] = scene.layers.transition;
-        if smoke > 0. || black > 0. {
+        let [_, black] = scene.layers.transition;
+        if black > 0. {
             scene.quad([Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|f| Vertex {
                 position: [f.x * 2. - 1., 1. - f.y * 2., 0.],
-                uv: (vec2(600., 400.) + (f - 0.5) * scene.extent).into(),
-                tint: [smoke, black, 0., 0.],
-                kind: -35,
+                uv: [0.; 2],
+                tint: [0., 0., 0., black],
+                kind: -1,
             }));
         }
         self.upload_vertices(scene);

@@ -39,7 +39,7 @@ fn puff(p:vec2f,t:f32)->Puff {
     return Puff(color,density,(front>.1 && t>.16) || t>.62);
 }
 
-// Premultiplied overlay for the flat desktop and headset mirror.
+// Premultiplied overlay for the VR session’s desktop mirror.
 fn screen_smoke(p:vec2f,fx:vec2f)->vec4f {
     if fx.x<=0. {return vec4f(0.,0.,0.,fx.y);}
     let cloud=puff(p,fx.x);

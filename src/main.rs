@@ -735,12 +735,16 @@ impl Arcade {
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         self.refresh_vr_scores();
         // Quit actions may reset a run immediately. Keep its last visible
-        // geometry and textures until the smoke has covered the board.
+        // geometry and textures until the fade to black completes.
         if self.transition.is_none() || self.last_scene.is_none() {
             self.last_scene = Some(self.build_scene(w, h));
         }
+        let effect = self
+            .transition
+            .as_ref()
+            .map_or([0.; 2], |t| t.effect(self.in_vr()));
         let scene = self.last_scene.as_mut().unwrap();
-        scene.layers.transition = self.transition.as_ref().map_or([0.; 2], Transition::effect);
+        scene.layers.transition = effect;
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         if let Some(vr) = &mut self.vr {
             match vr.draw(
