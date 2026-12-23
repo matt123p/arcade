@@ -22,6 +22,8 @@ mod shooter;
 mod solitaire;
 mod stage_ui;
 mod storage;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod vr;
 
 #[cfg(not(target_arch = "wasm32"))]
 use futures_lite::future::block_on;
@@ -55,6 +57,10 @@ enum Screen {
 }
 
 struct Arcade {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    vr: Option<vr::Vr>,
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    vr_done: bool,
     window: Arc<Window>,
     gpu: Gpu,
     fps: Option<fps::Counter>,
@@ -103,16 +109,28 @@ impl Arcade {
         });
         let surface = instance.create_surface(window.clone()).unwrap();
         let size = window.inner_size();
-        let mut gpu = Gpu::new(
+        let gpu = Gpu::new(
             &instance,
             Some(&surface),
             size.width.max(1),
             size.height.max(1),
         )
         .await;
-        let size = window.inner_size();
-        gpu.configure(&surface, size.width.max(1), size.height.max(1));
+        let mut app = Self::assemble(window, screen, gpu, surface);
+        app.configure();
+        app
+    }
+    fn assemble(
+        window: Arc<Window>,
+        screen: Screen,
+        gpu: Gpu,
+        surface: wgpu::Surface<'static>,
+    ) -> Self {
         let mut app = Self {
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            vr: None,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            vr_done: false,
             window,
             gpu,
             fps: None,
@@ -158,6 +176,25 @@ impl Arcade {
         app
     }
 
+    fn in_vr(&self) -> bool {
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        {
+            self.vr.is_some()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        {
+            false
+        }
+    }
+    fn configure(&mut self) {
+        let size = self.window.inner_size();
+        self.gpu.configure(
+            &self.surface,
+            size.width.max(1),
+            size.height.max(1),
+            self.in_vr(),
+        );
+    }
     fn paused(&self) -> bool {
         match self.screen {
             Screen::Solitaire => self.cards.as_ref().is_some_and(|g| g.paused()),
@@ -421,6 +458,14 @@ impl Arcade {
             }
             return;
         }
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        if code == F8
+            && down
+            && let Some(vr) = &mut self.vr
+        {
+            vr.recenter();
+            return;
+        }
         if code == F3 {
             if down {
                 self.fps = self.fps.is_none().then(fps::Counter::default);
@@ -580,7 +625,7 @@ impl Arcade {
         let frame = match self.surface.get_current_texture() {
             Ok(frame) => frame,
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                self.gpu.configure(&self.surface, w, h);
+                self.configure();
                 self.window.request_redraw();
                 return;
             }
@@ -588,6 +633,12 @@ impl Arcade {
                 eprintln!("Could not present frame: {e}");
                 return;
             }
+        };
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        let (w, h) = if self.in_vr() {
+            (vr::BOARD[0], vr::BOARD[1])
+        } else {
+            (w, h)
         };
         let (mut scene, interactive) = match self.screen {
             Screen::Launcher if self.attract.active() => {
@@ -643,7 +694,7 @@ impl Arcade {
         };
         self.draw_pause_focus(&mut scene);
         #[cfg(not(target_arch = "wasm32"))]
-        if self.controller.cursor && self.screen == Screen::Solitaire {
+        if self.in_vr() || (self.controller.cursor && self.screen == Screen::Solitaire) {
             for axis in [Vec2::X, Vec2::Y] {
                 let (a, b) = (self.mouse - axis * 10., self.mouse + axis * 10.);
                 scene.beam(a, b, 6., 1000., 0x101f37);
@@ -660,6 +711,25 @@ impl Arcade {
                 self.gpu.fps(&counter.draw(&self.gpu.fonts));
             }
             scene.fps();
+        }
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        if let Some(vr) = &mut self.vr {
+            match vr.draw(
+                &self.gpu,
+                scene,
+                &frame.texture,
+                self.screen,
+                self.audio.as_ref(),
+            ) {
+                Ok(active) => self.vr_done = !active,
+                Err(e) => {
+                    eprintln!("OpenXR frame failed: {e}");
+                    self.vr_done = true;
+                }
+            }
+            self.window.pre_present_notify();
+            frame.present();
+            return;
         }
         self.gpu
             .render(scene, &frame.texture.create_view(&Default::default()));
@@ -751,6 +821,19 @@ impl ApplicationHandler<Ready> for App {
                 .with_inner_size(LogicalSize::new(1152., 768.))
                 .with_min_inner_size(LogicalSize::new(780., 520.));
             let window = Arc::new(el.create_window(attrs).unwrap());
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            if std::env::args().any(|a| a == "--vr") {
+                match vr::start(window.clone()) {
+                    Ok((gpu, surface, vr)) => {
+                        let mut arcade = Arcade::assemble(window, self.screen, gpu, surface);
+                        arcade.vr = Some(vr);
+                        arcade.configure();
+                        self.arcade = Some(arcade);
+                        return;
+                    }
+                    Err(e) => eprintln!("VR unavailable ({e}). Starting in desktop mode."),
+                }
+            }
             self.arcade = Some(block_on(Arcade::start(window, self.screen)));
         }
     }
@@ -868,9 +951,7 @@ impl ApplicationHandler<Ready> for App {
                     t.patrol.focus_lost();
                 }
             }
-            WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
-                t.gpu.configure(&t.surface, size.width, size.height)
-            }
+            WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => t.configure(),
             WindowEvent::CursorMoved { position, .. } => {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
@@ -974,6 +1055,19 @@ impl ApplicationHandler<Ready> for App {
                 game.persist();
             }
         }
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        if t.vr_done {
+            el.exit();
+            return;
+        }
+        if t.in_vr() {
+            if t.focus {
+                t.tick(dt.min(0.25));
+            }
+            t.window.request_redraw();
+            el.set_control_flow(ControlFlow::WaitUntil(now + Duration::from_millis(5)));
+            return;
+        }
         el.set_control_flow(if t.focus || self.smoke.is_some() {
             let delay = t.tick(dt.min(0.25));
             // The launcher always requests a redraw. On web that already
@@ -992,6 +1086,14 @@ impl ApplicationHandler<Ready> for App {
 #[cfg(not(target_arch = "wasm32"))]
 fn preview(file: &str, args: &[String]) {
     let mut gpu = block_on(Gpu::new(&wgpu::Instance::default(), None, 1200, 800));
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let (immersive, args) = match args.split_first() {
+        Some((flag, rest)) if flag == "--vr" => {
+            gpu.resize_targets(vr::BOARD[0], vr::BOARD[1]);
+            (true, rest)
+        }
+        _ => (false, args),
+    };
     let scene = match args.first().map(String::as_str) {
         Some("about") => {
             let mut reader = about::About::default();
@@ -1054,6 +1156,13 @@ fn preview(file: &str, args: &[String]) {
             p.scene(1200, 800)
         }
     };
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    if immersive {
+        vr::preview(&gpu, scene, args.first().map_or("", String::as_str))
+            .save_png(file)
+            .unwrap();
+        return;
+    }
     gpu.screenshot(scene, 1200, 800).save_png(file).unwrap();
 }
 

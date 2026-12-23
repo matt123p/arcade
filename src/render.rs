@@ -469,7 +469,7 @@ pub struct Gpu {
     pub fonts: Fonts,
 }
 
-fn texture(
+pub(crate) fn texture(
     size: [u32; 3],
     format: gpu::TextureFormat,
     usage: gpu::TextureUsages,
@@ -539,6 +539,18 @@ impl Gpu {
             )
             .await
             .expect("Could not open GPU");
+        Self::from_device(adapter, device, queue, surface, w, h)
+    }
+
+    pub fn from_device(
+        adapter: gpu::Adapter,
+        device: gpu::Device,
+        queue: gpu::Queue,
+        surface: Option<&gpu::Surface<'_>>,
+        w: u32,
+        h: u32,
+    ) -> Self {
+        use gpu::*;
         let format = surface
             .map(|s| {
                 s.get_capabilities(&adapter)
@@ -689,7 +701,7 @@ impl Gpu {
         }
     }
 
-    pub fn configure(&mut self, surface: &gpu::Surface, w: u32, h: u32) {
+    pub fn configure(&mut self, surface: &gpu::Surface, w: u32, h: u32, vr: bool) {
         surface.configure(
             &self.device,
             &gpu::SurfaceConfiguration {
@@ -697,12 +709,21 @@ impl Gpu {
                 format: self.format,
                 width: w,
                 height: h,
-                present_mode: gpu::PresentMode::Fifo,
+                present_mode: if vr {
+                    gpu::PresentMode::AutoNoVsync
+                } else {
+                    gpu::PresentMode::Fifo
+                },
                 desired_maximum_frame_latency: 2,
                 alpha_mode: gpu::CompositeAlphaMode::Auto,
                 view_formats: vec![],
             },
         );
+        if !vr {
+            self.resize_targets(w, h);
+        }
+    }
+    pub fn resize_targets(&mut self, w: u32, h: u32) {
         (self.color, self.depth) = targets(&self.device, w, h, self.format);
     }
 
@@ -836,6 +857,13 @@ impl Gpu {
             TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
         ));
         self.render(scene, &tex.create_view(&Default::default()));
+        self.read_pixels(&tex)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn read_pixels(&self, tex: &gpu::Texture) -> tiny_skia::Pixmap {
+        use gpu::*;
+        let (w, h) = (tex.width(), tex.height());
         let stride = (w * 4).next_multiple_of(256);
         let dst = self.device.create_buffer(&BufferDescriptor {
             label: None,

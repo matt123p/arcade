@@ -22,6 +22,22 @@ In the desktop build, press **F3** anywhere to show or hide the FPS counter and 
 
 The build number below the GitHub icon comes from GitVersion on GitHub Pages. Local builds use `gitversion` when available, otherwise they show the local commit or package version.
 
+## Seated VR on Windows and Linux
+
+Start your headset and choose its headphones as the default audio output. You need a Vulkan GPU, an active OpenXR runtime with `XR_KHR_vulkan_enable2`, and the OpenXR loader (`openxr_loader.dll` on Windows or `libopenxr_loader.so.1` on Linux). Run the desktop build with `--vr` to enter the launcher.
+
+```sh
+cargo run --release --locked -- --vr
+```
+
+Sit facing forward. Press **F8** to recenter at any time. Keep the desktop mirror in focus and use the usual mouse, keyboard or gamepad controls. A crosshair shows the pointer in the headset. Motion controllers are unsupported. If OpenXR setup fails, the console explains why and the game opens in desktop mode.
+
+- **Nova Patrol, Volt Vixen, Prism Break, Comet Quarry and Ember Ferry** float in themed environments. The music pans as you turn your head, and its volume drives the glow around the playfield.
+- **Solitaire and Reef Sweep** sit on a tilted board on a wooden desk overlooking the water.
+- **Acorn Ascent and Orchard Coil** share a sunny garden with fruit trees and flowers.
+
+Add a game flag such as `--vr --reef` to start directly. To inspect a single view without a headset, use `cargo run --locked -- --preview room.png --vr patrol`. Replace `patrol` with `volt`, `prism`, `quarry`, `ferry`, `solitaire`, `reef`, `climb` or `coil`.
+
 ## Keyboard, touch and controllers
 
 Use a keyboard on any device, including phones and iPads. In the browser, click or tap the game if it needs keyboard focus.
