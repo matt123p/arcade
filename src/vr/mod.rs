@@ -2,6 +2,7 @@
 mod backend;
 mod input;
 mod layout;
+mod scores;
 use crate::{
     Screen,
     audio::Audio,
@@ -61,6 +62,7 @@ impl Seat {
 }
 
 pub struct Vr {
+    wall: scores::Wall,
     actions: Option<input::Actions>,
     pub hands: Hands,
     focused: bool,
@@ -106,6 +108,9 @@ impl Vr {
             match event {
                 xr::Event::SessionStateChanged(e) => {
                     self.focused = e.state() == xr::SessionState::FOCUSED;
+                    if !self.focused {
+                        self.wall.cancel_input();
+                    }
                     match e.state() {
                         xr::SessionState::READY => {
                             self.session.begin(STEREO)?;
@@ -151,12 +156,14 @@ impl Vr {
                 xr::ViewStateFlags::ORIENTATION_VALID | xr::ViewStateFlags::POSITION_VALID,
             )
         {
+            self.wall.cancel_input();
             self.stream.end(time, blend, &[])?;
             return Ok(true);
         }
         let index = self.chain.acquire_image()? as usize;
         self.chain.wait_image(xr::Duration::INFINITE)?;
         let elapsed = self.start.elapsed().as_secs_f32();
+        self.wall.advance(elapsed);
         let seat = self
             .seat
             .get_or_insert_with(|| Seat::new(views[0].pose, views[1].pose));
@@ -170,6 +177,7 @@ impl Vr {
                 seat,
                 layout,
                 screen == Screen::Launcher,
+                &mut self.wall,
             ) {
                 Ok(hands) => self.hands = hands,
                 Err(e) => {
@@ -200,6 +208,7 @@ impl Vr {
                     f.angle_up.tan(),
                     f.angle_down.tan(),
                 ],
+                scores: self.wall.display(),
                 params: [room(screen) as u8 as f32, elapsed, level, 1.],
             };
             self.renderer
@@ -240,8 +249,11 @@ struct Camera {
     slopes: [f32; 4],
     params: [f32; 4],
     layout: Layout,
+    scores: scores::Display,
 }
 struct Renderer {
+    scores: g::Texture,
+    score_view: g::TextureView,
     board: g::TextureView,
     overlay: g::TextureView,
     sampler: g::Sampler,
@@ -294,7 +306,14 @@ impl Renderer {
             min_filter: g::FilterMode::Linear,
             ..Default::default()
         });
+        let scores = device.create_texture(&texture(
+            scores::SIZE,
+            g::TextureFormat::Rgba8Unorm,
+            g::TextureUsages::COPY_DST | g::TextureUsages::TEXTURE_BINDING,
+        ));
         Self {
+            score_view: scores.create_view(&Default::default()),
+            scores,
             board: layer(),
             overlay: layer(),
             sampler,
@@ -321,6 +340,10 @@ impl Renderer {
                 g::BindGroupEntry {
                     binding: 1,
                     resource: g::BindingResource::TextureView(&self.board),
+                },
+                g::BindGroupEntry {
+                    binding: 4,
+                    resource: g::BindingResource::TextureView(&self.score_view),
                 },
                 g::BindGroupEntry {
                     binding: 3,
@@ -389,6 +412,7 @@ pub fn preview(gpu: &Gpu, scene: Scene, game: &str, eye: f32) -> tiny_skia::Pixm
             rotation: Quat::from_rotation_x(pitch).to_array(),
             eye: [eye, 0., 0., 0.],
             slopes: [-1.17, 1.17, 0.78, -0.78],
+            scores: Default::default(),
             params: [room(screen) as u8 as f32, 4., 0.4, 0.],
         },
         false,
@@ -510,6 +534,7 @@ mod tests {
                     eye: [x, 0., 0., 0.],
                     slopes: [-1.1, 1.1, 0.8, -0.8],
                     layout,
+                    scores: Default::default(),
                     params: [id as f32, seconds, 0.4, 1.],
                 },
                 false,

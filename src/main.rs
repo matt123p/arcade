@@ -732,6 +732,8 @@ impl Arcade {
         } else {
             (w, h)
         };
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        self.refresh_vr_scores();
         // Quit actions may reset a run immediately. Keep its last visible
         // geometry and textures until the smoke has covered the board.
         if self.transition.is_none() || self.last_scene.is_none() {

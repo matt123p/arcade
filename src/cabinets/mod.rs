@@ -210,7 +210,7 @@ pub struct Cabinet {
     elapsed: f32,
     time: f32,
     played_ticks: u32,
-    board: Board,
+    pub(crate) board: Board,
     mouse: Vec2,
     muted: bool,
     track: usize,

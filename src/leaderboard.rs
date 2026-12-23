@@ -116,6 +116,12 @@ impl Board {
             eprintln!("Could not save {file}: {e}");
         }
     }
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub(crate) fn standings(&self) -> impl Iterator<Item = (&str, u32, u32, Option<u32>)> {
+        self.rows
+            .iter()
+            .map(|r| (r.name(), r.points, r.stage, r.seconds))
+    }
     #[cfg(test)]
     pub fn best_seconds(&self) -> Option<u32> {
         self.rows.first().and_then(|row| row.seconds)

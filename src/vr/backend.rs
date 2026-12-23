@@ -262,6 +262,7 @@ pub fn start(
         let vr = Vr {
             actions,
             hands: Default::default(),
+            wall: Default::default(),
             focused: false,
             seat: None,
             device: gpu.device.clone(),

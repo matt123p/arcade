@@ -843,7 +843,7 @@ impl Gpu {
     pub fn fps(&self, img: &tiny_skia::Pixmap) {
         self.upload(&self.fps, img);
     }
-    fn upload(&self, target: &gpu::Texture, img: &tiny_skia::Pixmap) {
+    pub(crate) fn upload(&self, target: &gpu::Texture, img: &tiny_skia::Pixmap) {
         self.queue.write_texture(
             target.as_image_copy(),
             img.data(),

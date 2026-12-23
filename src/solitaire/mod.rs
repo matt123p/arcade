@@ -19,9 +19,12 @@ pub fn load() -> Play {
     game
 }
 pub(crate) fn load_scores(game: &mut Play) {
-    if let Some(text) = storage::load(SCORES_FILE) {
-        game.scores = scores::HighScores::decode(&text);
-    }
+    game.scores = saved_scores();
+}
+pub(crate) fn saved_scores() -> scores::HighScores {
+    storage::load(SCORES_FILE)
+        .map(|text| scores::HighScores::decode(&text))
+        .unwrap_or_default()
 }
 pub fn key(g: &mut Play, key: Key) {
     match key {

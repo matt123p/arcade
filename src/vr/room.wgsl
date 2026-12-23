@@ -18,10 +18,13 @@ struct Camera {
     slopes: vec4f,
     params: vec4f, // Room, seconds, audio envelope, sRGB target
     panels3d:Layout,
+    scores:array<vec4f,10>,
+    score_cursor:vec4f,
 }
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var board: texture_2d<f32>;
 @group(0) @binding(2) var linear: sampler;
+@group(0) @binding(4) var standings:texture_2d<f32>;
 @group(0) @binding(3) var overlay:texture_2d<f32>;
 
 struct Vertex {
@@ -479,8 +482,45 @@ fn surface(p:vec2f)->vec3f{
     let ui=front(p);
     return ui.rgb+(1.-ui.a)*base.rgb;
 }
+// Card centres and widths are shared with the controller intersection test.
+fn score_wall(o:vec3f,d:vec3f)->vec4f {
+    var depth=1e6;
+    var index=-1;
+    var uv=vec2f(0.);
+    for(var i=0;i<10;i++){
+        let card=cam.scores[i];
+        let t=(card.z-o.z)/d.z;
+        if card.w<=0. || t<=0. || t>=depth {continue;}
+        let p=(card.xy-o.xy-d.xy*t)/(card.w*vec2f(1.,1.25))+.5;
+        if any(abs(p-.5)>vec2f(.5)) {continue;}
+        depth=t;
+        index=i;
+        uv=p;
+    }
+    if index<0 {return vec4f(0.);}
+    let cursor=cam.score_cursor;
+    let hot=i32(cursor.z)==index+1;
+    let cell=vec2f(f32(index%5),f32(index/5));
+    let st=(cell+clamp(uv,vec2f(.002),vec2f(.998)))/vec2f(5,2);
+    var color=textureSampleLevel(standings,linear,st,0.).rgb;
+    let edge=min(uv,1.-uv)*vec2f(480,600);
+    let border=1.-smoothstep(3.,6.,min(edge.x,edge.y));
+    color=mix(color,select(vec3f(.32,.66,.84),vec3f(1.,.86,.39),hot),border);
+    let focus=smoothstep(.84,.94,cam.scores[index].w);
+    color*=1.-.62*(cursor.w-focus);
+    if hot {
+        let r=length((uv-cursor.xy)*vec2f(480,600));
+        color=mix(color,vec3f(.05,.08,.16),1.-smoothstep(10.,14.,r));
+        color=mix(color,vec3f(1.,.86,.39),1.-smoothstep(2.,4.,min(r,abs(r-9.))));
+    }
+    return vec4f(color,1.);
+}
 fn scene(d:vec3f,cleared:bool)->vec3f {
     let o=cam.eye.xyz;
+    if d.z>.001 {
+        let card=score_wall(o,d);
+        if card.a>0. {return card.rgb;}
+    }
     let id=i32(cam.params.x);
     let desk=id==5 || id==6;
     let k=accent(id);

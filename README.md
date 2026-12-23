@@ -49,6 +49,10 @@ Add a game flag such as `--vr --reef` to start directly. To inspect a single vie
 
 To preview a specific Acorn Ascent level, run `cargo run --locked -- --preview falls.png --vr ascent 3`. Use `--vr-left` or `--vr-right` in place of `--vr` in preview commands to inspect the two eye views.
 
+### VR high scores
+
+Turn around in any VR room to see ten local score tables in two rows of five, in launcher order. Point either controller at a table and squeeze and release its trigger. The table moves closer and the others dim. Click it again to put it back, or select another visible table. Solitaire shows the current draw mode once opened, and Reef Sweep shows the selected difficulty. Looking at scores does not pause play.
+
 ### VR motion controllers
 
 On the home screen, point **either controller** at a game. Squeeze and release that controller's trigger over the same tile to launch it. Move off the tile before releasing to cancel.

@@ -124,6 +124,10 @@ impl Reef {
         r
     }
 
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub(crate) fn standings(&self) -> (&'static str, &crate::leaderboard::Board) {
+        (LEVELS[self.level], &self.scores[self.level])
+    }
     pub fn scores(&mut self) -> &mut crate::leaderboard::Board {
         &mut self.scores[self.level]
     }

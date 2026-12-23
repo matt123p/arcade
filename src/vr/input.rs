@@ -169,6 +169,7 @@ impl Actions {
         seat: &Seat,
         layout: Layout,
         launcher: bool,
+        wall: &mut super::scores::Wall,
     ) -> xr::Result<Hands> {
         session.sync_actions(&[(&self.set).into()])?;
         let null = xr::Path::NULL;
@@ -184,7 +185,7 @@ impl Actions {
         };
         let aim = |action: &xr::Action<xr::Posef>,
                    space: &xr::Space|
-         -> xr::Result<Option<(Vec2, bool)>> {
+         -> xr::Result<Option<(Vec3, Vec3)>> {
             if !action.is_active(session, null)? {
                 return Ok(None);
             }
@@ -196,13 +197,15 @@ impl Actions {
             }
             let origin = seat.inverse_yaw * (position(location.pose) - seat.center);
             let dir = seat.inverse_yaw * rotation(location.pose) * Vec3::NEG_Z;
-            Ok(layout.hit(origin, dir))
+            Ok(Some((origin, dir)))
         };
         let right = aim(&self.aim, &self.space)?;
-        let rt = pressed(&self.trigger)?;
-        let lt = pressed(&self.left_trigger)?;
+        let left = aim(&self.left_aim, &self.left_space)?;
+        let rt = wall.input(0, right, pressed(&self.trigger)?);
+        let lt = wall.input(1, left, pressed(&self.left_trigger)?);
+        let right = right.and_then(|(o, d)| layout.hit(o, d));
         let (pointer, trigger) = if launcher {
-            let left = aim(&self.left_aim, &self.left_space)?;
+            let left = left.and_then(|(o, d)| layout.hit(o, d));
             let (point, click) = self
                 .menu
                 .select(right.map(|p| p.0), left.map(|p| p.0), rt, lt);
