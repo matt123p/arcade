@@ -649,7 +649,7 @@ impl Arcade {
                     self.gpu.overlay(&self.about.draw(&self.gpu.fonts));
                 }
                 (
-                    render::Scene::arcade(w, h, false),
+                    render::Scene::about(w, h),
                     self.about.target(self.mouse).is_some(),
                 )
             }
@@ -694,7 +694,7 @@ impl Arcade {
         };
         self.draw_pause_focus(&mut scene);
         #[cfg(not(target_arch = "wasm32"))]
-        if self.in_vr() || (self.controller.cursor && self.screen == Screen::Solitaire) {
+        if !self.in_vr() && self.controller.cursor && self.screen == Screen::Solitaire {
             for axis in [Vec2::X, Vec2::Y] {
                 let (a, b) = (self.mouse - axis * 10., self.mouse + axis * 10.);
                 scene.beam(a, b, 6., 1000., 0x101f37);
@@ -720,6 +720,7 @@ impl Arcade {
                 &frame.texture,
                 self.screen,
                 self.audio.as_ref(),
+                self.mouse,
             ) {
                 Ok(active) => self.vr_done = !active,
                 Err(e) => {
@@ -1087,19 +1088,26 @@ impl ApplicationHandler<Ready> for App {
 fn preview(file: &str, args: &[String]) {
     let mut gpu = block_on(Gpu::new(&wgpu::Instance::default(), None, 1200, 800));
     #[cfg(any(target_os = "windows", target_os = "linux"))]
-    let (immersive, args) = match args.split_first() {
-        Some((flag, rest)) if flag == "--vr" => {
+    let (eye, args) = match args.split_first() {
+        Some((flag, rest)) if matches!(flag.as_str(), "--vr" | "--vr-left" | "--vr-right") => {
             gpu.resize_targets(vr::BOARD[0], vr::BOARD[1]);
-            (true, rest)
+            (
+                Some(match flag.as_str() {
+                    "--vr-left" => -0.032,
+                    "--vr-right" => 0.032,
+                    _ => 0.,
+                }),
+                rest,
+            )
         }
-        _ => (false, args),
+        _ => (None, args),
     };
     let scene = match args.first().map(String::as_str) {
         Some("about") => {
             let mut reader = about::About::default();
             reader.apply(about::Action::Open, &gpu.fonts);
             gpu.overlay(&reader.draw(&gpu.fonts));
-            render::Scene::arcade(1200, 800, false)
+            render::Scene::about(1200, 800)
         }
         Some("reef") => {
             let level = args
@@ -1157,8 +1165,8 @@ fn preview(file: &str, args: &[String]) {
         }
     };
     #[cfg(any(target_os = "windows", target_os = "linux"))]
-    if immersive {
-        vr::preview(&gpu, scene, args.first().map_or("", String::as_str))
+    if let Some(eye) = eye {
+        vr::preview(&gpu, scene, args.first().map_or("", String::as_str), eye)
             .save_png(file)
             .unwrap();
         return;

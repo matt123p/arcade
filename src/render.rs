@@ -45,7 +45,19 @@ struct Vertex {
 
 const VERTEX_BUFFER_BYTES: u64 = 12_000_000;
 
+#[derive(Default)]
+pub struct Layers {
+    // Draw ranges are contiguous in submission order.
+    actors: usize,
+    overlay: Option<usize>,
+    pub popup: Option<[f32; 4]>,
+    pub ascent: Option<usize>,
+    pub hide_home: bool,
+    pub about: bool,
+}
+
 pub struct Scene {
+    pub layers: Layers,
     vertices: Vec<Vertex>,
     extent: Vec2,
     theme: Theme,
@@ -62,6 +74,7 @@ impl Scene {
         let sky = theme.palette().sky;
         let channel = |shift: u32| ((sky >> shift) & 255) as f32 / 255.;
         let mut s = Self {
+            layers: Default::default(),
             vertices: Vec::with_capacity(32000),
             extent: extent(w, h),
             theme,
@@ -84,6 +97,7 @@ impl Scene {
         if let Some(t) = back_time {
             s.forest_lights(t);
         }
+        s.begin_actors();
         s
     }
 
@@ -126,6 +140,7 @@ impl Scene {
 
     pub fn arcade(w: u32, h: u32, circuit: bool) -> Self {
         let mut s = Self {
+            layers: Default::default(),
             vertices: Vec::with_capacity(64000),
             extent: extent(w, h),
             theme: Theme::Night,
@@ -153,7 +168,15 @@ impl Scene {
         } else {
             s.controls(false);
         }
+        s.begin_actors();
         s
+    }
+
+    pub fn about(w: u32, h: u32) -> Self {
+        let mut scene = Self::arcade(w, h, false);
+        // The about page is a single, opaque control texture.
+        scene.layers.about = true;
+        scene
     }
 
     pub fn neon(w: u32, h: u32, min: Vec2, max: Vec2, index: u32, palette: u32, time: f32) -> Self {
@@ -172,6 +195,7 @@ impl Scene {
                 kind: -11 - index as i32,
             }
         }));
+        s.begin_actors();
         s
     }
 
@@ -277,7 +301,14 @@ impl Scene {
         }
     }
 
+    pub fn begin_actors(&mut self) {
+        self.layers.actors = self.vertices.len();
+    }
+
     pub fn controls(&mut self, front: bool) {
+        if front {
+            self.layers.overlay = Some(self.vertices.len());
+        }
         self.flat(
             vec2(600., 400.),
             vec2(1200., 800.),
@@ -455,6 +486,7 @@ pub struct Gpu {
     pub device: gpu::Device,
     pub queue: gpu::Queue,
     pipe: gpu::RenderPipeline,
+    projection: gpu::Buffer,
     bindings: gpu::BindGroup,
     controls: gpu::Texture,
     circuit: gpu::Texture,
@@ -637,10 +669,19 @@ impl Gpu {
             multisample:MultisampleState {count:SAMPLE_COUNT,..Default::default()},
             multiview:None,cache:None,
         });
+        let projection = device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Playfield projection"),
+            contents: &[0; 32],
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+        });
         let bindings = device.create_bind_group(&BindGroupDescriptor {
             label: None,
             layout: &pipe.get_bind_group_layout(0),
             entries: &[
+                BindGroupEntry {
+                    binding: 7,
+                    resource: projection.as_entire_binding(),
+                },
                 BindGroupEntry {
                     binding: 0,
                     resource: BindingResource::TextureView(&atlas.create_view(&Default::default())),
@@ -686,6 +727,7 @@ impl Gpu {
             device,
             queue,
             pipe,
+            projection,
             bindings,
             controls,
             circuit,
@@ -817,16 +859,43 @@ impl Gpu {
     }
 
     pub fn render(&self, scene: Scene, view: &gpu::TextureView) {
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.upload_vertices(&scene);
+        self.draw_range(view, 0..scene.vertices.len() as u32, gpu::Color::BLACK);
+    }
+
+    fn upload_vertices(&self, scene: &Scene) {
+        self.queue.write_buffer(&self.projection, 0, &[0; 32]);
         self.queue
             .write_buffer(&self.buffer, 0, bytemuck::cast_slice(&scene.vertices));
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub fn vr_layers(&self, scene: &Scene, board: &gpu::TextureView, overlay: &gpu::TextureView) {
+        self.upload_vertices(scene);
+        let end = scene.vertices.len() as u32;
+        let split = scene.layers.overlay.map_or(end, |v| v as u32);
+        self.draw_range(overlay, split..end, gpu::Color::TRANSPARENT);
+        self.draw_range(board, 0..split, gpu::Color::BLACK);
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub fn vr_eye(&self, scene: &Scene, board: &gpu::TextureView, mut projection: [f32; 8]) {
+        projection[7] = scene.layers.actors as f32;
+        self.queue
+            .write_buffer(&self.projection, 0, bytemuck::cast_slice(&projection));
+        let end = scene.layers.overlay.unwrap_or(scene.vertices.len());
+        self.draw_range(board, 0..end as u32, gpu::Color::BLACK);
+    }
+
+    fn draw_range(&self, view: &gpu::TextureView, range: std::ops::Range<u32>, clear: gpu::Color) {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
                 color_attachments: &[Some(gpu::RenderPassColorAttachment {
                     view: &self.color,
                     resolve_target: Some(view),
                     ops: gpu::Operations {
-                        load: gpu::LoadOp::Clear(gpu::Color::BLACK),
+                        load: gpu::LoadOp::Clear(clear),
                         store: gpu::StoreOp::Discard,
                     },
                 })],
@@ -843,7 +912,7 @@ impl Gpu {
             pass.set_pipeline(&self.pipe);
             pass.set_bind_group(0, &self.bindings, &[]);
             pass.set_vertex_buffer(0, self.buffer.slice(..));
-            pass.draw(0..scene.vertices.len() as u32, 0..1);
+            pass.draw(range, 0..1);
         }
         self.queue.submit([encoder.finish()]);
     }

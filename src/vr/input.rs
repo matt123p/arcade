@@ -1,14 +1,15 @@
 //! OpenXR actions are synchronized once per predicted frame. No device names
 //! or vendor SDKs are needed at runtime.
+use super::layout::Layout;
 use super::{Seat, position, rotation};
-use crate::Screen;
-use glam::{Vec2, Vec3, vec2, vec3};
+use glam::{Vec2, Vec3, vec2};
 use openxr as xr;
 
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Hands {
     pub stick: Vec2,
     pub pointer: Option<Vec2>,
+    pub over_control: bool,
     pub trigger: bool,
     pub primary: bool,
     pub secondary: bool,
@@ -122,7 +123,7 @@ impl Actions {
         base: &xr::Space,
         time: xr::Time,
         seat: &Seat,
-        screen: Screen,
+        layout: Layout,
     ) -> xr::Result<Hands> {
         session.sync_actions(&[(&self.set).into()])?;
         let null = xr::Path::NULL;
@@ -144,16 +145,13 @@ impl Actions {
             ) {
                 let origin = seat.inverse_yaw * (position(location.pose) - seat.center);
                 let dir = seat.inverse_yaw * rotation(location.pose) * Vec3::NEG_Z;
-                pointer = intersect(
-                    origin,
-                    dir,
-                    matches!(screen, Screen::Solitaire | Screen::Reef),
-                );
+                pointer = layout.hit(origin, dir);
             }
         }
         Ok(Hands {
             stick,
-            pointer,
+            pointer: pointer.map(|(p, _)| p),
+            over_control: pointer.is_some_and(|(_, ui)| ui),
             trigger: pressed(&self.trigger)?,
             primary: pressed(&self.primary)?,
             secondary: pressed(&self.secondary)?,
@@ -165,45 +163,33 @@ impl Actions {
     }
 }
 
-// Same planes as scene() in room.wgsl, in recentered metres.
-fn intersect(origin: Vec3, dir: Vec3, desk: bool) -> Option<Vec2> {
-    let (center, normal, width) = if desk {
-        (vec3(0., -0.317, -0.77), vec3(0., 0.8660254, 0.5), 0.96)
-    } else {
-        (vec3(0., -0.13, -1.65), Vec3::Z, 1.92)
-    };
-    let facing = dir.dot(normal);
-    if facing >= -0.0001 {
-        return None;
-    }
-    let t = (center - origin).dot(normal) / facing;
-    if t <= 0. {
-        return None;
-    }
-    let hit = origin + dir * t - center;
-    let p = vec2(600., 400.) + vec2(hit.x, hit.dot(Vec3::X.cross(normal))) * (1200. / width);
-    (p.cmpge(Vec2::ZERO).all() && p.cmple(vec2(1200., 800.)).all()).then_some(p)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Screen;
+    use glam::vec3;
     #[test]
     fn aim_matches_floating_and_tilted_boards() {
         for (desk, target) in [
             (false, vec3(0.48, 0.19, -1.65)),
             (true, vec3(0.24, -0.237, -0.9085641)),
         ] {
+            let layout = Layout::new(
+                if desk { Screen::Reef } else { Screen::Climb },
+                &Default::default(),
+                Vec2::ZERO,
+            );
+            let intersect = |o, d| layout.hit(o, d).map(|(p, _)| p);
             let origin = vec3(0.21, -0.1, -0.16);
             let dir = (target - origin).normalize();
             assert!(
-                intersect(origin, dir, desk)
+                intersect(origin, dir)
                     .unwrap()
                     .abs_diff_eq(vec2(900., 200.), 0.01)
             );
-            assert_eq!(intersect(origin, -dir, desk), None);
-            assert_eq!(intersect(origin, Vec3::X, desk), None);
-            assert_eq!(intersect(origin, dir + Vec3::X * 4., desk), None);
+            assert_eq!(intersect(origin, -dir), None);
+            assert_eq!(intersect(origin, Vec3::X), None);
+            assert_eq!(intersect(origin, dir + Vec3::X * 4.), None);
         }
     }
 }

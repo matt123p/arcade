@@ -9,6 +9,8 @@ use crate::{
 };
 use game::{Cue, Game, Phase};
 use glam::Vec2;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+pub(crate) use visuals::PALETTES;
 pub use visuals::{attract, marquee};
 use winit::keyboard::KeyCode;
 
@@ -192,6 +194,14 @@ impl Climb {
         }
         let mut s = Scene::arcade(w, h, true);
         visuals::field(&mut s, g);
+        s.layers.ascent = Some(levels::stage_index(g.stage));
+        s.layers.popup = if self.board.visible() || g.phase == Phase::Paused {
+            Some(crate::leaderboard::PANEL)
+        } else if g.phase != Phase::Playing {
+            Some([306., 299., 588., 215.])
+        } else {
+            None
+        };
         s.controls(true);
         s
     }

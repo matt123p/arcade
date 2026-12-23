@@ -62,6 +62,8 @@ enum View {
     },
 }
 
+pub const PANEL: [f32; 4] = [292., 74., 616., 652.];
+
 #[derive(Default)]
 pub struct Board {
     rows: Vec<Row>,

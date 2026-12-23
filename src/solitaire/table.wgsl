@@ -13,9 +13,36 @@ struct Varying {
     @location(2) @interpolate(flat) kind: i32,
 };
 
-@vertex fn vs(@location(0) pos:vec3f, @location(1) uv:vec2f,
+// eye.xyz is in board-local metres, eye.w is the distance to the
+// reference plane. A zero distance keeps the desktop projection unchanged.
+struct Projection {
+    eye: vec4f,
+    // Board width, reference centre Y, geometry type, first actor vertex.
+    field: vec4f,
+}
+@group(0) @binding(7) var<uniform> projection: Projection;
+@vertex fn vs(@builtin(vertex_index) index:u32, @location(0) pos:vec3f, @location(1) uv:vec2f,
               @location(2) tint:vec4f, @location(3) kind:i32) -> Varying {
-    return Varying(vec4f(pos,1.),uv,tint,kind);
+    let e=projection.eye;
+    let f=projection.field;
+    var xy=pos.xy;
+    if e.w>0. && f32(index)>=f.w {
+        // Reproject the mesh at its authored Z onto the playfield for
+        // this eye. At the reference seat the logical XY stays unchanged.
+        var z=(.5-pos.z)*3000.;
+        var lift=.047+clamp(z*.00064,-.031,.068);
+        if f.z==1. {
+            // Undo the original table tilt to recover the stack height.
+            z=z*cos(.405)+pos.y*400.*sin(.405);
+            lift=.003+clamp(z*.00055,0.,.034);
+        } else if f.z==2. {
+            lift=.009;
+        }
+        let halfSize=vec2f(.5,1./3.)*f.x;
+        let local=pos.xy*halfSize+vec2f(0.,f.y);
+        xy+=(e.z*local/e.w-e.xy)*lift/max(.1,e.w-e.z-lift)/halfSize;
+    }
+    return Varying(vec4f(xy,pos.z,1.),uv,tint,kind);
 }
 
 // Coordinates in this section use the illustrations' 100 by 140 grid.

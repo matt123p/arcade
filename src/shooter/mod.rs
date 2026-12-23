@@ -311,6 +311,13 @@ impl Patrol {
         }
         let mut s = self.lights.nova(w, h);
         visuals::field(&mut s, g);
+        s.layers.popup = if self.board.visible() || g.phase == Phase::Paused {
+            Some(crate::leaderboard::PANEL)
+        } else if g.phase != Phase::Playing {
+            Some([302., 378., 596., 178.])
+        } else {
+            None
+        };
         s.controls(true);
         s
     }

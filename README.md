@@ -34,13 +34,18 @@ Sit facing forward. Press **F8** to recenter at any time. Keep the desktop mirro
 
 - **Nova Patrol, Volt Vixen, Prism Break, Comet Quarry and Ember Ferry** float in themed environments. The music pans as you turn your head, and its volume drives the glow around the playfield.
 - **Solitaire and Reef Sweep** sit on a tilted board on a wooden desk overlooking the water.
-- **Acorn Ascent and Orchard Coil** share a summer garden beneath snow-capped peaks. Birds fly overhead, grass and flowers sway in the breeze, and a rabbit occasionally bounds past the fruit trees.
+- **Orchard Coil** floats in a summer garden. Only the fenced playing grid appears on the board, with the trees and flowers around you.
+- **Acorn Ascent** changes the surrounding landscape with each of its eight levels, from Pine Switchbacks to Canopy Crown.
+
+The headset renders the game pieces separately for each eye. Menus open in front of the playfield. Point at the floating controls and squeeze the right trigger to select one. Look for the four gold squares to return to the launcher. Prism Break keeps them on its separate right panel. The desktop mirror keeps the original mouse layout.
 
 Add a game flag such as `--vr --reef` to start directly. To inspect a single view without a headset, use `cargo run --locked -- --preview room.png --vr patrol`. Replace `patrol` with `volt`, `prism`, `quarry`, `ferry`, `solitaire`, `reef`, `climb` or `coil`.
 
+To preview a specific Acorn Ascent level, run `cargo run --locked -- --preview falls.png --vr ascent 3`. Use `--vr-left` or `--vr-right` in place of `--vr` in preview commands to inspect the two eye views.
+
 ### VR motion controllers
 
-Point the right controller at a menu, Solitaire or Reef Sweep. The crosshair shows where the trigger will click. Hold the trigger to drag a card and release to drop it. For stick navigation, use the left stick and confirm with right A. Aim away from the board and back to resume pointing.
+Point the right controller at a menu, Solitaire or Reef Sweep. The gold ring shows where the trigger will click. Hold the trigger to drag a card and release to drop it. In Reef Sweep, point at a tile and use the right trigger to reveal it or the left trigger to flag it. For stick navigation, use the left stick and confirm with right A. Aim away from the board and back to resume pointing.
 
 | Action | Valve Index | Oculus / Meta Touch |
 | --- | --- | --- |

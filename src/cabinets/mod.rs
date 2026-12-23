@@ -648,6 +648,13 @@ impl Cabinet {
             }
         }
         s.mask_sides();
+        s.layers.popup = if self.board.visible() || self.phase == Phase::Paused {
+            Some(crate::leaderboard::PANEL)
+        } else if self.phase != Phase::Playing {
+            Some([306., 299., 588., 215.])
+        } else {
+            None
+        };
         s.controls(true);
         s
     }

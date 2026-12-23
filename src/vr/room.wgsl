@@ -1,13 +1,27 @@
 // One ray per eye pixel. All intersections are in LOCAL space, in metres.
+struct Panel {
+    source:vec4f,
+    placement:vec4f,
+}
+struct Layout {
+    center:vec4f,
+    normal:vec4f,
+    body:vec4f,
+    cursor:vec4f,
+    palette:array<vec4f,4>,
+    panels:array<Panel,4>,
+}
 struct Camera {
     rotation: vec4f,
     eye: vec4f,
     slopes: vec4f,
     params: vec4f, // Room, seconds, audio envelope, sRGB target
+    panels3d:Layout,
 }
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var board: texture_2d<f32>;
 @group(0) @binding(2) var linear: sampler;
+@group(0) @binding(3) var overlay:texture_2d<f32>;
 
 struct Vertex {
     @builtin(position) pos: vec4f,
@@ -228,6 +242,142 @@ fn garden(o:vec3f,d:vec3f)->vec3f {
     }
     return c;
 }
+// The four colours come directly from the current Acorn Ascent landscape.
+// Distant peaks, the tree line and near foliage occupy separate radii.
+fn ascent(o:vec3f,d:vec3f,stage:i32)->vec3f {
+    let t=cam.params.y;
+    let pal=cam.panels3d.palette;
+    let sky=pal[0].rgb;
+    let light=pal[1].rgb;
+    let far=pal[2].rgb;
+    let near=pal[3].rgb;
+    let night=stage==4 || stage==7;
+    let frost=stage==6;
+    let canyon=stage==2 || stage==5;
+    let angle=atan2(d.x,-d.z);
+    var c=mix(light,sky,smoothstep(-.04,.62,d.y));
+    let sunDir=normalize(vec3f(select(-.73,.73,stage==1 || stage==5 || stage==7),.49,-1.));
+    let dist=distance(d,sunDir);
+    if d.y>0.0 {
+        if night {
+            let stars=vec2f(angle*50.93,d.y*53.);
+            let spark=hash(floor(stars));
+            c+=vec3f(.85,.96,1)*disk(length(fract(stars)-.5),.07)*step(.86,spark)*(.72+.22*sin(t+spark*138.));
+            let moon=disk(dist,.072)*(1.-disk(distance(d,sunDir+vec3f(.032,.023,.0)),.064));
+            c+=vec3f(.42,.65,1.)*.25*exp(-9.*dist);
+            c=mix(c,vec3f(.90,.98,1.),moon);
+        } else {
+            let clouds=d.xz/(.28+d.y)*2.4-vec2f(t*.02,0.);
+            let bank=noise(clouds)+.31*noise(3.*clouds);
+            c=mix(c,mix(light,vec3f(1.),.6),.64*smoothstep(.79,.94,bank));
+            c=mix(c,vec3f(1.,.9,.67),.45*exp(-7.*dist));
+            c=mix(c,vec3f(1.,.97,.74),disk(dist,.071));
+            if stage==1 {c=mix(c,near*.5,birds(o,d,t));}
+        }
+    }
+    let ridge=cylinder(o,d,32.);
+    let x=ridge.x*18.;
+    let slope=fract(x)-.5;
+    let height=.25+.18*hash(vec2f(floor(x),5.))-.44*abs(slope);
+    if ridge.y<height {
+        c=mix(far,near,.48*step(0.,slope));
+        let snow=height-ridge.y+.027*noise(d.xz*55.);
+        if snow<select(.065,.139,frost) {c=mix(light,vec3f(.92,.99,1.),select(.71,.19,night));}
+    }
+    let hills=cylinder(o,d,13.);
+    let crest=.075+.063*sin(12.*angle)+.047*sin(5.*angle);
+    if hills.y<crest {c=mix(near,far,.36);}
+    if canyon {
+        // Layered red sandstone and a winding stream at the ravine floor.
+        let wall=fract(hills.x*13.)-.5;
+        let mesa=.09+.16*hash(vec2f(floor(hills.x*13.),2.))-.25*smoothstep(.23,.46,abs(wall));
+        if hills.y<mesa {
+            let strata=floor(32.*hills.y+sin(angle*13.));
+            c=mix(near,far,.46*hash(vec2f(strata,2.))+.17*step(.0,wall));
+            if mesa-hills.y<.014 {c=light*.82;}
+        }
+    }
+    if d.y<-.05 {
+        let p=o.xz+d.xz*((-1.48-o.y)/d.y);
+        var ground=mix(near*.58,near,.36+.54*noise(p*1.7));
+        if frost {ground=mix(vec3f(.88,.97,1.),far,.14+.29*noise(p));}
+        if canyon {
+            ground=mix(near,far,noise(p));
+            if abs(p.x-1.3*sin(p.y*.8))<.53 {ground=mix(light,sky,.4+.19*sin(21.*p.y+t));}
+        }
+        if stage==3 {ground=mix(near,light,.21+.42*noise(p*vec2f(2.,12.)+vec2f(0,t*.52)));}
+        c=mix(c,ground,1.-smoothstep(-.16,-.05,d.y));
+    }
+    if stage==3 {
+        let falls=cylinder(o,d,8.);
+        let u=fract(falls.x*8.+.5)-.5;
+        if falls.y<.14 && falls.y>-.185 {
+            let stream=abs(u)+.004*sin(t*2.+falls.y*16.);
+            if stream<.11 {
+                let water=noise(vec2f(u*143.,falls.y*6.+t*1.9));
+                c=mix(vec3f(.27,.79,.94),vec3f(.86,1.,1.),water);
+            }else {c=near*.8;}
+            if length(vec2f(u,falls.y+.18))<.13+.019*sin(71.*u+t*4.) {c=mix(light,vec3f(1.),.55);}
+        }
+    }
+    if !canyon && d.y<.63 {
+        for(var i=0;i<2;i++){
+            let r=select(9.,4.7,i==1);
+            let row=cylinder(o,d,r);
+            let count=select(46.,12.,i==1);
+            let col=row.x*count;
+            let seed=hash(vec2f(floor(col),r));
+            let u=(fract(col)-.5)*6.2831853/count;
+            let h=row.y+1.48/r;
+            let tall=select(.19+.19*seed,.53+.22*seed,i==1);
+            if h<0. || h>tall {continue;}
+            let shade=select(.77,.5,i==1);
+            let trunk=select(vec3f(.30,.16,.14),near*.4,night);
+            if !(stage==3 && i==1) && h<tall*.65 && abs(u)<tall*.037 {c=trunk;}
+            if i==1 && stage==3 {
+                // Oversized red caps with pale spots along the bank.
+                let cap=vec2f(u,h-.29);
+                if abs(u)<.039 && h<.29 {c=vec3f(1.,.88,.65);}
+
+                if length(cap*vec2f(1.,1.45))<.18 && cap.y>-.022 {
+                    c=mix(vec3f(.78,.13,.23),vec3f(1.,.52,.28),clamp(.4+cap.y*5.-u,0.,1.));
+                    if length(fract(cap*16.)-.5)<.19 {c=vec3f(1.,.91,.76);}
+                }
+                continue;
+            }
+            if stage==8 {
+                let leaf=vec2f(u,h-tall*.76);
+                if length(leaf*vec2f(.78,1.))<tall*.237+.018*noise(leaf*28.) {
+                    c=mix(near,light,.29+.38*noise(leaf*17.)+.55*leaf.y);
+                }
+                continue;
+            }
+            let v=(tall-h)/tall;
+            let branch=fract(v*4.);
+            let width=tall*(.19*v+.081*branch);
+            if v<.83 && abs(u)<width {
+                c=near*shade*(.78+.22*step(u,0.)+.18*branch);
+                if frost && branch<.45 {c=mix(light,vec3f(1.),.52);}
+            }
+        }
+    }
+    if (frost || stage==7 || stage==8) && abs(d.y)<.92 {
+        let row=cylinder(o,d,2.65);
+        let flakes=vec2f(row.x*68.,row.y*11.+t*select(-.22,.82,frost));
+        let seed=hash(floor(flakes));
+        let q=fract(flakes)-.5+.24*vec2f(sin(t+seed*52.),cos(seed*27.));
+        let r=length(q);
+        if seed>.68 {
+            if stage==7 {
+                c+=vec3f(.92,1.,.23)*(.55+.45*sin(t*1.9+seed*42.))*(disk(r,.048)+.66*exp(-7.*r)*(1.-smoothstep(.12,.255,r)));
+            }else{
+                c=mix(c,select(vec3f(1.,.68,.4),vec3f(1.),frost),disk(r,.024+.043*seed));
+            }
+        }
+    }
+    return c;
+}
+
 fn study(o:vec3f,d:vec3f,reef:bool)->vec3f {
     let wall=cylinder(o,d,3.4);
     let pane=fract(wall.x*16.);
@@ -311,34 +461,87 @@ fn arcade(o:vec3f,d:vec3f,id:i32)->vec3f {
     }
     return c;
 }
+fn inside(p:vec2f,r:vec4f)->bool {
+    return r.z>0. && all(p>=r.xy) && all(p<=r.xy+r.zw);
+}
+fn pointer(c:vec3f,p:vec2f)->vec3f{
+    let r=length(p-cam.panels3d.cursor.xy);
+    let ink=mix(c,vec3f(.026,.068,.13),1.-smoothstep(3.,4.,abs(r-9.)));
+    let ring=1.-smoothstep(1.,2.,abs(r-9.));
+    return mix(ink,vec3f(1.,.88,.47),max(ring,1.-smoothstep(1.,2.5,r)));
+}
+fn front(p:vec2f)->vec4f{
+    return textureSampleLevel(overlay,linear,p/vec2f(1200.,800.),0.);
+}
+fn surface(p:vec2f)->vec3f{
+    let base=textureSampleLevel(board,linear,p/vec2f(1200.,800.),0.);
+    let ui=front(p);
+    return ui.rgb+(1.-ui.a)*base.rgb;
+}
 fn scene(d:vec3f)->vec3f {
     let o=cam.eye.xyz;
     let id=i32(cam.params.x);
     let desk=id==5 || id==6;
     let k=accent(id);
-    let normal=select(vec3f(0,0,1),vec3f(0,.8660254,.5),desk);
-    let center=select(vec3f(0,-.13,-1.65),vec3f(0,-.317,-.77),desk);
-    let size=select(vec2f(1.92,1.28),vec2f(.96,.64),desk);
-    let depth=dot(center-o,normal)/dot(d,normal);
-    let hit=o+depth*d-center;
-    let local=vec2f(hit.x,select(-hit.y,.8660254*hit.z-.5*hit.y,desk))/size;
-    let edge=max(abs(local.x),abs(local.y))-.5;
-    if depth>0. && edge<=0. {return textureSampleLevel(board,linear,local+.5,0.).rgb;}
-    if desk {
-        if depth>0. && edge<.014 {return vec3f(.84,.65,.36);}
-        if depth>0. && edge<.025 {return vec3f(.12,.065,.04);}
-        return study(o,d,id==6);
+    let l=cam.panels3d;
+    let normal=l.normal.xyz;
+    let down=cross(vec3f(1,0,0),normal);
+    let delta=l.center.xyz-o;
+    let facing=dot(d,normal);
+    let depth=dot(delta,normal)/facing;
+    let hit=d*depth-delta;
+    let pixels=1200./l.center.w;
+    let p=vec2f(600,400)+vec2f(hit.x,dot(hit,down))*pixels;
+    let border=abs(p-l.body.xy-.5*l.body.zw)-.5*l.body.zw;
+    let edge=max(border.x,border.y);
+    let popup=l.panels[0].source;
+    if facing<-.0001 && depth>0. {
+        // Parallel planes use the same ray offset as Layout::hit.
+        let slope=vec2f(d.x,dot(d,down))*pixels/facing;
+        for(var i=0;i<4;i++){
+            let panel=cam.panels3d.panels[i];
+            let r=panel.source;
+            let m=panel.placement;
+            if m.w==0. || depth+m.z/facing<=0. {continue;}
+            let q=(p+slope*m.z-m.xy)/m.w+r.xy+.5*r.zw;
+            if !inside(q,r){continue;}
+            if i==0 {
+                // Composite the raised menu over the view behind it.
+                let ui=front(q);
+                let under=textureSampleLevel(board,linear,p/vec2f(1200,800),0.).rgb;
+                return pointer(ui.rgb+under*(1.-ui.a),q);
+            }
+            let dist=abs(q-r.xy-.5*r.zw)-.5*r.zw;
+            let trim=max(dist.x,dist.y);
+            if i==1 && length(q-r.xy-.5*r.zw)>25. {continue;}
+            let rim=select(trim,length(q-r.xy-.5*r.zw)-25.,i==1);
+            var color=surface(q);
+            if i==2 && id==6 && q.x<70. && q.y<86. {color=surface(vec2f(74.,15.));}
+            if inside(q,popup){color=vec3f(.04,.08,.14);}
+            return pointer(mix(color,k*.55+.3,smoothstep(-2.,-.4,rim)),q);
+        }
+        if edge<=0. {
+            if inside(p,popup) {
+                // Do not leave a second copy of the popup on the board.
+                return textureSampleLevel(board,linear,p/vec2f(1200,800),0.).rgb*.72;
+            }
+            return pointer(surface(p),p);
+        }
+        if edge<3. {return k*.72+.28;}
+        if edge<8. {return vec3f(.055,.093,.145);}
     }
+    if desk {return study(o,d,id==6);}
     var c:vec3f;
+    if l.normal.w>0. {return ascent(o,d,i32(l.normal.w));}
     if id==7 {c=garden(o,d);} else {c=arcade(o,d,id);}
     if depth>0. {
-        c+=k*exp(-29.*abs(edge))*(.35+.28*cam.params.z);
-        if edge<.004 {return k*.75+.25;}
+        c+=k*exp(-.038*abs(edge))*(.35+.28*cam.params.z);
+
     }
     if id==7 && abs(d.y)>.75 {return c;}
-    let p=cylinder(o,d,2.9);
+    let particles=cylinder(o,d,2.9);
     let drift=select(-.19,.16,id==7);
-    let cells=vec2f(p.x*64.,p.y*10.+cam.params.y*drift);
+    let cells=vec2f(particles.x*64.,particles.y*10.+cam.params.y*drift);
     let seed=hash(floor(cells));
     let q=fract(cells)-.5+.25*vec2f(sin(seed*42.+cam.params.y*.47),cos(seed*28.));
     if seed>select(.69,.94,id==7) {
@@ -351,7 +554,8 @@ fn scene(d:vec3f)->vec3f {
     if cam.params.x<0. {
         let uv=(v.uv-.5)*cam.params.yz+.5;
         if any(abs(uv-.5)>.5*vec2f(1)){return vec4f(0,0,0,1);}
-        return textureSampleLevel(board,linear,uv,0.);
+        let p=uv*vec2f(1200.,800.);
+        return vec4f(pointer(surface(p),p),1.);
     }
     let q=cam.rotation;
     let ray=vec3f(mix(cam.slopes.xz,cam.slopes.yw,v.uv),-1);

@@ -21,6 +21,8 @@ struct Input {
     keys: Vec<KeyCode>,
     motion: Vec2,
     click: bool,
+    flag: bool,
+    firing: bool,
     pointer: Option<Vec2>,
 }
 
@@ -114,29 +116,38 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 fn hand_bindings(mode: &str, h: crate::vr::Hands, stick_mode: &mut bool, old: &Input) -> Input {
     use Button::*;
-    let pointable = matches!(
-        mode,
-        "launcher" | "about" | "paused" | "board-paused" | "scores" | "cards" | "reef"
-    );
+    let pointable = h.over_control
+        || matches!(
+            mode,
+            "launcher" | "about" | "paused" | "board-paused" | "scores" | "cards" | "reef"
+        );
     // Let the stick navigate without the resting hand stealing selection.
     if h.stick.length() > 0.32 {
         *stick_mode = true;
     } else if h.pointer.is_none() || h.trigger {
         *stick_mode = false;
     }
-    let pointer = h.pointer.filter(|_| pointable && !*stick_mode);
+    // Capture the trigger until release. Sweeping a firing hand over
+    // Home must never exit a game, nor should clicking Start fire a shot.
+    let firing = h.trigger && (old.firing || (!pointable && !old.click));
+    let pointer = h
+        .pointer
+        .filter(|_| pointable && (!*stick_mode || h.over_control) && !firing);
+    let flag = mode == "reef" && pointer.is_some() && !h.over_control && h.secondary;
     let mut input = bindings(mode, h.stick, |button| match button {
-        South => h.primary || (h.trigger && !pointable),
-        West => h.secondary,
+        South => h.primary || firing,
+        West => h.secondary && !(mode == "reef" && pointer.is_some()),
         North => h.extra,
         East => h.back,
         Button::Select => h.scores,
         _ => false,
     });
     input.pointer = pointer;
+    input.flag = flag;
+    input.firing = firing;
     // A drag can cross the board edge. Keep the last valid position until
     // release rather than clicking again when the ray comes back.
-    if pointable && h.trigger && (pointer.is_some() || old.click) {
+    if h.trigger && (pointer.is_some() || old.click) {
         input.click = true;
     }
     if mode == "demo" && h.active() {
@@ -262,6 +273,19 @@ impl Arcade {
             self.pointer(p);
             self.window.request_redraw();
         }
+        if old.pointer.is_some()
+            && next.pointer.is_none()
+            && !next.click
+            && !old.click
+            && next.motion == Vec2::ZERO
+            && !self.controller.cursor
+        {
+            // Clear the old hover when the controller leaves a floating surface.
+            self.pointer(vec2(1500., -500.));
+        }
+        if next.flag && !old.flag && !next.click {
+            self.mouse(true, true);
+        }
         if next.click != old.click && (next.click || same_mode) {
             self.mouse(next.click, false);
             if self.layout() != mode {
@@ -310,6 +334,34 @@ mod tests {
             assert_eq!(input.keys, [Space]);
             assert!(!input.click && input.pointer.is_none());
         }
+        let home = Hands {
+            over_control: true,
+            pointer: Some(vec2(36., 48.)),
+            ..h
+        };
+        for mode in ["volt", "shooter", "climb", "coil", "flight", "prism"] {
+            let pressed = hand_bindings(mode, home, &mut stick_mode, &idle);
+            assert!(pressed.click && pressed.keys.is_empty());
+            assert!(
+                hand_bindings(mode, h, &mut stick_mode, &pressed)
+                    .keys
+                    .is_empty()
+            );
+            let firing = hand_bindings(mode, h, &mut stick_mode, &idle);
+            let swept = hand_bindings(mode, home, &mut stick_mode, &firing);
+            assert!(!swept.click && swept.keys == [Space]);
+        }
+        let flag = hand_bindings(
+            "reef",
+            Hands {
+                trigger: false,
+                secondary: true,
+                ..h
+            },
+            &mut stick_mode,
+            &idle,
+        );
+        assert!(flag.flag && flag.keys.is_empty());
         let drag = hand_bindings("cards", h, &mut stick_mode, &idle);
         let missed = Hands { pointer: None, ..h };
         assert!(hand_bindings("cards", missed, &mut stick_mode, &drag).click);

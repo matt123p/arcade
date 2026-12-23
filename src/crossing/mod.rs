@@ -240,6 +240,13 @@ impl Crossing {
         let mut s = Scene::arcade(w, h, true);
         visuals::field(&mut s, g);
         s.mask_sides();
+        s.layers.popup = if self.board.visible() || g.phase == Phase::Paused {
+            Some(crate::leaderboard::PANEL)
+        } else if g.phase != Phase::Playing {
+            Some([306., 299., 588., 215.])
+        } else {
+            None
+        };
         s.controls(true);
         s
     }

@@ -464,6 +464,7 @@ impl Reef {
                 self.dirty = false;
             }
             let mut scene = Scene::arcade(w, h, true);
+            scene.layers.popup = Some(crate::leaderboard::PANEL);
             scene.controls(true);
             return scene;
         }

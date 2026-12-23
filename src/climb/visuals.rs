@@ -60,20 +60,22 @@ fn ladder(c: &mut Canvas, x: f32, y: f32, end: f32) {
     }
 }
 
+pub(crate) const PALETTES: [(u32, u32, u32, u32); 8] = [
+    (0x54bfc8, 0xfff1b3, 0x83bbac, 0x47968a),
+    (0xc45082, 0xffca73, 0xc56a65, 0x9f5361),
+    (0x268fc9, 0xadf8e5, 0x57adb7, 0x33758b),
+    (0x191a54, 0x7270bf, 0x545793, 0x373665),
+    (0xe57844, 0xffde85, 0xcb7259, 0x8c4c54),
+    (0x4263a5, 0xcceffc, 0x82accc, 0x487498),
+    (0x10234a, 0x228982, 0x216076, 0x194557),
+    (0x793586, 0xff9490, 0x9f5b86, 0x654478),
+];
+
 pub fn landscape(stage: u32) -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
     let level = stage_level(stage);
     let index = stage_index(stage);
-    let (sky, light, far, near) = [
-        (0x54bfc8, 0xfff1b3, 0x83bbac, 0x47968a),
-        (0xc45082, 0xffca73, 0xc56a65, 0x9f5361),
-        (0x268fc9, 0xadf8e5, 0x57adb7, 0x33758b),
-        (0x191a54, 0x7270bf, 0x545793, 0x373665),
-        (0xe57844, 0xffde85, 0xcb7259, 0x8c4c54),
-        (0x4263a5, 0xcceffc, 0x82accc, 0x487498),
-        (0x10234a, 0x228982, 0x216076, 0x194557),
-        (0x793586, 0xff9490, 0x9f5b86, 0x654478),
-    ][index];
+    let (sky, light, far, near) = PALETTES[index];
     let night = matches!(index, 3 | 6);
     let mut rng = fastrand::Rng::with_seed(3742 + index as u64);
     c.gradient(

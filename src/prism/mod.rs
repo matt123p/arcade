@@ -289,6 +289,17 @@ impl Prism {
             .prism(w, h, Vec2::new(LEFT, TOP), Vec2::new(RIGHT, FLOOR));
         visuals::field(&mut s, g);
         s.mask_sides();
+        s.layers.popup = if self.board.visible() || g.phase == Phase::Paused {
+            Some(crate::leaderboard::PANEL)
+        } else if g.phase != Phase::Playing {
+            Some(if g.phase == Phase::Ready {
+                [305., 490., 334., 96.]
+            } else {
+                [249., 315., 446., 183.]
+            })
+        } else {
+            None
+        };
         s.controls(true);
         s
     }

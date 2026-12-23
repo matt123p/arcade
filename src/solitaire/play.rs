@@ -750,6 +750,7 @@ impl Play {
         if self.modal.is_none() {
             s.controls(false);
         }
+        s.begin_actors();
         let poses = self.positions();
         let held = self.drag.filter(|d| d.moved);
         let target = held.and_then(|d| self.drop_target(d.from));
@@ -812,7 +813,10 @@ impl Play {
                 s.glow(pose.center(), pose.z + 1., [1., 0.78, 0.26, 1.]);
             }
         }
-        if self.modal.is_some() {
+        if let Some(m) = self.modal {
+            let (w, h) = super::ui::modal_size(self, m);
+            s.layers.popup = Some([598. - w * 0.5, 398. - h * 0.5, w + 4., h + 4.]);
+            s.layers.hide_home = !super::ui::home_visible(self);
             s.controls(true);
             if self.live_preview() {
                 s.preview_back(self.draft.theme, self.back_time);

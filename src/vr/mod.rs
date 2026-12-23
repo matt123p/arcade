@@ -1,6 +1,7 @@
 //! Seated OpenXR presentation. The simulation and UI run once per frame.
 mod backend;
 mod input;
+mod layout;
 use crate::{
     Screen,
     audio::Audio,
@@ -8,8 +9,9 @@ use crate::{
     render::{Gpu, Scene, texture},
 };
 pub use backend::start;
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3};
 pub(crate) use input::Hands;
+use layout::Layout;
 use openxr as xr;
 use wgpu::{self as g, util::DeviceExt};
 const STEREO: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STEREO;
@@ -95,8 +97,10 @@ impl Vr {
         mirror: &g::Texture,
         screen: Screen,
         audio: Option<&Audio>,
+        mouse: Vec2,
     ) -> xr::Result<bool> {
-        gpu.render(scene, &self.renderer.board);
+        let layout = Layout::new(screen, &scene.layers, mouse);
+        gpu.vr_layers(&scene, &self.renderer.board, &self.renderer.overlay);
         let mut events = xr::EventDataBuffer::new();
         while let Some(event) = self.instance.poll_event(&mut events)? {
             match event {
@@ -126,6 +130,7 @@ impl Vr {
             gpu,
             &mirror.create_view(&Default::default()),
             Camera {
+                layout,
                 params: [-1., extent.x / 1200., extent.y / 800., 0.],
                 ..Default::default()
             },
@@ -158,7 +163,7 @@ impl Vr {
         if self.focused
             && let Some(actions) = &self.actions
         {
-            match actions.sample(&self.session, &self.space, time, seat, screen) {
+            match actions.sample(&self.session, &self.space, time, seat, layout) {
                 Ok(hands) => self.hands = hands,
                 Err(e) => {
                     eprintln!("OpenXR input disabled: {e}");
@@ -177,7 +182,9 @@ impl Vr {
         for (i, &view) in views.iter().enumerate() {
             let p = seat.inverse_yaw * (position(view.pose) - seat.center);
             let f = view.fov;
+            gpu.vr_eye(&scene, &self.renderer.board, layout.projection(p));
             let camera = Camera {
+                layout,
                 rotation: (seat.inverse_yaw * rotation(view.pose)).to_array(),
                 eye: [p.x, p.y, p.z, 0.],
                 slopes: [
@@ -225,9 +232,11 @@ struct Camera {
     eye: [f32; 4],
     slopes: [f32; 4],
     params: [f32; 4],
+    layout: Layout,
 }
 struct Renderer {
     board: g::TextureView,
+    overlay: g::TextureView,
     sampler: g::Sampler,
     eyes: g::RenderPipeline,
     mirror: g::RenderPipeline,
@@ -235,13 +244,15 @@ struct Renderer {
 impl Renderer {
     fn new(gpu: &Gpu, format: g::TextureFormat) -> Self {
         let device = &gpu.device;
-        let board = device
-            .create_texture(&texture(
-                [BOARD[0], BOARD[1], 1],
-                gpu.format,
-                g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TEXTURE_BINDING,
-            ))
-            .create_view(&Default::default());
+        let layer = || {
+            device
+                .create_texture(&texture(
+                    [BOARD[0], BOARD[1], 1],
+                    gpu.format,
+                    g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TEXTURE_BINDING,
+                ))
+                .create_view(&Default::default())
+        };
         let shader = device.create_shader_module(g::include_wgsl!("room.wgsl"));
         let pipeline = |format: g::TextureFormat| {
             device.create_render_pipeline(&g::RenderPipelineDescriptor {
@@ -272,7 +283,8 @@ impl Renderer {
             ..Default::default()
         });
         Self {
-            board,
+            board: layer(),
+            overlay: layer(),
             sampler,
             eyes: pipeline(format),
             mirror: pipeline(gpu.format),
@@ -297,6 +309,10 @@ impl Renderer {
                 g::BindGroupEntry {
                     binding: 1,
                     resource: g::BindingResource::TextureView(&self.board),
+                },
+                g::BindGroupEntry {
+                    binding: 3,
+                    resource: g::BindingResource::TextureView(&self.overlay),
                 },
                 g::BindGroupEntry {
                     binding: 2,
@@ -325,19 +341,24 @@ impl Renderer {
     }
 }
 
-pub fn preview(gpu: &Gpu, scene: Scene, game: &str) -> tiny_skia::Pixmap {
+pub fn preview(gpu: &Gpu, scene: Scene, game: &str, eye: f32) -> tiny_skia::Pixmap {
     let screen = match game {
         "volt" => Screen::Cabinet(Kind::Volt),
         "quarry" => Screen::Cabinet(Kind::Quarry),
         "ferry" => Screen::Cabinet(Kind::Ferry),
         "prism" | "breakout" | "shield" => Screen::Prism,
         "reef" => Screen::Reef,
-        "climb" | "ascent" | "coil" | "cargo" | "crossing" | "puddle" => Screen::Climb,
-        "patrol" | "battle" | "launcher" | "initials" | "patrol-scores" => Screen::Shooter,
+        "climb" | "ascent" => Screen::Climb,
+        "coil" | "cargo" => Screen::Cabinet(Kind::Coil),
+        "crossing" | "puddle" => Screen::Crossing,
+        "launcher" | "about" => Screen::Launcher,
+        "patrol" | "battle" | "initials" | "patrol-scores" => Screen::Shooter,
         _ => Screen::Solitaire,
     };
     let renderer = Renderer::new(gpu, gpu.format);
-    gpu.render(scene, &renderer.board);
+    let layout = Layout::new(screen, &scene.layers, Vec2::splat(-500.));
+    gpu.vr_layers(&scene, &renderer.board, &renderer.overlay);
+    gpu.vr_eye(&scene, &renderer.board, layout.projection(Vec3::X * eye));
     let target = gpu.device.create_texture(&texture(
         [1200, 800, 1],
         gpu.format,
@@ -352,8 +373,9 @@ pub fn preview(gpu: &Gpu, scene: Scene, game: &str) -> tiny_skia::Pixmap {
         gpu,
         &target.create_view(&Default::default()),
         Camera {
+            layout,
             rotation: Quat::from_rotation_x(pitch).to_array(),
-            eye: [0.; 4],
+            eye: [eye, 0., 0., 0.],
             slopes: [-1.17, 1.17, 0.78, -0.78],
             params: [room(screen) as u8 as f32, 4., 0.4, 0.],
         },
@@ -402,6 +424,54 @@ mod tests {
 
     #[test]
     #[ignore = "needs a graphics adapter"]
+    fn taller_mesh_has_more_stereo_disparity_inside_the_board() {
+        // Inspect the eye textures before room projection. A flat monitor
+        // shifted as a whole cannot pass this check.
+        let gpu = futures_lite::future::block_on(Gpu::new(
+            &g::Instance::default(),
+            None,
+            BOARD[0],
+            BOARD[1],
+        ));
+        let mut scene = Scene::arcade(BOARD[0], BOARD[1], false);
+        for (y, z) in [(250., 0.), (550., 100.)] {
+            scene.triangle(
+                [
+                    Vec3::new(550., y - 50., z),
+                    Vec3::new(650., y - 50., z),
+                    Vec3::new(600., y + 50., z),
+                ],
+                [1., 0., 0., 1.],
+            );
+        }
+        let layout = Layout::new(Screen::Shooter, &scene.layers, Vec2::ZERO);
+        let target = gpu.device.create_texture(&texture(
+            [BOARD[0], BOARD[1], 1],
+            gpu.format,
+            g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
+        ));
+        let view = target.create_view(&Default::default());
+        let overlay = gpu.device.create_texture(&texture(
+            [BOARD[0], BOARD[1], 1],
+            gpu.format,
+            g::TextureUsages::RENDER_ATTACHMENT,
+        ));
+        gpu.vr_layers(&scene, &view, &overlay.create_view(&Default::default()));
+        let [left, right] = [-0.032, 0.032].map(|x| {
+            gpu.vr_eye(&scene, &view, layout.projection(Vec3::X * x));
+            let image = gpu.read_pixels(&target);
+            [320, 704].map(|y| {
+                (0..BOARD[0])
+                    .find(|&x| image.pixel(x, y).unwrap().red() > 150)
+                    .unwrap() as i32
+            })
+        });
+        assert!(left[0] > right[0]);
+        assert!(left[1] - right[1] > left[0] - right[0]);
+    }
+
+    #[test]
+    #[ignore = "needs a graphics adapter"]
     fn stereo_rooms_render_distinct_views() {
         let gpu = futures_lite::future::block_on(Gpu::new(
             &g::Instance::default(),
@@ -411,7 +481,9 @@ mod tests {
         ));
         let format = g::TextureFormat::Rgba8UnormSrgb;
         let renderer = Renderer::new(&gpu, format);
-        gpu.render(Scene::arcade(BOARD[0], BOARD[1], false), &renderer.board);
+        let scene = Scene::arcade(BOARD[0], BOARD[1], false);
+        let layout = Layout::new(Screen::Climb, &scene.layers, Vec2::splat(-500.));
+        gpu.vr_layers(&scene, &renderer.board, &renderer.overlay);
         let target = gpu.device.create_texture(&texture(
             [224, 160, 1],
             format,
@@ -425,6 +497,7 @@ mod tests {
                     rotation: Quat::from_rotation_x(pitch).to_array(),
                     eye: [x, 0., 0., 0.],
                     slopes: [-1.1, 1.1, 0.8, -0.8],
+                    layout,
                     params: [id as f32, seconds, 0.4, 1.],
                 },
                 false,

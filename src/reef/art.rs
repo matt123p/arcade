@@ -287,6 +287,7 @@ impl Reef {
         if self.credit.visible() {
             s.overlay_piece([360., 344., 480., 32.], vec2(0., 373.), 1., 1.);
         }
+        s.begin_actors();
         if !self.paused() {
             let (origin, size) = self.grid();
             let center = |i: usize| {
