@@ -251,7 +251,7 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
             0x123a40,
             "Acorn Ascent",
             "Dodge the acorns and reach the chick at the red flag.",
-            "Brown acorns fall through gaps. Golden ones jump across.",
+            "Grab gold-ringed boosts. Jump over red pipes and beetles.",
             "← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump / bounce",
         ),
         Style::Crossing(_, hint) => (

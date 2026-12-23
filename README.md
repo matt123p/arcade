@@ -206,7 +206,9 @@ Rescue the chick at the red flag across eight woodland stages. The route changes
 - Press **Space** to start and jump. Use **← / →** to run and **↑ / ↓** to climb. **WASD** also works.
 - Jump across gaps marked with gold stripes. On a red mushroom, press **Space** or **↑** to bounce to the branch above.
 - Watch the squirrel lift an acorn and swing its paw. The acorn arcs down to the top branch before it rolls. Brown acorns fall through gaps and can land on you. From stage 2, faster golden acorns hop across the gaps.
-- Earn 75 points for jumping over an acorn, 100 for reaching a new platform and 200 for collecting a carrot. A rescue earns 500 points plus a speed bonus that starts at 1,000 and drops by 20 each second.
+- Earn 75 points for jumping over an acorn, 100 for reaching a new platform and 200 for each themed collectible. Look for carrots, peaches, blueberries, stars, amber, snowflakes, flowers and apples across the eight stages. A rescue earns 500 points plus a speed bonus that starts at 1,000 and drops by 20 each second.
+- Grab the gold-ringed power-up for six seconds. The umbrella swings toward incoming acorns and bounces them away. A cookie speeds up running and climbing. A balloon protects you from acorns but makes you jump automatically each time you land. Steer in the air and hold **↑** or **↓** as you land at a ladder to climb.
+- Jump over red pipes to avoid a trip back to the start. You keep your points and lives. Fast red beetles cost a life even during a power-up. Watch your ears when passing under acorns!
 - Each rescue starts a new stage. After stage 8 the layouts repeat. Acorns get faster and the time between throws gets shorter up to stage 11.
 - **P** pauses or resumes. **R** restarts a paused run, **M** toggles effects and **Esc** pauses during play. Press it again to return to the arcade.
 

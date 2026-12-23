@@ -9,7 +9,7 @@ pub struct Deck {
     pub ladders: &'static [f32],
     pub spring: Option<f32>,
     pub gap: Option<(f32, f32)>,
-    pub carrot: f32,
+    pub prize: f32,
 }
 impl Deck {
     const fn gap(mut self, a: f32, b: f32) -> Self {
@@ -38,7 +38,7 @@ const fn row(
     y: f32,
     slope: f32,
     ladders: &'static [f32],
-    carrot: f32,
+    prize: f32,
 ) -> Deck {
     Deck {
         left,
@@ -46,13 +46,38 @@ const fn row(
         y,
         slope,
         ladders,
-        carrot,
+        prize,
         spring: None,
         gap: None,
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum Prize {
+    Carrot,
+    Peach,
+    Blueberry,
+    Star,
+    Gem,
+    Snowflake,
+    Flower,
+    Apple,
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum Power {
+    Umbrella,
+    Snack,
+    Balloon,
+}
+#[derive(Clone, Copy)]
+pub enum Trap {
+    Pipe(usize, f32),
+    Beetle(usize, f32, f32),
+}
 pub struct Level {
+    pub prize: Prize,
+    pub boost: (Power, f32),
+    pub trap: Option<Trap>,
     pub name: &'static str,
     pub start: f32,
     pub goal: f32,
@@ -83,6 +108,9 @@ pub fn stage_level(stage: u32) -> &'static Level {
 
 pub const LEVELS: [Level; 8] = [
     Level {
+        prize: Prize::Carrot,
+        boost: (Power::Umbrella, 935.),
+        trap: None,
         name: "Pine Switchbacks",
         start: 1070.,
         goal: 235.,
@@ -95,6 +123,9 @@ pub const LEVELS: [Level; 8] = [
         ],
     },
     Level {
+        prize: Prize::Peach,
+        boost: (Power::Snack, 218.),
+        trap: Some(Trap::Pipe(2, 766.)),
         name: "Sunset Ravine",
         start: 120.,
         goal: 975.,
@@ -107,6 +138,9 @@ pub const LEVELS: [Level; 8] = [
         ],
     },
     Level {
+        prize: Prize::Blueberry,
+        boost: (Power::Umbrella, 945.),
+        trap: Some(Trap::Beetle(1, 505., 762.)),
         name: "Mushroom Falls",
         start: 1060.,
         goal: 792.,
@@ -120,6 +154,9 @@ pub const LEVELS: [Level; 8] = [
         ],
     },
     Level {
+        prize: Prize::Star,
+        boost: (Power::Balloon, 445.),
+        trap: Some(Trap::Pipe(1, 692.)),
         name: "Moonlit Steps",
         start: 135.,
         goal: 745.,
@@ -133,6 +170,9 @@ pub const LEVELS: [Level; 8] = [
         ],
     },
     Level {
+        prize: Prize::Gem,
+        boost: (Power::Snack, 865.),
+        trap: Some(Trap::Beetle(3, 270., 485.)),
         name: "Amber Canyon",
         start: 1070.,
         goal: 968.,
@@ -147,6 +187,9 @@ pub const LEVELS: [Level; 8] = [
         ],
     },
     Level {
+        prize: Prize::Snowflake,
+        boost: (Power::Umbrella, 204.),
+        trap: Some(Trap::Pipe(3, 775.)),
         name: "Frosted Pines",
         start: 118.,
         goal: 321.,
@@ -162,6 +205,9 @@ pub const LEVELS: [Level; 8] = [
         ],
     },
     Level {
+        prize: Prize::Flower,
+        boost: (Power::Balloon, 910.),
+        trap: Some(Trap::Beetle(0, 534., 847.)),
         name: "Firefly Hollow",
         start: 1060.,
         goal: 944.,
@@ -175,6 +221,9 @@ pub const LEVELS: [Level; 8] = [
         ],
     },
     Level {
+        prize: Prize::Apple,
+        boost: (Power::Balloon, 265.),
+        trap: Some(Trap::Pipe(3, 601.)),
         name: "Canopy Crown",
         start: 128.,
         goal: 234.,

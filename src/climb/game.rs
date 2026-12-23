@@ -1,4 +1,4 @@
-use super::levels::{Level, stage_level};
+use super::levels::{Level, Power, Trap, stage_level};
 use crate::impact::Impact;
 use glam::{Vec2, vec2};
 
@@ -101,7 +101,14 @@ pub enum Cue {
     Clear,
     Dodge,
 }
+pub const BOOST_TIME: f32 = 6.;
 pub struct Game {
+    pub pickup: Option<Vec2>,
+    pub boost: f32,
+    pub pops: Vec<(Vec2, f32)>,
+    pub ricochets: Vec<(Vec2, Vec2, bool)>,
+    pub shield: Vec2,
+    pub warp: f32,
     pub phase: Phase,
     pub time: f32,
     pub elapsed: f32,
@@ -115,7 +122,7 @@ pub struct Game {
     pub facing: f32,
     pub stride: f32,
     pub nuts: Vec<Acorn>,
-    pub carrots: Vec<Vec2>,
+    pub prizes: Vec<Vec2>,
     pub immune: f32,
     pub hit: Option<Impact<Vec2>>,
     pub next_nut: f32,
@@ -132,6 +139,12 @@ impl Game {
     pub fn new() -> Self {
         let mut g = Self {
             phase: Phase::Ready,
+            pickup: None,
+            boost: 0.,
+            pops: vec![],
+            ricochets: vec![],
+            shield: Vec2::NEG_Y,
+            warp: 0.,
             time: 0.,
             elapsed: 0.,
             stage: 1,
@@ -144,7 +157,7 @@ impl Game {
             facing: -1.,
             stride: 0.,
             nuts: vec![],
-            carrots: vec![],
+            prizes: vec![],
             immune: 0.,
             hit: None,
             next_nut: 0.,
@@ -175,7 +188,13 @@ impl Game {
         self.next_nut = 1.25;
         self.since_throw = 1.;
         self.nuts.clear();
-        self.carrots.clear();
+        self.prizes.clear();
+        let x = level.boost.1;
+        self.pickup = Some(vec2(x, level.rows[0].height(x) - 32.));
+        self.boost = 0.;
+        self.warp = 0.;
+        self.pops.clear();
+        self.ricochets.clear();
         for (deck, row) in level.rows.iter().enumerate() {
             if deck > 0 {
                 let t = if deck == 1 {
@@ -192,8 +211,8 @@ impl Game {
                 self.nuts
                     .push(Acorn::new(level, deck, x, self.stage >= 3 && deck % 3 == 0));
             }
-            self.carrots
-                .push(vec2(row.carrot, row.height(row.carrot) - 28.));
+            self.prizes
+                .push(vec2(row.prize, row.height(row.prize) - 28.));
         }
     }
     fn reached(&mut self, deck: usize) {
@@ -241,8 +260,49 @@ impl Game {
             }
         }
     }
+    pub fn powered(&self, power: Power) -> bool {
+        self.boost > 0. && self.level.boost.0 == power
+    }
+    pub fn ear_offset(&self, side: f32) -> Vec2 {
+        vec2(
+            side * 9.,
+            -60. + side
+                * if self.airborne() {
+                    5.
+                } else {
+                    self.stride.sin() * 2.
+                },
+        )
+    }
+    fn touches(&self, delta: Vec2) -> bool {
+        (delta.x.abs() < 26. && (-50. ..12.).contains(&delta.y))
+            || [-1., 1.].into_iter().any(|side| {
+                let d = delta - self.ear_offset(side);
+                vec2(d.x, d.y - d.y.clamp(-8., 8.)).length_squared() < (RADIUS + 5.).powi(2)
+            })
+    }
+    pub fn beetle(&self) -> Option<(Vec2, f32)> {
+        let Trap::Beetle(i, a, b) = self.level.trap? else {
+            return None;
+        };
+        let width = b - a;
+        let u = (self.elapsed * 365.) % (2. * width);
+        let x = a + width - (u - width).abs();
+        Some((
+            vec2(x, self.level.rows[i].height(x) - 14.),
+            if u < width { 1. } else { -1. },
+        ))
+    }
+    fn hurt(&mut self, pos: Vec2) {
+        self.sounds.push(Cue::Hurt);
+        self.lives -= 1;
+        self.hit = Some(Impact::new(pos, self.lives == 0));
+        self.jump_buffer = 0.;
+        self.boost = 0.;
+    }
     fn move_hero(&mut self, dt: f32) {
         let input = self.input;
+        let pace = if self.powered(Power::Snack) { 1.36 } else { 1. };
         let dx = (input.right as i8 - input.left as i8) as f32;
         let dy = (input.down as i8 - input.up as i8) as f32;
         self.jump_buffer = if input.jump {
@@ -251,8 +311,13 @@ impl Game {
             self.jump_buffer - dt
         };
         self.input.jump = false;
+        // Give a held climb direction priority over the next balloon jump.
+        if self.motion == Motion::Ground && dy != 0. && self.jump_buffer <= 0. {
+            self.enter_ladder(dy);
+        }
         if self.motion == Motion::Ground {
-            if (self.jump_buffer > 0. || dy < 0.)
+            let jump = self.jump_buffer > 0. || self.powered(Power::Balloon);
+            if (jump || dy < 0.)
                 && let Some(x) = self.level.rows[self.deck].spring
                 && (x - self.hero.x).abs() < 29.
             {
@@ -262,16 +327,14 @@ impl Game {
                 self.motion = Motion::Air(-(2. * GRAVITY * rise).sqrt());
                 self.jump_buffer = 0.;
                 self.sounds.push(Cue::Bounce);
-            } else if self.jump_buffer > 0. {
+            } else if jump {
                 self.motion = Motion::Air(-470.);
                 self.jump_buffer = 0.;
                 self.sounds.push(Cue::Jump);
-            } else if dy != 0. {
-                self.enter_ladder(dy);
             }
         }
         if let Motion::Ladder(lower) = self.motion {
-            self.hero.y += dy * dt * 181.;
+            self.hero.y += dy * dt * pace * 181.;
             self.stride += dy * dt * 15.;
             let top = self.level.rows[lower + 1].height(self.hero.x);
             let bottom = self.level.rows[lower].height(self.hero.x);
@@ -291,7 +354,7 @@ impl Game {
         let rising_through = matches!(self.motion, Motion::Air(v) if v < 0.)
             && self.hero.y > self.level.rows[self.deck].height(self.hero.x);
         if !rising_through {
-            self.hero.x = (self.hero.x + dx * dt * 272.).clamp(74., 1126.);
+            self.hero.x = (self.hero.x + dx * dt * pace * 272.).clamp(74., 1126.);
         }
         let row = self.level.rows[self.deck];
         if self.motion == Motion::Ground && !row.supports(self.hero.x) {
@@ -335,15 +398,53 @@ impl Game {
         }
         self.nuts.retain_mut(|nut| nut.step(dt, speed, level));
         self.immune = (self.immune - dt).max(0.);
-        for nut in &mut self.nuts {
-            let delta = nut.pos - self.hero;
-            if self.immune <= 0. && delta.x.abs() < 26. && (-50. ..12.).contains(&delta.y) {
-                self.sounds.push(Cue::Hurt);
-                self.lives -= 1;
-                self.hit = Some(Impact::new(nut.pos, self.lives == 0));
-                self.jump_buffer = 0.;
-                break;
+        if self.immune <= 0.
+            && let Some((p, _)) = self.beetle()
+            && self.touches(p - self.hero)
+        {
+            self.hurt(p);
+            return;
+        }
+        if self.powered(Power::Balloon) {
+            return;
+        }
+        if self.powered(Power::Umbrella) {
+            let center = self.hero - vec2(0., 37.);
+            let mut nearest = Vec2::NEG_Y * 110.;
+            self.nuts.retain(|nut| {
+                let d = nut.pos - center;
+                if d.length_squared() < nearest.length_squared() {
+                    nearest = d;
+                }
+                if d.length_squared() > 60. * 60. {
+                    return true;
+                }
+                let dir = if d.x.abs() < 1. {
+                    self.facing
+                } else {
+                    d.x.signum()
+                };
+                self.ricochets
+                    .push((nut.pos, vec2(dir * 315., -385.), nut.golden));
+                self.sounds.push(Cue::Bounce);
+                false
+            });
+            // Keep the canopy above or beside the rabbit, even mid-jump.
+            nearest.y = nearest.y.min(-2.);
+            self.shield = self
+                .shield
+                .lerp(nearest.normalize_or(Vec2::NEG_Y), dt * 20.)
+                .normalize_or(Vec2::NEG_Y);
+            return;
+        }
+        for i in 0..self.nuts.len() {
+            let pos = self.nuts[i].pos;
+            let delta = pos - self.hero;
+            if self.immune <= 0. && self.touches(delta) {
+                self.hurt(pos);
+                return;
             }
+            let nut = &mut self.nuts[i];
             if !nut.jumped
                 && self.immune <= 0.
                 && nut.deck == self.deck
@@ -379,6 +480,26 @@ impl Game {
             }
             return;
         }
+        self.pops.retain_mut(|(_, age)| {
+            *age += dt;
+            *age < 0.55
+        });
+        self.ricochets.retain_mut(|(p, v, _)| {
+            v.y += GRAVITY * dt;
+            *p += *v * dt;
+            p.y < 760. && v.y < 385.
+        });
+        if self.warp > 0. {
+            self.warp = (self.warp - dt).max(0.);
+            if self.warp == 0. {
+                self.hero.x = self.level.start;
+                self.reached(0);
+                self.immune = 1.35;
+                self.jump_buffer = 0.;
+                self.input.jump = false;
+            }
+            return;
+        }
         if self.clear > 0. {
             self.clear = (self.clear - dt).max(0.);
             if self.clear == 0. {
@@ -389,12 +510,32 @@ impl Game {
         }
         self.elapsed += dt;
         self.move_hero(dt);
+        self.boost = (self.boost - dt).max(0.);
+        if let Some(Trap::Pipe(i, x)) = self.level.trap
+            && self.deck == i
+            && self.motion == Motion::Ground
+            && (self.hero.x - x).abs() < 20.
+        {
+            self.warp = 0.42;
+            self.boost = 0.;
+            self.sounds.push(Cue::Bounce);
+            return;
+        }
+        if let Some(p) = self.pickup
+            && p.distance(self.hero - vec2(0., 21.)) < 34.
+        {
+            self.pickup = None;
+            self.boost = BOOST_TIME;
+            self.shield = Vec2::NEG_Y;
+            self.sounds.push(Cue::Collect);
+        }
         self.hazards(dt);
         if self.hit.is_some() {
             return;
         }
-        self.carrots.retain(|p| {
+        self.prizes.retain(|p| {
             if (*p - self.hero + vec2(0., 21.)).length() < 34. {
+                self.pops.push((*p, 0.));
                 self.score += 200;
                 self.sounds.push(Cue::Collect);
                 false
@@ -417,6 +558,137 @@ impl Game {
 mod tests {
     use super::super::STEP;
     use super::*;
+    fn isolated(stage: u32) -> Game {
+        let mut g = Game::new();
+        g.stage = stage;
+        g.setup();
+        g.start();
+        g.nuts.clear();
+        g.next_nut = 20.;
+        g
+    }
+
+    #[test]
+    fn ears_follow_air_pose_and_leave_space_beside_the_head() {
+        let mut g = isolated(1);
+        g.motion = Motion::Air(0.);
+        assert!(g.touches(vec2(-9., -93.)));
+        assert!(!g.touches(vec2(9., -93.)));
+        assert!(!g.touches(vec2(33., -69.)));
+        for side in [-1., 1.] {
+            let mut g = isolated(1);
+            let mut nut = Acorn::new(g.level, 1, g.hero.x + side * 9., false);
+            nut.fall = 30.;
+            nut.pos.y = g.hero.y - 85.;
+            g.nuts.push(nut);
+            g.step(STEP);
+            assert_eq!(g.lives, 2);
+        }
+    }
+    #[test]
+    fn powers_activate_once_and_expire() {
+        for stage in [1, 2, 4] {
+            let mut g = isolated(stage);
+            g.hero.x = g.pickup.unwrap().x;
+            g.reached(0);
+            g.step(STEP);
+            assert!(g.pickup.is_none());
+            assert_eq!(g.boost, BOOST_TIME);
+            g.pause();
+            g.step(1.);
+            assert_eq!(g.boost, BOOST_TIME);
+            g.start();
+            if stage == 2 {
+                let x = g.hero.x;
+                g.input.right = true;
+                g.step(STEP);
+                assert!(g.hero.x - x > 3.);
+            } else {
+                g.nuts.push(Acorn::new(g.level, 0, g.hero.x, false));
+                g.step(STEP);
+                assert_eq!(g.lives, 3);
+                assert_eq!(g.ricochets.len(), usize::from(stage == 1));
+                if stage == 4 {
+                    assert!(g.airborne());
+                    for _ in 0..85 {
+                        g.step(STEP);
+                    }
+                    assert_eq!(
+                        g.sounds
+                            .iter()
+                            .filter(|cue| matches!(cue, Cue::Jump))
+                            .count(),
+                        2
+                    );
+                    assert!(matches!(g.motion, Motion::Air(v) if v < 0.));
+                }
+            }
+            g.nuts.clear();
+            g.input = Input::default();
+            for _ in 0..730 {
+                g.step(STEP);
+            }
+            assert_eq!(g.boost, 0.);
+        }
+    }
+    #[test]
+    fn balloon_allows_climbing_and_stops_after_expiry() {
+        let mut g = isolated(4);
+        g.hero.x = g.level.rows[0].ladders[0];
+        g.reached(0);
+        g.boost = BOOST_TIME;
+        g.input.up = true;
+        g.step(STEP);
+        assert!(g.climbing());
+        while g.climbing() {
+            g.step(STEP);
+        }
+        assert_eq!(g.deck, 1);
+        g.input = Input::default();
+        g.boost = STEP;
+        g.step(STEP);
+        assert!(g.airborne());
+        for _ in 0..100 {
+            g.step(STEP);
+        }
+        assert_eq!(g.motion, Motion::Ground);
+    }
+    #[test]
+    fn pipe_preserves_progress_and_beetle_costs_one_life() {
+        let mut g = isolated(2);
+        g.hero.x = 766.;
+        g.reached(2);
+        for _ in 0..60 {
+            g.step(STEP);
+        }
+        assert_eq!(g.deck, 0);
+        assert_eq!(g.hero.x, g.level.start);
+        assert_eq!(g.lives, 3);
+        g.reached(2);
+        assert_eq!(g.score, 100);
+        let mut g = isolated(3);
+        g.hero.x = g.beetle().unwrap().0.x;
+        g.reached(1);
+        g.step(STEP);
+        assert_eq!(g.lives, 2);
+        assert!(g.hit.is_some());
+    }
+    #[test]
+    fn pickup_animates_once_and_freezes_on_pause() {
+        let mut g = isolated(1);
+        g.hero.x = g.prizes[0].x;
+        g.reached(0);
+        g.step(STEP);
+        g.pause();
+        g.step(1.);
+        assert_eq!(g.pops.len(), 1);
+        g.start();
+        for _ in 0..75 {
+            g.step(STEP);
+        }
+        assert!(g.pops.is_empty());
+        assert_eq!(g.score, 200);
+    }
     fn play_stage(stage: u32, delay: usize) -> Game {
         let mut g = Game::new();
         g.stage = stage;
@@ -438,13 +710,25 @@ mod tests {
                 g.input.right = delta > 2.;
                 g.input.up = g.deck < g.level.top() && delta.abs() < 18.;
                 if g.motion == Motion::Ground && !g.input.up {
-                    let gap_distance = match row.gap {
+                    let pipe = match g.level.trap {
+                        Some(Trap::Pipe(i, x)) if i == g.deck => Some((x - 20., x + 20.)),
+                        _ => None,
+                    };
+                    let beetle = g.beetle().is_some_and(|(p, dir)| {
+                        (p.y - row.height(p.x)).abs() < 25.
+                            && (0.12..0.25).contains(
+                                &((p.x - g.hero.x) / (delta.signum() * 272. - dir * 365.)),
+                            )
+                    });
+                    let gap_distance = match row.gap.or(pipe) {
                         Some((a, b)) if g.hero.x < a && target > b => a - g.hero.x,
                         Some((a, b)) if g.hero.x > b && target < a => g.hero.x - b,
                         _ => f32::INFINITY,
                     };
-                    g.input.jump = gap_distance < 42.
-                        || (gap_distance > 174.
+                    g.input.jump = beetle
+                        || gap_distance < 42.
+                        || (g.boost == 0.
+                            && gap_distance > 174.
                             && g.nuts.iter().any(|n| {
                                 let approach = delta.signum() * 272.
                                     - row.direction()
@@ -469,8 +753,8 @@ mod tests {
         for stage in 1..=2 * layouts {
             // Vary departure time, keeping the acorns moving. Require a
             // damage-free route on every layout and a clear on the faster lap.
-            let mut g = (0..480)
-                .step_by(15)
+            let mut g = (0..1200)
+                .step_by(3)
                 .map(|delay| play_stage(stage, delay))
                 .find(|g| g.clear > 0. && (stage > layouts || g.lives == 3))
                 .unwrap_or_else(|| panic!("no clear on stage {stage}"));
@@ -481,7 +765,7 @@ mod tests {
             }
             assert_eq!(g.stage, stage + 1);
             assert_eq!(g.deck, 0);
-            assert_eq!(g.carrots.len(), g.level.rows.len());
+            assert_eq!(g.prizes.len(), g.level.rows.len());
         }
     }
 
@@ -491,7 +775,7 @@ mod tests {
             assert!(level.rows[0].supports(level.start));
             assert!(level.rows[level.top()].supports(level.goal));
             for (i, row) in level.rows.iter().enumerate() {
-                assert!(row.supports(row.carrot));
+                assert!(row.supports(row.prize));
                 for x in row.ladders.iter().copied().chain(row.spring) {
                     assert!(
                         row.supports(x) && level.rows[i + 1].supports(x),
@@ -661,7 +945,7 @@ mod tests {
         let mut g = Game::new();
         g.start();
         g.hero = vec2(600., g.level.rows[0].height(600.));
-        g.carrots.clear();
+        g.prizes.clear();
         g.nuts = vec![Acorn::new(g.level, 0, 653., false)];
         g.input.jump = true;
         for _ in 0..100 {

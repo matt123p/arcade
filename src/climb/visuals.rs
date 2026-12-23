@@ -1,6 +1,6 @@
 use super::{
     game::*,
-    levels::{stage_index, stage_level},
+    levels::{Power, Prize, Trap, stage_index, stage_level},
 };
 use crate::{
     canvas::*,
@@ -356,10 +356,10 @@ fn squirrel(s: &mut Scene, p: Vec2, g: &Game, dir: f32) {
         draw_nut(s, held, reach, -dir * 0.78 * (lift - swing), nut.golden);
     }
 }
-fn chick(s: &mut Scene, p: Vec2, t: f32) {
+fn chick(s: &mut Scene, p: Vec2, t: f32, joy: f32) {
     let mut m = Model {
         scene: s,
-        origin: p.extend(128.),
+        origin: p.extend(if joy > 0. { 220. } else { 128. }),
         matrix: Mat3::from_rotation_y(0.18),
     };
     m.body([0., -19., 0.], [36., 34., 30.], 15., 0xffcc30);
@@ -367,7 +367,11 @@ fn chick(s: &mut Scene, p: Vec2, t: f32) {
     for d in [-1., 1.] {
         m.body([d * 9., -22., 15.], [4., 6., 3.], 2., EYE);
         m.body(
-            [d * 18., -15. + 5. * (t * 8.).sin(), 1.],
+            [
+                d * (18. + 5. * joy),
+                -15. - 12. * joy + 5. * (t * (8. + 20. * joy)).sin(),
+                1.,
+            ],
             [13., 14., 11.],
             5.,
             0xffad11,
@@ -400,18 +404,73 @@ fn draw_nut(s: &mut Scene, p: Vec2, k: f32, a: f32, golden: bool) {
         m.body([i * 8., -8., 18.], [4., 4., 2.], 1., 0xda8a39);
     }
 }
-fn carrot(s: &mut Scene, p: Vec2, t: f32) {
+fn prize(s: &mut Scene, p: Vec2, t: f32, kind: Prize, pop: f32) {
     let mut m = Model {
         scene: s,
-        origin: p.extend(113.),
-        matrix: Mat3::from_rotation_z(0.54) * Mat3::from_rotation_y((t * 3.).sin() * 0.5),
+        origin: p.extend(if pop > 0. { 238. } else { 113. }),
+        matrix: Mat3::from_rotation_z(pop * std::f32::consts::TAU)
+            * Mat3::from_rotation_y((t * 3.).sin() * 0.4)
+            * (1. + pop * 2.)
+            * (1. - pop * pop),
     };
-    for i in 0..4 {
-        let w = 18. - 4. * i as f32;
-        m.body([0., i as f32 * 6. - 8., 0.], [w, 8., w], 3., 0xff7717);
-    }
-    for d in [-1., 1.] {
-        m.body([d * 4., -17., 0.], [6., 13., 6.], 3., 0x4aab2e);
+    let base = m.matrix;
+    match kind {
+        Prize::Apple | Prize::Peach => {
+            let col = if matches!(kind, Prize::Apple) {
+                0xec2243
+            } else {
+                0xff8641
+            };
+            for d in [-1., 1.] {
+                m.body([5. * d, 2., 0.], [19., 25., 20.], 8., col);
+            }
+            m.body([-7., -3., 10.], [4., 6., 2.], 2., FUR);
+            m.body([0., -13., 0.], [4., 9., 4.], 1., 0x723818);
+            m.matrix = base * Mat3::from_rotation_z(-0.5);
+            m.body([12., -10., 1.], [14., 8., 6.], 4., LEAF);
+        }
+        Prize::Blueberry => {
+            for (x, y, z) in [(-7., -5., 0.), (7., -5., 0.), (0., 7., 6.)] {
+                m.drum([x, y, z], 9., 10., Vec3::Z, 0x5254e8);
+                m.drum([x - 2., y - 3., z + 6.], 2.4, 2., Vec3::Z, 0xbdedff);
+            }
+            m.body([-5., -15., 0.], [17., 7., 5.], 3., LEAF);
+        }
+        Prize::Star => {
+            for i in 0..5 {
+                m.matrix = base * Mat3::from_rotation_z(i as f32 * std::f32::consts::TAU / 5.);
+                m.body([0., -8., 0.], [10., 20., 8.], 4., GOLD);
+            }
+            m.drum([0., 0., 5.], 6., 2., Vec3::Z, FUR);
+        }
+        Prize::Flower | Prize::Snowflake => {
+            for i in 0..6 {
+                m.matrix = base * Mat3::from_rotation_z(i as f32 * std::f32::consts::TAU / 6.);
+                if matches!(kind, Prize::Snowflake) {
+                    m.body([0., -9., 0.], [4., 19., 5.], 2., 0x5deaff);
+                    m.body([0., -12., 1.], [11., 4., 5.], 2., PAPER);
+                } else {
+                    m.body([0., -10., 0.], [11., 16., 7.], 5., ROSE);
+                }
+            }
+            m.drum([0., 0., 5.], 6., 3., Vec3::Z, GOLD);
+        }
+        Prize::Gem => {
+            m.matrix = base * Mat3::from_rotation_z(0.785);
+            m.body([0.; 3], [24., 24., 15.], 3., 0xff7300);
+            m.body([0., 0., 8.], [15., 15., 4.], 1., GOLD);
+            m.body([-5., 0., 11.], [3., 10., 2.], 1., PAPER);
+        }
+        Prize::Carrot => {
+            m.matrix = base * Mat3::from_rotation_z(0.54);
+            for i in 0..4 {
+                let w = 18. - 4. * i as f32;
+                m.body([0., i as f32 * 6. - 8., 0.], [w, 8., w], 3., 0xff7717);
+            }
+            for d in [-1., 1.] {
+                m.body([d * 4., -17., 0.], [6., 13., 6.], 3., 0x4aab2e);
+            }
+        }
     }
 }
 fn mushroom(s: &mut Scene, p: Vec2, t: f32) {
@@ -433,20 +492,167 @@ fn mushroom(s: &mut Scene, p: Vec2, t: f32) {
         m.body([0.; 3], [20., 6., 4.], 2., 0xffda54);
     }
 }
+fn extras(s: &mut Scene, g: &Game) {
+    let t = g.time;
+    if let Some(Trap::Pipe(i, x)) = g.level.trap {
+        let mut m = Model {
+            scene: s,
+            origin: vec2(x, g.level.rows[i].height(x)).extend(145.),
+            matrix: Mat3::IDENTITY,
+        };
+        m.body([0., 11., 0.], [44., 28., 16.], 4., 0x8e214f);
+        m.body([0., 0., 6.], [56., 15., 14.], 4., 0xf32e57);
+        m.body([0., -3., 14.], [44., 8., 4.], 3., EYE);
+        for d in [-1., 1.] {
+            m.origin.y = g.level.rows[i].height(x) + 16.;
+            m.matrix = Mat3::from_rotation_z(-d * 0.65);
+            m.body([d * 4., 0., 10.], [13., 4., 3.], 1., GOLD);
+        }
+    }
+    if let Some((p, dir)) = g.beetle() {
+        let mut m = Model {
+            scene: s,
+            origin: p.extend(142.),
+            matrix: Mat3::IDENTITY,
+        };
+        for d in [-1., 1.] {
+            m.body(
+                [d * 10., 10. + d * (g.elapsed * 42.).sin() * 2., 1.],
+                [11., 7., 8.],
+                3.,
+                EYE,
+            );
+            m.body([d * 9., -14., 0.], [5., 12., 5.], 2., FUR);
+        }
+        m.body([0.; 3], [39., 26., 20.], 11., 0xcd1645);
+        m.body([dir * 8., 1., 10.], [25., 15., 6.], 6., EYE);
+        for d in [-1., 1.] {
+            m.matrix = Mat3::from_rotation_z(-d * 0.4);
+            m.body(
+                [dir * 7. + d * 5., d * dir * 3., 14.],
+                [8., 5., 3.],
+                2.,
+                GOLD,
+            );
+        }
+    }
+    for &(p, v, golden) in &g.ricochets {
+        draw_nut(s, p, 1. - v.y.max(0.) / 385., v.y * 0.02, golden);
+    }
+    let active = g.boost > 0.;
+    if !active && g.pickup.is_none() {
+        return;
+    }
+    let center = g.hero - vec2(0., 37.);
+    let p = g
+        .pickup
+        .map_or(center, |p| p + vec2(0., (t * 5.).sin() * 4.));
+    let mut m = Model {
+        scene: s,
+        origin: p.extend(208.),
+        matrix: Mat3::IDENTITY,
+    };
+    if active {
+        let w = 42. * g.boost / BOOST_TIME;
+        m.body([0., 45., 0.], [44., 6., 3.], 2., EYE);
+        m.body([(w - 42.) / 2., 45., 3.], [w, 4., 2.], 1., LEAF);
+    } else {
+        m.drum([0., 0., -8.], 25., 3., Vec3::Z, GOLD);
+        m.drum([0., 0., -5.], 22., 3., Vec3::Z, 0x173351);
+    }
+    let accent = [
+        0x00d2bb, 0xffa232, 0xff3565, 0x976aff, 0xff8132, 0x39bfff, 0xff3075, 0x2fcb88,
+    ][stage_index(g.stage)];
+    match g.level.boost.0 {
+        Power::Umbrella => {
+            if active {
+                m.matrix = Mat3::from_rotation_z(g.shield.x.atan2(-g.shield.y));
+                m.origin = (center + g.shield * 35.).extend(152.);
+            } else {
+                m.matrix *= 0.56;
+            }
+            m.body([0., 7., 0.], [5., 47., 5.], 2., FUR);
+            // Sew adjoining panels into a single domed canopy.
+            let rim = |x: f32| -4. + x * x * 0.004;
+            let top = |x: f32| -26. + x * x * 0.018;
+            for i in -2..=2 {
+                let x = i as f32 * 14.;
+                let panel = if i % 2 == 0 { accent } else { FUR };
+                let points = [
+                    (x - 7., top(x - 7.)),
+                    (x, top(x)),
+                    (x + 7., top(x + 7.)),
+                    (x + 7., rim(x + 7.)),
+                    (x, rim(x) + 3.),
+                    (x - 7., rim(x - 7.)),
+                ];
+                m.face(
+                    &points.map(|(u, v)| m.origin + m.matrix * Vec3::new(u, v, 5.)),
+                    panel,
+                );
+            }
+            m.body([0., -27., 0.], [5., 6., 5.], 2., GOLD);
+        }
+        Power::Snack if active => {
+            for i in 0..3 {
+                let x = 24. + (t * 80. + i as f32 * 11.) % 33.;
+                m.body(
+                    [-g.facing * x, 8. + i as f32 * 8., 0.],
+                    [16., 3., 3.],
+                    1.,
+                    GOLD,
+                );
+            }
+        }
+        Power::Snack => {
+            m.drum([0.; 3], 16., 7., Vec3::Z, accent);
+            for (x, y) in [(-7., -5.), (5., -9.), (1., 0.), (9., 5.), (-6., 8.)] {
+                m.drum([x, y, 5.], 2.7, 2., Vec3::Z, 0x752f20);
+            }
+        }
+        Power::Balloon => {
+            if active {
+                m.origin = (center + vec2(-g.facing * 23., -21.)).extend(155.);
+                m.matrix = Mat3::from_rotation_z((t * 6.).sin() * 0.16);
+                m.body([0., 11., 0.], [2., 49., 3.], 1., FUR);
+            } else {
+                m.matrix *= 0.72;
+            }
+            let y = if active { -27. } else { -4. };
+            m.body([0., y, 0.], [35., 42., 28.], 16., accent);
+            m.body([-7., y - 7., 14.], [6., 10., 4.], 3., FUR);
+            m.body([0., y + 22., 0.], [9., 6., 6.], 2., ROSE);
+        }
+    }
+}
 pub fn field(s: &mut Scene, g: &Game) {
     let t = g.time;
     let level = g.level;
     let roof = level.rows[level.top()];
     let x = level.squirrel();
     squirrel(s, vec2(x, roof.height(x) - 3.), g, roof.direction());
-    chick(
-        s,
-        vec2(
-            level.goal,
-            roof.height(level.goal) - 4. - (t * 3.).sin().abs() * 5.,
-        ),
-        t,
-    );
+    let joy = if g.clear > 0. { 1. } else { 0. };
+    let u = ((1.65 - g.clear) / 0.55).fract();
+    let lift = if g.clear > 0. {
+        4. * u * (1. - u) * 44.
+    } else {
+        (t * 3.).sin().abs() * 5.
+    };
+    let chick_pos = vec2(level.goal, roof.height(level.goal) - 4. - lift);
+    chick(s, chick_pos, t, joy);
+    if g.clear > 0. {
+        for d in [-1., 1.] {
+            let mut m = Model {
+                scene: s,
+                origin: (chick_pos + vec2(d * (28. + 12. * u), -30. - u * 14.)).extend(240.),
+                matrix: Mat3::IDENTITY * (1. - u),
+            };
+            for side in [-1., 1.] {
+                m.matrix = Mat3::from_rotation_z(side * 0.7) * (1. - u);
+                m.body([0., -4., 0.], [10., 17., 5.], 4., 0xff3377);
+            }
+        }
+    }
     for row in level.rows {
         if let Some(x) = row.spring {
             mushroom(s, vec2(x, row.height(x)), t);
@@ -508,9 +714,35 @@ pub fn field(s: &mut Scene, g: &Game) {
             );
         }
     }
-    for p in &g.carrots {
-        carrot(s, *p + vec2(0., (t * 4. + p.x).sin() * 4.), t);
+    for p in &g.prizes {
+        prize(
+            s,
+            *p + vec2(0., (t * 4. + p.x).sin() * 4.),
+            t,
+            level.prize,
+            0.,
+        );
     }
+    for &(p, age) in &g.pops {
+        let u = age / 0.55;
+        let center = p - vec2(0., 85. * u);
+        prize(s, center, t, level.prize, u);
+        for i in 0..10 {
+            let d = Vec2::from_angle(i as f32 * 0.628 + u);
+            let mut m = Model {
+                scene: s,
+                origin: (center + d * (14. + u * 40.)).extend(250.),
+                matrix: Mat3::from_rotation_z(u * 6.) * (1. - u),
+            };
+            m.body(
+                [0.; 3],
+                [7., 10., 5.],
+                2.,
+                if i % 2 == 0 { GOLD } else { PAPER },
+            );
+        }
+    }
+    extras(s, g);
     for a in &g.nuts {
         draw_nut(s, a.pos, 1., a.angle, a.golden);
     }
@@ -553,7 +785,11 @@ pub fn field(s: &mut Scene, g: &Game) {
         rabbit(
             s,
             g.hero,
-            1.,
+            if g.warp > 0. {
+                (g.warp / 0.42).max(0.01)
+            } else {
+                1.
+            },
             if g.climbing() { 0. } else { g.facing },
             g.stride.sin(),
             g.airborne(),
