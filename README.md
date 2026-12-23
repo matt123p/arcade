@@ -34,7 +34,7 @@ Sit facing forward. Press **F8** to recenter at any time. Keep the desktop mirro
 
 - **Nova Patrol, Volt Vixen, Prism Break, Comet Quarry and Ember Ferry** float in themed environments. The music pans as you turn your head, and its volume drives the glow around the playfield.
 - **Solitaire and Reef Sweep** sit on a tilted board on a wooden desk overlooking the water.
-- **Acorn Ascent and Orchard Coil** share a sunny garden with fruit trees and flowers.
+- **Acorn Ascent and Orchard Coil** share a summer garden beneath snow-capped peaks. Birds fly overhead, grass and flowers sway in the breeze, and a rabbit occasionally bounds past the fruit trees.
 
 Add a game flag such as `--vr --reef` to start directly. To inspect a single view without a headset, use `cargo run --locked -- --preview room.png --vr patrol`. Replace `patrol` with `volt`, `prism`, `quarry`, `ferry`, `solitaire`, `reef`, `climb` or `coil`.
 

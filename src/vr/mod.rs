@@ -417,22 +417,38 @@ mod tests {
             format,
             g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
         ));
+        let render_eye = |id: u8, x: f32, seconds: f32, pitch: f32| {
+            renderer.draw(
+                &gpu,
+                &target.create_view(&Default::default()),
+                Camera {
+                    rotation: Quat::from_rotation_x(pitch).to_array(),
+                    eye: [x, 0., 0., 0.],
+                    slopes: [-1.1, 1.1, 0.8, -0.8],
+                    params: [id as f32, seconds, 0.4, 1.],
+                },
+                false,
+            );
+            gpu.read_pixels(&target)
+        };
         for id in 0..=Room::Garden as u8 {
-            let eyes = [-0.032, 0.032].map(|x| {
-                renderer.draw(
-                    &gpu,
-                    &target.create_view(&Default::default()),
-                    Camera {
-                        rotation: Quat::from_rotation_x(-0.25).to_array(),
-                        eye: [x, 0., 0., 0.],
-                        slopes: [-1.1, 1.1, 0.8, -0.8],
-                        params: [id as f32, 4., 0.4, 1.],
-                    },
-                    false,
-                );
-                gpu.read_pixels(&target)
-            });
+            let eyes = [-0.032, 0.032].map(|x| render_eye(id, x, 4., -0.25));
             assert_ne!(eyes[0].data(), eyes[1].data(), "room {id}");
+        }
+
+        // With the same board and head pose, only the surroundings move.
+        let [early, late] = [4., 12.].map(|t| render_eye(Room::Garden as u8, 0., t, 0.));
+        fn rows(img: &tiny_skia::Pixmap, start: usize, end: usize) -> &[u8] {
+            &img.data()[start * 224 * 4..end * 224 * 4]
+        }
+        assert_ne!(rows(&early, 0, 32), rows(&late, 0, 32), "sky");
+        assert_ne!(rows(&early, 134, 160), rows(&late, 134, 160), "meadow");
+        for y in 57..120 {
+            let offset = (y * 224 + 60) * 4;
+            assert_eq!(
+                &early.data()[offset..offset + 104 * 4],
+                &late.data()[offset..offset + 104 * 4]
+            );
         }
     }
 }

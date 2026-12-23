@@ -49,44 +49,182 @@ fn cylinder(o:vec3f,d:vec3f,r:f32)->vec2f {
     let p=o+d*((sqrt(max(0.,b*b+a*(r*r-dot(o.xz,o.xz))))-b)/a);
     return vec2f(atan2(p.x,-p.z)/6.2831853+.5,p.y/r);
 }
+// A small flock crosses the sky on a high plane. The wings alternate
+// between a shallow glide and a downstroke, staggered across the flock.
+fn birds(o:vec3f,d:vec3f,t:f32)->f32 {
+    let p=o.xz+d.xz*((5.-o.y)/d.y);
+    let u=fract((t+2.)/22.);
+    let flight=vec2f(-3.+3.*sin(6.2831853*u),mix(-26.,26.,u));
+    if abs(p.y-flight.y)>2. {return 0.;}
+    var mask=0.;
+    for(var i=0;i<3;i++){
+        let n=f32(i);
+        let q=p-flight-vec2f(n*1.35,select(0.,1.3,i==1)+.24*sin(t+n));
+        let x=abs(q.x)/.54;
+        let flap=.47+.52*sin(t*6.2+n*2.);
+        let wing=q.y-.36*x*(1.-x)-.27*flap*x*x;
+        let width=.075*(1.-x*x);
+        mask=max(mask,1.-smoothstep(width-.012,width+.012,abs(wing)));
+        mask=max(mask,1.-smoothstep(.062,.085,length(q*vec2f(1.,.43))));
+    }
+    return mask;
+}
+
+fn summerSky(o:vec3f,d:vec3f,t:f32)->vec3f {
+    let sun=distance(d,normalize(vec3f(-.56,.493,-1)));
+    var c=mix(vec3f(1.,.96,.77),vec3f(.16,.65,.96),smoothstep(-.08,.75,d.y));
+    if d.y>.04 {
+        // Broad shaded cloud banks with slowly moving scalloped edges.
+        let p=d.xz/(d.y+.19)*2.3-vec2f(t*.023,0.);
+        let cloud=noise(p)+.38*noise(3.*p)+.12*noise(8.*p);
+        let light=smoothstep(.85,1.16,cloud+.07*noise(p*5.));
+        let tint=mix(vec3f(.81,.90,.99),vec3f(1.,1.,.96),light);
+        c=mix(c,tint,smoothstep(.82,.92,cloud)*smoothstep(.05,.23,d.y));
+        c=mix(c,vec3f(1.,.90,.53),.77*exp(-6.*sun));
+        c=mix(c,vec3f(1.,.97,.69),disk(sun,.060));
+        c=mix(c,vec3f(.12,.21,.32),birds(o,d,t));
+    }
+    return c;
+}
+
+// A continuous distant ridge around the horizon, with sunlit western
+// faces and uneven snow lines above the foothills.
+fn mountains(sky:vec3f,d:vec3f)->vec3f {
+    let angle=atan2(d.x,-d.z);
+    let ridge=angle*10./3.14159265;
+    let facet=fract(ridge+.5)-.5;
+    let rough=noise(d.xz*37.+d.y*11.)-.5;
+    let h=.34+.047*sin(7.*angle)+.035*cos(11.*angle)-.33*abs(facet)+.053*rough;
+    let y=d.y/max(.001,length(d.xz));
+    var c=sky;
+    if y<h {
+        let sunlit=1.-smoothstep(-.02,.02,facet+.72*(h-y)+rough*.16);
+        let rock=mix(vec3f(.40,.52,.70),vec3f(.64,.69,.82),sunlit)+rough*.065;
+        let snow=mix(vec3f(.81,.89,1.),vec3f(1.,.99,.94),sunlit);
+        let cap=y-.245-.041*sin(angle*7.)-.023*cos(angle*11.)+.065*rough;
+        c=mix(rock,snow,smoothstep(-.005,.005,cap));
+        c=mix(vec3f(.72,.86,.89),c,smoothstep(.04,.31,y));
+    }
+    if y<.096+.049*sin(angle*9.)+.03*sin(angle*15.) {c=vec3f(.35,.65,.56);}
+    if y<.025+.04*sin(angle*7.)+.023*sin(angle*12.) {c=vec3f(.45,.71,.32);}
+    return c;
+}
+
+// A rabbit bounds along a path behind the orchard, then stays out of
+// sight for the rest of the cycle. Alternate directions between visits.
+fn rabbit(bg:vec3f,o:vec3f,d:vec3f,t:f32)->vec3f {
+    let cycle=floor(t/29.);
+    let u=t-cycle*29.;
+    if u>14. || d.z>=-.15 {return bg;}
+    let signX=select(-1.,1.,fract(cycle*.5)>.1);
+    let p=o+d*((-6.-o.z)/d.z);
+    let q=vec2f(signX*p.x-(u-7.)*1.42,p.y+1.25);
+    if abs(q.x)>.46 || abs(q.y)>.75 {return bg;}
+    let stepPhase=u*14.;
+    let hop=max(0.,sin(stepPhase));
+    let v=q-vec2f(0.,.14+.15*hop);
+    var c=mix(bg,bg*.67,disk(length(q*vec2f(1.,6.)),.30));
+    let fur=vec3f(.76,.44,.24);
+    if length((v+vec2f(.22,-.04))*vec2f(1.,1.1))<.083 {c=vec3f(1.,.97,.86);}
+    for(var i=0;i<2;i++){
+        let side=f32(i)*2.-1.;
+        let foot=v-vec2f(side*(.10+.074*hop)+.03*cos(stepPhase),-.105);
+        if length(foot*vec2f(1.,2.4))<.10 {c=fur*.84;}
+        let ear=v-vec2f(.18+.043*side,.25);
+        let r=length(vec2f(ear.x+ear.y*(.37+.24*side+.14*hop),ear.y*.29));
+        if r<.044 {c=select(fur,vec3f(1.,.70,.59),r<.022);}
+    }
+    if length(v*vec2f(.64,1.))<.133 {c=select(fur,vec3f(1.,.86,.66),v.y<-.06);}
+    if length(v-vec2f(.195,.105))<.125 {c=fur;}
+    if length(v-vec2f(.24,.138))<.024 {c=vec3f(.13,.08,.06);}
+    return c;
+}
+
+fn orchard(bg:vec3f,row:vec2f,t:f32)->vec3f {
+    let cell=row.x*12.;
+    let seed=hash(vec2f(floor(cell),3.));
+    let p=vec2f((fract(cell)-.5)*.52360,row.y);
+    var c=bg;
+    if p.y<-.21 {
+        let shadow=length(vec2f(p.x-.036,5.4*(p.y+.255)));
+        c*=.76+.24*smoothstep(.11,.24,shadow);
+        if p.y<-.25 {return c;}
+    }
+    if abs(p.x)>.23 {return c;}
+    let trunk=p.x-.012*sin(14.*p.y+seed);
+    if abs(trunk)<.021-.035*p.y && p.y<.13 {
+        c=mix(vec3f(.55,.31,.15),vec3f(.32,.18,.12),smoothstep(-.02,.02,trunk));
+    }
+    if abs(abs(trunk)-.77*(p.y+.083))<.013 && p.y<.12 {c=vec3f(.45,.24,.12);}
+    let tree=p-vec2f(.005*sin(t*1.1+seed*13.),.097+.10*seed);
+    let leaves=noise(tree*36.);
+    let crown=min(length(tree*vec2f(1.,1.32))-.177,
+                  length(tree-vec2f(-.026,.086))-.132);
+    if crown+.030*(leaves-.5)<0. {
+        c=mix(vec3f(.07,.37,.20),vec3f(.77,.91,.26),
+              clamp(.34+tree.y*2.4+.29*leaves-.98*tree.x,0.,1.));
+        let fruit=tree*14.;
+        let q=fract(fruit)-.5;
+        if hash(floor(fruit))>.55 && length(q)<.19 {
+            c=mix(vec3f(.86,.16,.11),vec3f(1.,.64,.19),.42+q.y*2.-q.x);
+        }
+    }
+    return c;
+}
+
+// Each row is rooted on the ground. The wind travels around the meadow
+// and bends the tips further than the bases of stems and blades.
+fn meadow(bg:vec3f,row:vec2f,r:f32,t:f32)->vec3f {
+    let y=row.y*r+1.25;
+    if y<0. || y>.68 {return bg;}
+    var c=bg;
+    let phase=18.84956*row.x-t*1.6+r;
+    let wind=.075*sin(phase)+.043*sin(phase*2.+t*.5);
+    if y<.22 {
+        let grass=row.x*floor(44.*r);
+        let seed=hash(vec2f(floor(grass),r));
+        let h=y/(.08+.14*seed);
+        let x=fract(grass)-.5-(seed-.5)*.29-h*h*(wind+.12*seed-.06);
+        let blade=min(abs(x),abs(abs(x)-.22*h-.044)+.022);
+        if blade<.083*(1.-h) && seed>.13 {
+            c=mix(vec3f(.19,.55,.16),vec3f(.78,.90,.31),.45*h+.50*seed);
+        }
+    }
+    let cell=row.x*floor(r*17.);
+    let seed=hash(vec2f(floor(cell),r));
+    if seed<.38 {return c;}
+    let height=.28+.23*seed;
+    let bend=wind*y*y/height;
+    let p=vec2f((fract(cell)-.5)*.37-bend,y-height);
+    if abs(p.x)<.008 && p.y<0. {c=vec3f(.13,.46,.17);}
+    if length(vec2f(abs(p.x)-.04,(p.y+.18-abs(p.x)*.72)*2.9))<.056 {c=vec3f(.22,.56,.14);}
+    let a=atan2(p.y,p.x);
+    let radius=length(p);
+    if radius<.069+.016*cos(6.*a+t*.09+seed*6.) {
+        c=select(vec3f(1.,.40,.55),vec3f(1.,.99,.91),seed>.69);
+        if radius<.028 {c=vec3f(1.,.69,.075);}
+    }
+    return c;
+}
+
 fn garden(o:vec3f,d:vec3f)->vec3f {
     let t=cam.params.y;
-    let sun=distance(d,normalize(vec3f(-.89,.62,-1)));
-    var c=mix(vec3f(1,.99,.78),vec3f(.17,.69,1),smoothstep(-.08,.69,d.y));
-    let cloud=noise(d.xz*6.+t*.008)+.4*noise(d.xz*19.);
-    c=mix(c,vec3f(1,.99,.95),smoothstep(.76,.98,cloud)*smoothstep(.05,.32,d.y));
-    c+=vec3f(1,.86,.4)*(.27*exp(-4.*sun)+disk(sun,.081));
-    let hills=cylinder(o,d,24.);
-    if hills.y<.02+.13*sin(hills.x*37.7)+.06*sin(hills.x*69.115){
-        c=vec3f(.39,.72,.51);
-    }
-    // Fruit trees, with rounded, dappled crowns and golden highlights.
-    let row=cylinder(o,d,5.);
-    let x=row.x*12.+.5;
-    let tree=vec2f((fract(x)-.5)*.524,row.y-.25*hash(vec2f(floor(x),3.)));
-    if abs(tree.x)<.029 && tree.y<.15 {c=vec3f(.49,.29,.15);}
-    let leaves=noise(tree*36.);
-    let crown=length(tree*vec2f(1.,.83))+.037*leaves;
-    if crown<.247 {
-        c=mix(vec3f(.13,.47,.24),vec3f(.78,.92,.27),clamp(.42+tree.y*1.9+.33*leaves-.55*tree.x,0.,1.));
-        let fruit=tree*10.;
-        if hash(floor(fruit))>.56 && length(fract(fruit)-.5)<.17 {c=vec3f(1,.34,.18);}
-    }
-    if d.y<-.12 {
+    var c=mountains(summerSky(o,d,t),d);
+    if d.y<-.01 {
         let p=o.xz+d.xz*((-1.25-o.y)/d.y);
-        let lawn=mix(vec3f(.31,.65,.23),vec3f(.79,.91,.32),.64*noise(p*1.6)+.36*noise(p*12.));
-        c=mix(c,lawn,1.-smoothstep(-.23,-.12,d.y));
+        let grass=.57*noise(p*1.6)+.28*noise(p*12.)+.15*sin(p.x*2.+p.y-t*1.6);
+        let lawn=mix(vec3f(.31,.63,.20),vec3f(.78,.91,.32),grass);
+        c=mix(c,lawn,1.-smoothstep(-.18,-.01,d.y));
+        c=rabbit(c,o,d,t);
     }
-    let beds=cylinder(o,d,2.2);
-    let box=vec2f(beds.x*48.,beds.y*8.);
-    let seed=hash(floor(box));
-    let flower=fract(box)-.5+vec2f(.09*sin(t+seed*23.),.14*seed);
-    if beds.y<-.125 && beds.y>-.625 && seed>.23 {
-        let a=atan2(flower.y,flower.x);
-        let r=length(flower);
-        if r<.24+.064*cos(6.*a){
-            c=select(mix(vec3f(1,.36,.52),vec3f(1,1,.92),smoothstep(.45,.75,seed)),vec3f(1,.72,.09),r<.10);
-        } else if abs(flower.x)<.029 && flower.y<0. {c=vec3f(.13,.51,.21);}
+    if d.y<.5 {
+        c=orchard(c,cylinder(o,d,5.),t);
+    }
+    if d.y<0. {
+        for(var i=0;i<4;i++){
+            let r=4.6-f32(i)*.9;
+            c=meadow(c,cylinder(o,d,r),r,t);
+        }
     }
     return c;
 }
@@ -197,14 +335,15 @@ fn scene(d:vec3f)->vec3f {
         c+=k*exp(-29.*abs(edge))*(.35+.28*cam.params.z);
         if edge<.004 {return k*.75+.25;}
     }
+    if id==7 && abs(d.y)>.75 {return c;}
     let p=cylinder(o,d,2.9);
     let drift=select(-.19,.16,id==7);
     let cells=vec2f(p.x*64.,p.y*10.+cam.params.y*drift);
     let seed=hash(floor(cells));
     let q=fract(cells)-.5+.25*vec2f(sin(seed*42.+cam.params.y*.47),cos(seed*28.));
-    if seed>.69 {
+    if seed>select(.69,.94,id==7) {
         let r=length(q);
-        c+=(k+.3)*(.68+cam.params.z)*(disk(r,.051)+.49*exp(-10.*r));
+        c+=(k+.3)*select(.68+cam.params.z,.29*(1.-smoothstep(.55,.75,abs(d.y))),id==7)*(disk(r,.051)+.49*exp(-10.*r));
     }
     return c;
 }
