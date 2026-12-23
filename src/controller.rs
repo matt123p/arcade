@@ -54,7 +54,7 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
     let (main, secondary) = match mode {
         "launcher" => (Enter, Some(ContextMenu)),
         "about" => (ArrowRight, Some(Tab)),
-        "paused" | "resume" | "cards-paused" | "scores" => (Enter, None),
+        "paused" | "resume" | "board-paused" | "scores" => (Enter, None),
         "cards" => (Space, Some(Space)),
         "volt" => (Space, Some(KeyZ)),
         "reef" => (Space, Some(KeyF)),
@@ -92,7 +92,7 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
         let key = if !pressed(East)
             && matches!(
                 mode,
-                "launcher" | "paused" | "resume" | "cards-paused" | "race"
+                "launcher" | "paused" | "resume" | "board-paused" | "race"
             ) {
             Enter
         } else {
@@ -288,7 +288,7 @@ mod tests {
             Key::Named(NamedKey::Escape)
         );
         assert_eq!(
-            logical_key(action("cards-paused", Start)[0]),
+            logical_key(action("board-paused", Start)[0]),
             Key::Named(NamedKey::Enter)
         );
         assert_eq!(action("volt", South), [Space]);

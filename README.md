@@ -22,7 +22,7 @@ The build number below the GitHub icon comes from GitVersion on GitHub Pages. Lo
 
 Use a keyboard on any device, including phones and iPads. In the browser, click or tap the game if it needs keyboard focus.
 
-The browser shows the on-screen joystick only on phones and tablets. Touch laptops keep the full playfield. The main menu and Solitaire use direct touch and leave the joystick hidden. In other games, the joystick appears automatically if enabled. Hold a direction with one thumb and use the action buttons with the other. The labels change for each game. Tap the board directly to play cards, reveal tiles or use menus.
+The browser shows the on-screen joystick only on phones and tablets. Touch laptops keep the full playfield. The main menu, Solitaire and Reef Sweep use direct touch and leave the joystick hidden. In other games, the joystick appears automatically if enabled. Hold a direction with one thumb and use the action buttons with the other. The labels change for each game. Tap the board directly to play cards, reveal tiles or use menus.
 
 Tap the **sliders** button to open **Controller settings**. Turn off **On-screen joystick** to use the full screen. The sliders stay at the lower left so you can switch it back on. The browser remembers your choice.
 

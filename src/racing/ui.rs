@@ -131,7 +131,7 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
             Device::Arrows => ("← / →    ·    ↑ ready", "↓ to change"),
             Device::Pad(_) => ("← / →    ·    A ready", "B to change"),
             Device::Touch => ("Tap ‹  › to choose", ""),
-            Device::Cpu => ("Random pick", ""),
+            Device::Cpu => continue,
         };
         if r.ready[i] {
             c.fill(&rounded(x - 100., 478., 200., 30., 12.), MINT, 255);

@@ -10,7 +10,7 @@ const layouts = {
   driving: [['Gas', 'ArrowUp'], ['Brake', 'ArrowDown']],
   paused: [['Resume', 'Enter']],
   resume: [['Resume', 'Enter']],
-  'cards-paused': [['Resume', 'Enter']],
+  'board-paused': [['Resume', 'Enter']],
   shooter: [['Fire', 'Space']],
   climb: [['Jump', 'Space']],
   crossing: [['Start', 'Space']],
@@ -58,7 +58,7 @@ export function installControls(canvas, rallyDevices) {
     controls.hidden = !mobile && !connected;
     pad.hidden = !mobile || !toggle.checked ||
       (['garage','driving','resume','race'].includes(mode) && canvas.dataset.rallyTouch === 'off') ||
-      ['launcher', 'about', 'cards', 'cards-paused'].includes(mode);
+      ['launcher', 'about', 'cards', 'reef', 'board-paused'].includes(mode);
     controls.classList.toggle('compact', pad.hidden);
     document.body.classList.toggle('pad-on', !pad.hidden);
     settings.classList.toggle('connected', !!connected);
@@ -122,8 +122,8 @@ export function installControls(canvas, rallyDevices) {
     display();
     const actions = layouts[mode];
     codes = actions.map(action => action[1]);
-    if (!['launcher', 'resume', 'cards-paused'].includes(mode)) codes[3] = 'Escape';
-    const start = ['launcher', 'paused', 'resume', 'cards-paused', 'race'].includes(mode) ? 'Enter' : 'Escape';
+    if (!['launcher', 'resume', 'board-paused'].includes(mode)) codes[3] = 'Escape';
+    const start = ['launcher', 'paused', 'resume', 'board-paused', 'race'].includes(mode) ? 'Enter' : 'Escape';
     // Standard gamepad order: A/B/X/Y, shoulders, triggers, Select, Start.
     const hasScores = ['shooter', 'climb', 'crossing', 'prism', 'volt', 'flight', 'coil', 'cards'].includes(mode);
     const select = hasScores ? 'KeyL' : undefined;

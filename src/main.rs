@@ -476,7 +476,7 @@ impl Arcade {
             Screen::Crossing if self.crossing.board.visible() => "scores",
             Screen::Prism if self.prism.board.visible() => "scores",
             Screen::Cabinet(k) if self.cabinets[k as usize].scores_visible() => "scores",
-            Screen::Solitaire if self.paused() => "cards-paused",
+            Screen::Solitaire | Screen::Reef if self.paused() => "board-paused",
             Screen::Racing if self.paused() => "resume",
             _ if self.paused() => "paused",
             Screen::Solitaire => "cards",
