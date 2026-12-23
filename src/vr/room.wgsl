@@ -8,6 +8,7 @@ struct Layout {
     normal:vec4f,
     body:vec4f,
     cursor:vec4f,
+    transition:vec4f,
     palette:array<vec4f,4>,
     panels:array<Panel,4>,
 }
@@ -478,7 +479,7 @@ fn surface(p:vec2f)->vec3f{
     let ui=front(p);
     return ui.rgb+(1.-ui.a)*base.rgb;
 }
-fn scene(d:vec3f)->vec3f {
+fn scene(d:vec3f,cleared:bool)->vec3f {
     let o=cam.eye.xyz;
     let id=i32(cam.params.x);
     let desk=id==5 || id==6;
@@ -495,7 +496,7 @@ fn scene(d:vec3f)->vec3f {
     let border=abs(p-l.body.xy-.5*l.body.zw)-.5*l.body.zw;
     let edge=max(border.x,border.y);
     let popup=l.panels[0].source;
-    if facing<-.0001 && depth>0. {
+    if !cleared && facing<-.0001 && depth>0. {
         // Parallel planes use the same ray offset as Layout::hit.
         let slope=vec2f(d.x,dot(d,down))*pixels/facing;
         for(var i=0;i<4;i++){
@@ -534,7 +535,7 @@ fn scene(d:vec3f)->vec3f {
     var c:vec3f;
     if l.normal.w>0. {return ascent(o,d,i32(l.normal.w));}
     if id==7 {c=garden(o,d);} else {c=arcade(o,d,id);}
-    if depth>0. {
+    if !cleared && depth>0. {
         c+=k*exp(-.038*abs(edge))*(.35+.28*cam.params.z);
 
     }
@@ -551,16 +552,33 @@ fn scene(d:vec3f)->vec3f {
     return c;
 }
 @fragment fn fs(v:Vertex)->@location(0) vec4f {
+    let l=cam.panels3d;
+    let fx=l.transition.xy;
+    if fx.y>=1. {return vec4f(0,0,0,1);}
     if cam.params.x<0. {
         let uv=(v.uv-.5)*cam.params.yz+.5;
         if any(abs(uv-.5)>.5*vec2f(1)){return vec4f(0,0,0,1);}
         let p=uv*vec2f(1200.,800.);
-        return vec4f(pointer(surface(p),p),1.);
+        let layer=screen_smoke(p,fx);
+        return vec4f(layer.rgb+(1.-layer.a)*pointer(surface(p),p),1.);
     }
     let q=cam.rotation;
     let ray=vec3f(mix(cam.slopes.xz,cam.slopes.yw,v.uv),-1);
     let d=normalize(ray+2.*cross(q.xyz,cross(q.xyz,ray)+q.w*ray));
-    var color=clamp(scene(d),vec3f(0),vec3f(1));
+    var cloud=Puff(vec3f(0.),0.,false);
+    if fx.x>0. {
+        // Raise the puff from the board toward the player as it expands.
+        let n=l.normal.xyz;
+        let delta=l.center.xyz-cam.eye.xyz+n*(.035+.085*fx.x);
+        let facing=dot(d,n);
+        if facing<-.0001 {
+            let hit=d*(dot(delta,n)/facing)-delta;
+            let p=vec2f(600,400)+vec2f(hit.x,dot(hit,cross(vec3f(1,0,0),n)))*(1200./l.center.w);
+            cloud=puff(p,fx.x);
+        }
+    }
+    let base=clamp(scene(d,cloud.cleared),vec3f(0),vec3f(1));
+    var color=mix(base,cloud.color,cloud.density)*(1.-fx.y);
     if cam.params.w>0. {color=pow(color,vec3f(2.2));}
     return vec4f(color,1);
 }

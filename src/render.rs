@@ -47,6 +47,7 @@ const VERTEX_BUFFER_BYTES: u64 = 12_000_000;
 
 #[derive(Default)]
 pub struct Layers {
+    pub transition: [f32; 2],
     // Draw ranges are contiguous in submission order.
     actors: usize,
     overlay: Option<usize>,
@@ -651,6 +652,7 @@ impl Gpu {
         }
         code.push_str(include_str!("solitaire/table.wgsl"));
         code.push_str(include_str!("neon.wgsl"));
+        code.push_str(include_str!("smoke.wgsl"));
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Table"),
             source: ShaderSource::Wgsl(code.into()),
@@ -858,9 +860,20 @@ impl Gpu {
         );
     }
 
-    pub fn render(&self, scene: Scene, view: &gpu::TextureView) {
-        self.upload_vertices(&scene);
+    pub fn render(&self, scene: &mut Scene, view: &gpu::TextureView) {
+        let count = scene.vertices.len();
+        let [smoke, black] = scene.layers.transition;
+        if smoke > 0. || black > 0. {
+            scene.quad([Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|f| Vertex {
+                position: [f.x * 2. - 1., 1. - f.y * 2., 0.],
+                uv: (vec2(600., 400.) + (f - 0.5) * scene.extent).into(),
+                tint: [smoke, black, 0., 0.],
+                kind: -35,
+            }));
+        }
+        self.upload_vertices(scene);
         self.draw_range(view, 0..scene.vertices.len() as u32, gpu::Color::BLACK);
+        scene.vertices.truncate(count);
     }
 
     fn upload_vertices(&self, scene: &Scene) {
@@ -918,14 +931,14 @@ impl Gpu {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn screenshot(&self, scene: Scene, w: u32, h: u32) -> tiny_skia::Pixmap {
+    pub fn screenshot(&self, mut scene: Scene, w: u32, h: u32) -> tiny_skia::Pixmap {
         use gpu::*;
         let tex = self.device.create_texture(&texture(
             [w, h, 1],
             self.format,
             TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
         ));
-        self.render(scene, &tex.create_view(&Default::default()));
+        self.render(&mut scene, &tex.create_view(&Default::default()));
         self.read_pixels(&tex)
     }
 

@@ -292,6 +292,10 @@ impl Control {
         );
         self.envelope.load(Ordering::Relaxed) as f32 / 65535.
     }
+    pub fn selection(&self) -> (Theme, u8) {
+        let [selected, level] = self.selection.load(Ordering::Relaxed).to_le_bytes();
+        (Theme::ALL[selected as usize], level)
+    }
     pub fn set(&self, theme: Theme, level: u8) {
         // Publish track and volume together without blocking the audio thread.
         self.selection.store(
@@ -328,8 +332,7 @@ impl Stream {
         }
     }
     fn frame(&mut self) -> [f32; 2] {
-        let [selected, level] = self.control.selection.load(Ordering::Relaxed).to_le_bytes();
-        let requested = Theme::ALL[selected as usize];
+        let (requested, level) = self.control.selection();
         // Prism's two versions share one playhead and mixer gain.
         let theme = if requested == Theme::PrismClimax {
             Theme::Prism
@@ -338,6 +341,11 @@ impl Stream {
         };
         let selected = theme as usize;
         if self.selected != Some(theme) {
+            // A silent cut between screens must not bring the old track
+            // back when the master volume rises on the new screen.
+            if self.master == 0. {
+                self.gains.fill(0.);
+            }
             let resume = self.selected == Some(Theme::Launcher) || theme == Theme::Launcher;
             let player = &mut self.players[selected];
             if !resume || player.theme.is_none() {
@@ -555,6 +563,24 @@ mod tests {
         assert_eq!(control.spatialize(glam::Vec3::X), 0.);
         control.stereo();
         assert_eq!(control.direction.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn new_screen_does_not_restore_the_faded_track() {
+        let control = Control::default();
+        let mut stream = Stream::new(control.clone());
+        for (theme, volume, frames) in [
+            (Theme::Launcher, 70, RATE / 2),
+            (Theme::Launcher, 0, RATE / 8),
+            (Theme::Nova, 70, RATE / 8),
+        ] {
+            control.set(theme, volume);
+            for _ in 0..frames {
+                stream.frame();
+            }
+        }
+        assert_eq!(stream.gains[Theme::Launcher as usize], 0.);
+        assert!(stream.gains[Theme::Nova as usize] > 0.);
     }
 
     #[test]

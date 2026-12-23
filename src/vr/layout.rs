@@ -34,6 +34,7 @@ pub(super) struct Layout {
     normal: [f32; 4], // xyz, Acorn stage (zero for other games)
     body: [f32; 4],
     cursor: [f32; 4], // logical x/y, geometry type, unused
+    transition: [f32; 4],
     palette: [[f32; 4]; 4],
     panels: [Panel; 4], // popup, home, header or side panel, footer
 }
@@ -61,6 +62,7 @@ impl Layout {
                 },
                 0.,
             ],
+            transition: [layers.transition[0], layers.transition[1], 0., 0.],
             body: [0., 0., 1200., 800.],
             ..Default::default()
         };

@@ -93,14 +93,14 @@ impl Vr {
     pub fn draw(
         &mut self,
         gpu: &Gpu,
-        scene: Scene,
+        scene: &Scene,
         mirror: &g::Texture,
         screen: Screen,
         audio: Option<&Audio>,
         mouse: Vec2,
     ) -> xr::Result<bool> {
         let layout = Layout::new(screen, &scene.layers, mouse);
-        gpu.vr_layers(&scene, &self.renderer.board, &self.renderer.overlay);
+        gpu.vr_layers(scene, &self.renderer.board, &self.renderer.overlay);
         let mut events = xr::EventDataBuffer::new();
         while let Some(event) = self.instance.poll_event(&mut events)? {
             match event {
@@ -189,7 +189,7 @@ impl Vr {
         for (i, &view) in views.iter().enumerate() {
             let p = seat.inverse_yaw * (position(view.pose) - seat.center);
             let f = view.fov;
-            gpu.vr_eye(&scene, &self.renderer.board, layout.projection(p));
+            gpu.vr_eye(scene, &self.renderer.board, layout.projection(p));
             let camera = Camera {
                 layout,
                 rotation: (seat.inverse_yaw * rotation(view.pose)).to_array(),
@@ -260,7 +260,12 @@ impl Renderer {
                 ))
                 .create_view(&Default::default())
         };
-        let shader = device.create_shader_module(g::include_wgsl!("room.wgsl"));
+        let shader = device.create_shader_module(g::ShaderModuleDescriptor {
+            label: Some("VR room"),
+            source: g::ShaderSource::Wgsl(
+                concat!(include_str!("../smoke.wgsl"), include_str!("room.wgsl")).into(),
+            ),
+        });
         let pipeline = |format: g::TextureFormat| {
             device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some("VR room"),

@@ -177,6 +177,7 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
     if i.kind == -1 { return i.tint; }
     if i.kind == -3 { return textureSampleLevel(controls,filtered,i.uv,0.) * i.tint; }
     if i.kind == -7 { return textureSampleLevel(circuit,filtered,i.uv,0.) * i.tint; }
+    if i.kind == -35 { return screen_smoke(i.uv,i.tint.xy); }
     if i.kind == -34 { return textureSampleLevel(demo,filtered,i.uv,0.); }
     if i.kind == -33 { return textureSampleLevel(fps,filtered,i.uv,0.); }
     if i.kind == -32 {

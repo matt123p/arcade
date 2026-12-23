@@ -22,6 +22,7 @@ mod shooter;
 mod solitaire;
 mod stage_ui;
 mod storage;
+mod transition;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod vr;
 
@@ -33,6 +34,7 @@ use solitaire::play::Play;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 use std::{sync::Arc, time::Duration};
+use transition::Transition;
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;
 use winit::{
@@ -68,6 +70,8 @@ struct Arcade {
     fps: Option<fps::Counter>,
     surface: wgpu::Surface<'static>,
     screen: Screen,
+    transition: Option<Transition>,
+    last_scene: Option<render::Scene>,
     cards: Option<Play>,
     patrol: shooter::Patrol,
     climb: climb::Climb,
@@ -140,6 +144,8 @@ impl Arcade {
             fps: None,
             surface,
             screen: Screen::Launcher,
+            transition: None,
+            last_scene: None,
             cards: None,
             patrol: shooter::Patrol::load(),
             climb: climb::Climb::load(),
@@ -176,7 +182,7 @@ impl Arcade {
             title: "Tiny Arcade",
             title_timer: 0.,
         };
-        app.switch(screen);
+        app.activate(screen);
         app
     }
 
@@ -242,7 +248,7 @@ impl Arcade {
             }
         }
         self.configure();
-        self.switch(self.screen);
+        self.activate(self.screen);
         self.last = Instant::now();
     }
 
@@ -270,6 +276,14 @@ impl Arcade {
 
     fn sync_music(&self) {
         if let Some(audio) = &self.audio {
+            if let Some(t) = &self.transition
+                && self.screen != t.destination
+                && let Some((theme, level)) = t.outgoing
+            {
+                let gain = if self.focus { t.volume() } else { 0. };
+                audio.music.set(theme, (level as f32 * gain).round() as u8);
+                return;
+            }
             let quiet = self.paused();
             let mut level = self.music.volume();
             let finishing = self.screen == Screen::Solitaire
@@ -305,6 +319,15 @@ impl Arcade {
         }
     }
     fn switch(&mut self, screen: Screen) {
+        if self.transition.is_none() && self.screen != screen {
+            let mut transition = Transition::new(screen);
+            transition.outgoing = self.audio.as_ref().map(|a| a.music.selection());
+            self.transition = Some(transition);
+            self.window.request_redraw();
+        }
+    }
+    fn activate(&mut self, screen: Screen) {
+        self.last_scene = None;
         self.attract.reset();
         self.pause_quit = false;
         self.vr_pressed = false;
@@ -444,6 +467,9 @@ impl Arcade {
     }
 
     fn mouse(&mut self, down: bool, right: bool) {
+        if self.transition.is_some() {
+            return;
+        }
         self.pause_quit = false;
         match self.screen {
             Screen::Launcher if !right => {
@@ -513,6 +539,9 @@ impl Arcade {
         }
     }
     fn key(&mut self, mut code: KeyCode, mut logical: Key, down: bool) {
+        if self.transition.is_some() {
+            return;
+        }
         use KeyCode::*;
         #[cfg(not(target_arch = "wasm32"))]
         if code == F11 {
@@ -703,6 +732,39 @@ impl Arcade {
         } else {
             (w, h)
         };
+        // Quit actions may reset a run immediately. Keep its last visible
+        // geometry and textures until the smoke has covered the board.
+        if self.transition.is_none() || self.last_scene.is_none() {
+            self.last_scene = Some(self.build_scene(w, h));
+        }
+        let scene = self.last_scene.as_mut().unwrap();
+        scene.layers.transition = self.transition.as_ref().map_or([0.; 2], Transition::effect);
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        if let Some(vr) = &mut self.vr {
+            match vr.draw(
+                &self.gpu,
+                scene,
+                &frame.texture,
+                self.screen,
+                self.audio.as_ref(),
+                self.mouse,
+            ) {
+                Ok(active) => self.vr_change |= !active,
+                Err(e) => {
+                    eprintln!("OpenXR frame failed: {e}");
+                    self.vr_change = true;
+                }
+            }
+            self.window.pre_present_notify();
+            frame.present();
+            return;
+        }
+        self.gpu
+            .render(scene, &frame.texture.create_view(&Default::default()));
+        self.window.pre_present_notify();
+        frame.present();
+    }
+    fn build_scene(&mut self, w: u32, h: u32) -> render::Scene {
         let (mut scene, interactive) = match self.screen {
             Screen::Launcher if self.attract.active() => {
                 (self.attract.render(&mut self.gpu, w, h), false)
@@ -779,34 +841,22 @@ impl Arcade {
             }
             scene.fps();
         }
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
-        if let Some(vr) = &mut self.vr {
-            match vr.draw(
-                &self.gpu,
-                scene,
-                &frame.texture,
-                self.screen,
-                self.audio.as_ref(),
-                self.mouse,
-            ) {
-                Ok(active) => self.vr_change |= !active,
-                Err(e) => {
-                    eprintln!("OpenXR frame failed: {e}");
-                    self.vr_change = true;
-                }
-            }
-            self.window.pre_present_notify();
-            frame.present();
-            return;
-        }
-        self.gpu
-            .render(scene, &frame.texture.create_view(&Default::default()));
-        self.window.pre_present_notify();
-        frame.present();
+        scene
     }
     fn tick(&mut self, dt: f32) -> u64 {
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_controller(dt);
+        if let Some(t) = &mut self.transition {
+            if t.advance(dt.min(0.08)) {
+                let destination = t.destination;
+                self.activate(destination);
+            } else if t.finished() {
+                self.transition = None;
+            }
+            self.sync_music();
+            self.window.request_redraw();
+            return 12;
+        }
         if self.title_timer > 0. {
             self.title_timer -= dt;
             if self.title_timer <= 0. {
