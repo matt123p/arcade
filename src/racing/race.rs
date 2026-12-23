@@ -1,6 +1,7 @@
 //! One continuous route per course. Distances are measured along the centre line,
 //! so reversing over the stripe cannot award laps.
 use super::{
+    hazards::{Hazard, Kind, Surface},
     pinball::{BONUS_TIME, HIT_POINTS, PAD_POINTS, Pinball},
     tracks::{Location, TRACKS},
 };
@@ -8,10 +9,13 @@ use glam::{Vec2, vec2};
 use std::f32::consts::PI;
 
 pub const LAPS: usize = 3;
-pub const WIDTH: f32 = 67.;
+pub const WIDTH: f32 = 73.;
+const PAD_COUNT: usize = 16;
 pub const STEP: f32 = 1. / 120.;
 pub const NAMES: [&str; 4] = ["Roadster", "Tank", "Buggy", "Pickup"];
-pub const PAINT: [u32; 4] = [0xff473b, 0x268bff, 0xffbc19, 0x1ccb91];
+pub const RACERS: usize = 6;
+pub const SCALE: f32 = 4.;
+pub const PAINT: [u32; RACERS] = [0xff473b, 0x268bff, 0xffbc19, 0x1ccb91, 0xc28cff, 0xff81bc];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Power {
@@ -66,6 +70,8 @@ pub struct Track {
     pub length: f32,
     pub pads: Vec<Pad>,
     pub ramps: Vec<f32>,
+    pub hazards: Vec<Hazard>,
+    pub props: Vec<super::scenery::props::Prop>,
 }
 impl Track {
     pub fn new(id: usize) -> Self {
@@ -73,18 +79,26 @@ impl Track {
         let n = corners.len();
         let at = |i: usize| {
             let (x, y) = corners[i % n];
-            vec2(x as f32, y as f32)
+            vec2(x as f32, y as f32) * SCALE
         };
         let mut path = Vec::new();
         let mut distance = vec![0.];
         for i in 0..n {
             let [a, b, c, d] = [i + n - 1, i, i + 1, i + 2].map(at);
-            for j in 0..24 {
-                let t = j as f32 / 24.;
+            for j in 0..48 {
+                let t = j as f32 / 48.;
                 let pt = b + 0.5
                     * t
                     * ((c - a)
                         + t * ((2. * a - 5. * b + 4. * c - d) + t * (-a + 3. * b - 3. * c + d)));
+                // Add a chicane on long straights, leaving the grid and seam straight.
+                let span = c - b;
+                let pt = if i > 0 && i + 1 < n && span.length() > 660. {
+                    let wave = (PI * t).sin().powi(2) * (2. * PI * t).sin();
+                    pt + span.normalize().perp() * wave * 85.
+                } else {
+                    pt
+                };
                 if let Some(&prev) = path.last() {
                     distance.push(distance.last().unwrap() + pt.distance(prev));
                 }
@@ -102,6 +116,8 @@ impl Track {
             length,
             pads: Vec::new(),
             ramps: Vec::new(),
+            hazards: Vec::new(),
+            props: Vec::new(),
         };
         // Prefer straight approaches so the outside edge of a pad stays on the road.
         for (i, fraction) in [0.09, 0.34, 0.59, 0.84].into_iter().enumerate() {
@@ -149,6 +165,24 @@ impl Track {
         for &i in TRACKS[id].jumps {
             track.ramps.push(track.crossings[i] - 55.);
         }
+        // The four original pads mark sector boundaries for the pinball targets.
+        // Place three more between the spring, crossing and lamp bank in each.
+        for i in 0..4 {
+            let start = track.pads[i];
+            let gap = (track.pads[(i + 1) % 4].s - start.s).rem_euclid(length);
+            for (j, fraction) in [0.12, 0.39, 0.88].into_iter().enumerate() {
+                let s = (start.s + gap * fraction) % length;
+                let (p, dir) = track.sample(s);
+                let lane = start.lane * [-0.8, 1., -1.][j];
+                track.pads.push(Pad {
+                    s,
+                    center: p + dir.perp() * lane,
+                    dir,
+                    lane,
+                    power: Power::ALL[(i + id + j + 1) % Power::ALL.len()],
+                });
+            }
+        }
         track
     }
 
@@ -166,7 +200,17 @@ impl Track {
     fn locate(&self, pos: Vec2, progress: f32) -> (f32, Vec2) {
         let mut best = f32::INFINITY;
         let mut found = (progress, pos);
-        for (i, pair) in self.path.windows(2).enumerate() {
+        // Only nearby segments can count towards a lap. Wrap the search
+        // across the start line without scanning the entire enlarged circuit.
+        let start = (progress - 100.).rem_euclid(self.length);
+        let mut i = self
+            .distance
+            .partition_point(|&d| d <= start)
+            .saturating_sub(1)
+            .min(self.path.len() - 2);
+        let mut remaining = 200. + start - self.distance[i];
+        while remaining >= 0. {
+            let pair = &self.path[i..=i + 1];
             let delta = pair[1] - pair[0];
             let t = ((pos - pair[0]).dot(delta) / delta.length_squared()).clamp(0., 1.);
             let point = pair[0] + delta * t;
@@ -179,6 +223,8 @@ impl Track {
                     found = (nearest, point);
                 }
             }
+            remaining -= self.distance[i + 1] - self.distance[i];
+            i = (i + 1) % (self.path.len() - 1);
         }
         found
     }
@@ -190,6 +236,7 @@ pub struct Input {
     pub right: bool,
     pub gas: bool,
     pub brake: bool,
+    pub jump: bool,
     pub direction: Option<Vec2>,
 }
 
@@ -225,10 +272,10 @@ struct Rival {
 }
 
 impl Rival {
-    fn grid(seed: u64, players: usize) -> [Self; 4] {
+    fn grid(seed: u64, players: usize) -> [Self; RACERS] {
         let mut rng = fastrand::Rng::with_seed(seed);
-        let mut ranks = [0.; 4];
-        let count = 4 - players;
+        let mut ranks = [0.; RACERS];
+        let count = RACERS - players;
         for (i, rank) in ranks[players..].iter_mut().enumerate() {
             *rank = if count == 1 {
                 0.
@@ -240,8 +287,8 @@ impl Rival {
         rng.shuffle(&mut ranks[players..]);
         rng.shuffle(&mut lanes[players..]);
         std::array::from_fn(|i| Self {
-            pace: ranks[i] + 0.6 * rng.f32() - 0.3,
-            lane: 22. * lanes[i] + 14. * rng.f32() - 7.,
+            pace: ranks[i] + 0.29 * rng.f32() - 0.145,
+            lane: 22. * lanes[i] + 7. * rng.f32() - 3.5,
             reaction: 0.06 + 0.5 * rng.f32() - 0.055 * ranks[i],
             rhythm: 0.006 + 0.005 * rng.f32(),
             phase: 2. * PI * rng.f32(),
@@ -284,11 +331,43 @@ impl Input {
             } else if self.gas {
                 1.
             } else if auto {
-                0.81
+                0.87
             } else {
                 0.
             },
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Crash {
+    Fall,
+    Explosion,
+}
+
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Coat {
+    pub color: u32,
+    pub amount: f32,
+}
+impl Coat {
+    pub fn over(self, base: u32) -> u32 {
+        let channel = |shift: u32| {
+            let a = ((base >> shift) & 255) as f32;
+            let b = ((self.color >> shift) & 255) as f32;
+            ((a + (b - a) * self.amount).round() as u32) << shift
+        };
+        channel(16) | channel(8) | channel(0)
+    }
+}
+
+pub const TOY_SCALE: f32 = 0.91;
+pub const TOY_TILT: f32 = 0.46;
+pub fn wheel_gauge(model: usize) -> f32 {
+    match model {
+        0 => 12.4,
+        1 => 13.,
+        _ => 14.,
     }
 }
 
@@ -300,7 +379,7 @@ pub struct Driver {
     pub progress: f32,
     power: Option<Power>,
     pub remaining: f32,
-    collected: [usize; 4],
+    collected: [usize; PAD_COUNT],
     pub slide: f32,
     pub height: f32,
     pub vertical_speed: f32,
@@ -312,6 +391,18 @@ pub struct Driver {
     steering: f32,
     pub finish: Option<f32>,
     pub model: usize,
+    pub outside: f32,
+    pub crash: Option<Crash>,
+    pub crash_time: f32,
+    pub wet: f32,
+    pub spray: u32,
+    surface: Option<Surface>,
+    pub paint: [Coat; 4],
+    pub boost: f32,
+    jump_held: bool,
+    jump_delay: f32,
+    bumper_delay: f32,
+    safe_progress: f32,
     stuck: f32,
     best: f32,
 }
@@ -373,7 +464,7 @@ impl Driver {
         &self,
         track: &Track,
         i: usize,
-        grid: &[Driver; 4],
+        grid: &[Driver; RACERS],
         difficulty: Difficulty,
         style: Rival,
     ) -> Controls {
@@ -538,6 +629,133 @@ impl Driver {
         hard
     }
 
+    fn jump(&mut self, pressed: bool) -> bool {
+        self.jump_delay = (self.jump_delay - STEP).max(0.);
+        let start = pressed
+            && !self.jump_held
+            && self.jump_delay == 0.
+            && self.height == 0.
+            && self.vertical_speed <= 0.
+            && self.outside == 0.;
+        self.jump_held = pressed;
+        if start {
+            self.vertical_speed = 275.;
+            self.jump_delay = 1.1;
+        }
+        start
+    }
+
+    fn wreck(&mut self, crash: Crash) {
+        self.crash = Some(crash);
+        self.crash_time = 0.7;
+        self.velocity = Vec2::ZERO;
+        self.outside = 0.;
+        self.height = 0.;
+        self.vertical_speed = 0.;
+        self.power = None;
+        self.boost = 0.;
+        self.wet = 0.;
+        self.surface = None;
+        self.paint = [Coat::default(); 4];
+        self.slide = 0.;
+        self.spin = 0.;
+    }
+
+    fn respawn(&mut self, track: &Track) {
+        self.progress = self.safe_progress;
+        let (pos, dir) = track.sample(self.progress);
+        self.pos = pos;
+        self.angle = dir.to_angle();
+        self.velocity = dir * 50.;
+        self.stuck = 0.;
+        self.best = self.progress;
+        self.crash = None;
+    }
+
+    pub fn yaw(&self) -> f32 {
+        self.angle + self.spin / super::pinball::SPIN_TIME * 2. * PI
+    }
+
+    // Project the four ground contact points with the same transform as the
+    // model. Rear pair first, then front, negative Y before positive Y.
+    fn wheels(&self) -> [Vec2; 4] {
+        let f = Vec2::from_angle(self.yaw());
+        let gauge = wheel_gauge(self.model);
+        let scale = vec2(1., TOY_TILT.cos()) * TOY_SCALE;
+        [(-14., -gauge), (-14., gauge), (14., -gauge), (14., gauge)]
+            .map(|(x, y)| self.pos + f.rotate(vec2(x, y)) * scale)
+    }
+
+    fn contact(&mut self, hazard: Hazard) -> Option<Cue> {
+        if self.height > 0. || self.vertical_speed > 0. {
+            return None;
+        }
+        if let Kind::Area(area) = hazard.kind
+            && let Some(color) = area.residue()
+        {
+            if !matches!(self.power, Some(Power::Grip | Power::Shield))
+                && self.pos.distance_squared(hazard.pos) < 110. * 110.
+            {
+                for (wheel, pos) in self.wheels().into_iter().enumerate() {
+                    if hazard.touches(pos) {
+                        self.paint[wheel] = Coat { color, amount: 1. };
+                        self.surface = Some(area);
+                        if matches!(area, Surface::Coffee | Surface::Juice) {
+                            self.wet = 0.22;
+                            self.spray = if area == Surface::Coffee {
+                                0xd78c50
+                            } else {
+                                0xffcf54
+                            };
+                        }
+                    }
+                }
+            }
+            return None;
+        }
+        if !hazard.touches(self.pos) {
+            return None;
+        }
+        match hazard.kind {
+            Kind::Area(Surface::Dune) => {
+                // Launch on the crest in either travel direction.
+                if (self.pos - hazard.pos).perp_dot(hazard.dir).abs() < 2.
+                    && self.velocity.perp_dot(hazard.dir).abs() > 65.
+                {
+                    self.vertical_speed = 255.;
+                    return Some(Cue::Jump);
+                }
+            }
+            Kind::Area(area) if !matches!(self.power, Some(Power::Grip | Power::Shield)) => {
+                self.surface = Some(area);
+                if area == Surface::Water {
+                    self.spray = 0x9bedff;
+                    self.wet = 0.22;
+                }
+            }
+            Kind::Hole => {
+                // Respawn past the far lip so holding gas cannot loop into the pit.
+                self.safe_progress = self.progress + 54.;
+                self.wreck(Crash::Fall);
+                return Some(Cue::Bump);
+            }
+            Kind::Bumper if self.bumper_delay <= 0. => {
+                let away = (self.pos - hazard.pos)
+                    .try_normalize()
+                    .unwrap_or(hazard.dir.perp());
+                self.launch((away + hazard.dir * 0.75).normalize(), 190., 0.26);
+                self.bumper_delay = 0.65;
+                return Some(Cue::Bump);
+            }
+            Kind::Boost if self.velocity.dot(hazard.dir) > 20. && self.boost <= 0. => {
+                self.boost = 0.95;
+                return Some(Cue::Boost);
+            }
+            _ => {}
+        }
+        None
+    }
+
     fn take_off(&mut self, track: &Track, previous: f32) -> bool {
         if self.height > 0. || self.progress <= previous {
             return false;
@@ -558,6 +776,9 @@ impl Driver {
 
     fn steer(&mut self, controls: Controls) {
         self.steering = controls.steering;
+        self.bumper_delay = (self.bumper_delay - STEP).max(0.);
+        self.wet = (self.wet - STEP).max(0.);
+        self.boost = (self.boost - STEP).max(0.);
         self.remaining = (self.remaining - STEP).max(0.);
         if self.remaining == 0. {
             self.power = None;
@@ -567,6 +788,7 @@ impl Driver {
         self.bonus_time = (self.bonus_time - STEP).max(0.);
         self.attack_delay = (self.attack_delay - STEP).max(0.);
         if self.height > 0. || self.vertical_speed > 0. {
+            self.surface = None;
             // Momentum carries the car off the lip. Allow a small amount of
             // air steering, but no braking or acceleration until touchdown.
             self.vertical_speed -= 840. * STEP;
@@ -593,12 +815,31 @@ impl Driver {
         if self.slide > 0. {
             grip *= 0.16;
         }
+        if self.wet > 0. {
+            grip *= 0.045;
+            handling *= 0.28;
+        }
+        // Contact is refreshed after each physics step. Oil removes steering
+        // only inside the slick, so braking and jumping remain available.
+        let pace = match self.surface.take() {
+            Some(Surface::Oil) => {
+                self.steering = 0.;
+                grip *= 0.05;
+                1.
+            }
+            Some(Surface::Water | Surface::Coffee | Surface::Juice) => 0.63,
+            Some(Surface::Sand) => 0.52,
+            Some(Surface::Paint(_)) => 0.6,
+            Some(Surface::Chalk) => 0.75,
+            Some(Surface::Syrup | Surface::Chocolate) => 0.55,
+            _ => 1.,
+        };
         let forward = Vec2::from_angle(self.angle);
         let speed = forward.dot(self.velocity);
         self.angle += self.steering * handling * STEP * (0.6 + speed.abs() / 125.).min(1.);
         let forward = Vec2::from_angle(self.angle);
-        let turbo = self.power == Some(Power::Turbo);
-        let target = controls.throttle * top * if turbo { 1.48 } else { 1. };
+        let turbo = self.power == Some(Power::Turbo) || self.boost > 0.;
+        let target = controls.throttle * top * pace * if turbo { 1.48 } else { 1. };
         let accel = if controls.throttle < 0. {
             580.
         } else if turbo {
@@ -630,19 +871,28 @@ pub enum Cue {
 pub struct Race {
     pub track: Track,
     pub pinball: Pinball,
-    pub drivers: [Driver; 4],
+    pub drivers: [Driver; RACERS],
     pub time: f32,
     pub players: usize,
     pub difficulty: Difficulty,
-    rivals: [Rival; 4],
+    rivals: [Rival; RACERS],
     pub auto: bool,
     pub cues: Vec<Cue>,
     bump_delay: f32,
-    pub marks: std::collections::VecDeque<(f32, [Vec2; 4])>,
+    pub marks: std::collections::VecDeque<(f32, [Vec2; 4], Option<Coat>)>,
 }
 impl Race {
-    pub fn new(course: usize, players: usize, models: [usize; 4], auto: bool, seed: u64) -> Self {
-        let track = Track::new(course);
+    pub fn new(
+        course: usize,
+        players: usize,
+        models: [usize; RACERS],
+        auto: bool,
+        seed: u64,
+    ) -> Self {
+        let mut track = Track::new(course);
+        let pinball = Pinball::new(&track);
+        track.hazards = Hazard::layout(&track, &pinball, seed);
+        track.props = super::scenery::props::scatter(&track);
         let drivers = std::array::from_fn(|i| {
             let progress = -34. - (i / 2) as f32 * 62.;
             let (p, dir) = track.sample(progress);
@@ -653,7 +903,7 @@ impl Race {
                 progress,
                 power: None,
                 remaining: 0.,
-                collected: [0; 4],
+                collected: [0; PAD_COUNT],
                 slide: 0.,
                 height: 0.,
                 vertical_speed: 0.,
@@ -665,12 +915,24 @@ impl Race {
                 steering: 0.,
                 finish: None,
                 model: models[i],
+                outside: 0.,
+                crash: None,
+                crash_time: 0.,
+                wet: 0.,
+                spray: 0x9bedff,
+                surface: None,
+                paint: [Coat::default(); 4],
+                boost: 0.,
+                jump_held: false,
+                jump_delay: 0.,
+                bumper_delay: 0.,
+                safe_progress: progress,
                 stuck: 0.,
                 best: progress,
             }
         });
         Self {
-            pinball: Pinball::new(&track),
+            pinball,
             track,
             drivers,
             time: -3.,
@@ -683,8 +945,8 @@ impl Race {
             marks: Default::default(),
         }
     }
-    pub fn order(&self) -> [usize; 4] {
-        let mut order = [0, 1, 2, 3];
+    pub fn order(&self) -> [usize; RACERS] {
+        let mut order = std::array::from_fn(|i| i);
         order.sort_by(|&a, &b| {
             let (a, b) = (&self.drivers[a], &self.drivers[b]);
             match (a.finish, b.finish) {
@@ -713,13 +975,36 @@ impl Race {
             return;
         }
         self.bump_delay -= STEP;
-        while self.marks.front().is_some_and(|(t, _)| self.time - t > 2.) {
+        while self
+            .marks
+            .front()
+            .is_some_and(|(t, _, _)| self.time - t > 2.)
+        {
             self.marks.pop_front();
         }
         let grid = self.drivers;
         for (i, d) in self.drivers.iter_mut().enumerate() {
             if d.finish.is_some() {
                 continue;
+            }
+            if d.crash.is_some() {
+                d.crash_time -= STEP;
+                if d.crash_time <= 0. {
+                    d.respawn(&self.track);
+                }
+                continue;
+            }
+            let jump = if i < self.players {
+                inputs[i].jump
+            } else {
+                // CPU drivers jump only if their current line intersects a hole.
+                self.track
+                    .hazards
+                    .iter()
+                    .any(|h| h.kind == Kind::Hole && h.touches(d.pos + d.velocity * 0.32))
+            };
+            if d.jump(jump) && i < self.players {
+                self.cues.push(Cue::Jump);
             }
             let controls = if i >= self.players {
                 let style = self.rivals[i];
@@ -735,48 +1020,83 @@ impl Race {
                 inputs[i].controls(self.auto, d)
             };
             let braking = controls.throttle < 0.;
-            let old = d.pos;
-            let prev = Vec2::from_angle(d.angle);
             d.steer(controls);
-            let dir = Vec2::from_angle(d.angle);
-            if grid[i].height == 0.
-                && (dir.perp_dot(d.velocity).abs() > 36. || (braking && d.velocity.length() > 110.))
-            {
-                for offset in [-10., 10.] {
-                    let wheel =
-                        |p: Vec2, f: Vec2, edge: f32| p - f * 12. + f.perp() * (offset + edge);
-                    self.marks.push_back((
-                        self.time,
-                        [
-                            wheel(old, prev, -1.55),
-                            wheel(old, prev, 1.55),
-                            wheel(d.pos, dir, 1.55),
-                            wheel(d.pos, dir, -1.55),
-                        ],
-                    ));
+            if grid[i].height == 0. && d.height == 0. {
+                let dir = Vec2::from_angle(d.yaw());
+                let skid =
+                    dir.perp_dot(d.velocity).abs() > 36. || (braking && d.velocity.length() > 110.);
+                if skid || d.paint.iter().any(|p| p.amount > 0.) {
+                    let prev = Vec2::from_angle(grid[i].yaw());
+                    // Use only paint already picked up at the start of this
+                    // step. Newly reached spills are sampled after movement.
+                    for (j, (start, end)) in
+                        grid[i].wheels().into_iter().zip(d.wheels()).enumerate()
+                    {
+                        let coat = &mut d.paint[j];
+                        let distance = start.distance(end);
+                        if distance == 0. {
+                            continue;
+                        }
+                        let (width, paint) = if coat.amount > 0. {
+                            let loaded = *coat;
+                            coat.amount = (coat.amount - distance / 220.).max(0.);
+                            (1.5 + 1.5 * loaded.amount, Some(loaded))
+                        } else if skid && j < 2 {
+                            (1.55, None)
+                        } else {
+                            continue;
+                        };
+                        let a = prev.perp() * width;
+                        let b = dir.perp() * width;
+                        self.marks.push_back((
+                            self.time,
+                            [start - a, start + a, end + b, end - b],
+                            paint,
+                        ));
+                    }
                 }
             }
         }
         let mut bump = false;
-        for i in 1..4 {
+        for i in 1..RACERS {
             let (prev, rest) = self.drivers.split_at_mut(i);
             let a = &mut rest[0];
-            if a.finish.is_some() {
+            if a.finish.is_some() || a.crash.is_some() {
                 continue;
             }
-            for b in prev.iter_mut().filter(|d| d.finish.is_none()) {
+            for b in prev
+                .iter_mut()
+                .filter(|d| d.finish.is_none() && d.crash.is_none())
+            {
                 bump |= a.bump(b);
             }
         }
         for (i, d) in self.drivers.iter_mut().enumerate() {
-            if d.finish.is_some() {
+            if d.finish.is_some() || d.crash.is_some() {
                 continue;
             }
             let old_lap = d.lap(&self.track);
             let (progress, center) = self.track.locate(d.pos, d.progress);
             d.progress = progress;
             let offset = d.pos - center;
-            if offset.length() > WIDTH - 11. {
+            let distance = offset.length();
+            if (d.height > 0. || d.outside > 0.) && distance > WIDTH {
+                // A jump clears the rail. No pickups, lap credit or automatic
+                // stuck recovery until the driver actually regains the road.
+                // The table edge is solid even when the track rail is cleared.
+                d.pos = d.pos.clamp(
+                    Vec2::splat(34.),
+                    vec2(1200., 800.) * SCALE - Vec2::splat(34.),
+                );
+                d.outside += STEP;
+                if d.outside + 0.0001 >= 5. {
+                    d.wreck(Crash::Explosion);
+                    if i < self.players {
+                        self.cues.push(Cue::Bump);
+                    }
+                }
+                continue;
+            } else if d.height == 0. && distance > WIDTH - 11. {
                 let n = offset.normalize();
                 d.pos = center + n * (WIDTH - 11.);
                 let impact = d.velocity.dot(n).max(0.);
@@ -792,6 +1112,19 @@ impl Race {
                     let f = Vec2::from_angle(d.angle);
                     d.angle += f.angle_to(if f.dot(dir) > 0. { dir } else { -dir }) * STEP * 5.;
                 }
+            }
+            d.outside = 0.;
+            d.safe_progress = progress;
+            for &hazard in &self.track.hazards {
+                if let Some(cue) = d.contact(hazard) {
+                    if i < self.players {
+                        self.cues.push(cue);
+                    }
+                    break;
+                }
+            }
+            if d.crash.is_some() {
+                continue;
             }
             if d.take_off(&self.track, grid[i].progress) && i < self.players {
                 self.cues.push(Cue::Jump);
@@ -811,12 +1144,7 @@ impl Race {
                 d.stuck += STEP
             }
             if d.stuck > 3. {
-                let (pos, dir) = self.track.sample(progress);
-                d.pos = pos;
-                d.angle = dir.to_angle();
-                d.velocity = dir * 50.;
-                d.stuck = 0.;
-                d.best = progress;
+                d.respawn(&self.track);
             }
             if progress >= self.track.length * LAPS as f32 {
                 d.finish = Some(self.time);
@@ -845,12 +1173,280 @@ impl Race {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn solo() -> Race {
+        let mut race = Race::new(0, 1, [0; RACERS], false, 3);
+        race.time = 0.;
+        for d in &mut race.drivers[1..] {
+            d.finish = Some(0.);
+        }
+        race
+    }
+
+    #[test]
+    fn jump_clears_a_hole_and_holding_does_not_repeat() {
+        for jump in [false, true] {
+            let mut race = solo();
+            let (p, dir) = race.track.sample(0.);
+            race.track.hazards = vec![Hazard {
+                pos: p,
+                dir,
+                s: 0.,
+                kind: Kind::Hole,
+            }];
+            let d = &mut race.drivers[0];
+            d.pos = p - dir * 65.;
+            d.progress = -65.;
+            d.velocity = dir * 205.;
+            let mut inputs = [Input::default(); 4];
+            inputs[0].jump = jump;
+            inputs[0].gas = true;
+            for _ in 0..36 {
+                race.step(&inputs);
+            }
+            let d = race.drivers[0];
+            if jump {
+                assert!(d.height > 36. && d.crash.is_none());
+            } else {
+                assert_eq!(d.crash, Some(Crash::Fall));
+            }
+            for _ in 0..132 {
+                race.step(&inputs);
+            }
+            let d = race.drivers[0];
+            assert!(d.progress > 21. && d.crash.is_none());
+            assert_eq!(d.height, 0.);
+            assert_eq!(
+                race.cues.iter().filter(|&&c| c == Cue::Jump).count(),
+                usize::from(jump)
+            );
+        }
+    }
+
+    #[test]
+    fn leaving_the_road_by_air_gives_five_seconds_to_recover() {
+        for return_early in [true, false] {
+            let mut race = solo();
+            let (p, dir) = race.track.sample(0.);
+            let d = &mut race.drivers[0];
+            d.pos = p + dir.perp() * (WIDTH - 12.);
+            d.angle = dir.perp().to_angle();
+            d.velocity = dir.perp() * 150.;
+            d.progress = 0.;
+            let mut keys = [Input::default(); 4];
+            keys[0].jump = true;
+            for _ in 0..30 {
+                race.step(&keys);
+                if race.drivers[0].outside > 0. {
+                    break;
+                }
+            }
+            assert!(race.drivers[0].outside > 0.);
+            for _ in 0..598 {
+                race.step(&keys);
+            }
+            let d = &mut race.drivers[0];
+            assert!(d.outside > 4.98 && d.crash.is_none());
+            if return_early {
+                d.pos = p;
+            }
+            race.step(&keys);
+            let d = race.drivers[0];
+            assert_eq!(d.outside, 0.);
+            assert_eq!(d.crash, (!return_early).then_some(Crash::Explosion));
+            for _ in 0..90 {
+                race.step(&keys);
+            }
+            let d = race.drivers[0];
+            assert!(d.crash.is_none() && d.pos.distance(race.track.sample(d.progress).0) < WIDTH);
+        }
+    }
+
+    #[test]
+    fn dense_courses_leave_the_grid_and_pickups_clear() {
+        for course in 0..TRACKS.len() {
+            let race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], true, 0);
+            let track = &race.track;
+            println!(
+                "course {course}: {} props, {} hazards and boosts",
+                track.props.len(),
+                track.hazards.len()
+            );
+            assert!(track.props.len() >= 160);
+            assert!(track.hazards.len() >= 40);
+            for &surface in track.location.surfaces() {
+                assert!(track.hazards.iter().any(|h| h.kind == Kind::Area(surface)));
+            }
+            for power in Power::ALL {
+                assert_eq!(track.pads.iter().filter(|p| p.power == power).count(), 4);
+            }
+            for h in &track.hazards {
+                assert!(h.s > 200. && h.s < track.length - 200.);
+                assert!(track.pads.iter().all(|p| p.center.distance(h.pos) > 48.));
+            }
+        }
+    }
+
+    fn patch(pos: Vec2, surface: Surface) -> Hazard {
+        Hazard {
+            kind: Kind::Area(surface),
+            pos,
+            dir: Vec2::Y,
+            s: 0.,
+        }
+    }
+
+    #[test]
+    fn spills_slow_cars_and_oil_locks_steering_only_inside() {
+        let mut car = solo().drivers[0];
+        car.angle = 0.;
+        car.velocity = Vec2::X * 230.;
+        let input = || Controls {
+            steering: 1.,
+            throttle: 1.,
+        };
+        for surface in [
+            Surface::Sand,
+            Surface::Water,
+            Surface::Paint(0xff438b),
+            Surface::Chalk,
+            Surface::Syrup,
+            Surface::Chocolate,
+        ] {
+            let mut d = car;
+            let h = patch(d.pos, surface);
+            assert!(!h.touches(d.pos - Vec2::Y * 55.));
+            d.contact(h);
+            d.steer(Controls {
+                steering: 0.,
+                throttle: 1.,
+            });
+            assert!(d.velocity.length() < 230.);
+        }
+        let oil = patch(car.pos, Surface::Oil);
+        car.contact(oil);
+        car.steer(input());
+        assert_eq!(car.angle, 0.);
+        car.pos += Vec2::X * 60.;
+        car.contact(oil);
+        car.steer(input());
+        assert!(car.angle > 0.);
+    }
+
+    #[test]
+    fn dune_launches_at_speed_and_jumps_bypass_spills() {
+        let mut d = solo().drivers[0];
+        let dune = patch(d.pos, Surface::Dune);
+        assert_eq!(d.contact(dune), None);
+        d.velocity = Vec2::X * 190.;
+        assert_eq!(d.contact(dune), Some(Cue::Jump));
+        assert!(d.vertical_speed > 0.);
+        d.contact(patch(d.pos, Surface::Paint(0xff438b)));
+        assert!(d.paint.iter().all(|p| p.amount == 0.));
+    }
+
+    #[test]
+    fn spilled_drinks_aquaplane_and_only_coat_the_wheels_in_contact() {
+        for area in [Surface::Coffee, Surface::Juice] {
+            let mut d = solo().drivers[0];
+            d.angle = 0.;
+            let h = patch(d.pos + vec2(0., 35.), area);
+            d.contact(h);
+            assert!(d.wet > 0.);
+            for (i, point) in d.wheels().into_iter().enumerate() {
+                assert_eq!(d.paint[i].amount > 0., h.touches(point));
+            }
+            assert_eq!(d.paint[0].amount, 0.);
+            assert_eq!(d.paint[2].amount, 0.);
+            assert!(
+                d.paint
+                    .iter()
+                    .any(|coat| Some(coat.color) == area.residue())
+            );
+        }
+    }
+
+    #[test]
+    fn only_wheels_that_cross_paint_leave_fading_tracks() {
+        let mut r = solo();
+        let color = 0xff438b;
+        let d = &mut r.drivers[0];
+        d.angle = 0.;
+        d.velocity = Vec2::X * 160.;
+        // Graze the pool with only the positive-Y side of the vehicle.
+        let h = patch(d.pos + vec2(51., 35.), Surface::Paint(color));
+        r.track.hazards = vec![h];
+        let mut input = [Input::default(); 4];
+        input[0].gas = true;
+        for _ in 0..60 {
+            r.step(&input);
+            if r.drivers[0].paint[3].amount > 0. {
+                break;
+            }
+        }
+        let d = &r.drivers[0];
+        assert_eq!(d.paint.map(|p| p.amount), [0., 0., 0., 1.]);
+        assert!(r.marks.is_empty());
+        let first = d.wheels()[3];
+        assert!(h.touches(first));
+        r.step(&input);
+        let (_, points, coat) = r.marks[0];
+        assert!(((points[0] + points[1]) * 0.5).distance(first) < 0.001);
+        assert_eq!(coat.unwrap().color, color);
+        for _ in 0..125 {
+            r.step(&input);
+            let paint = r.drivers[0].paint;
+            assert_eq!((paint[0].amount, paint[2].amount), (0., 0.));
+        }
+        let paint = r.drivers[0].paint;
+        assert!(paint[1].amount > paint[3].amount && paint[1].amount < 1.);
+        assert!(r.marks.iter().any(|m| m.2.is_some_and(|c| c.amount < 0.8)));
+        for _ in 0..360 {
+            r.step(&input);
+        }
+        assert!(r.drivers[0].paint.iter().all(|p| p.amount == 0.));
+        assert!(r.marks.iter().all(|m| m.2.is_none()));
+    }
+
+    #[test]
+    fn seeded_obstacles_affect_only_grounded_cars() {
+        let mut race = solo();
+        assert_eq!(
+            race.track.hazards,
+            Hazard::layout(&race.track, &race.pinball, 3)
+        );
+        assert_ne!(
+            race.track.hazards,
+            Hazard::layout(&race.track, &race.pinball, 4)
+        );
+        for kind in [
+            Kind::Area(Surface::Water),
+            Kind::Bumper,
+            Kind::Boost,
+            Kind::Hole,
+        ] {
+            let h = *race.track.hazards.iter().find(|h| h.kind == kind).unwrap();
+            let d = &mut race.drivers[0];
+            d.velocity = h.dir * 130.;
+            d.pos = h.pos;
+            d.height = 12.;
+            assert_eq!(d.contact(h), None);
+            d.height = 0.;
+            let cue = d.contact(h);
+            match kind {
+                Kind::Area(_) => assert!(d.wet > 0.),
+                Kind::Bumper => assert_eq!(cue, Some(Cue::Bump)),
+                Kind::Boost => assert!(d.boost > 0.),
+                Kind::Hole => assert_eq!(d.crash, Some(Crash::Fall)),
+            }
+        }
+    }
+
     #[test]
     fn ramps_launch_once_per_forward_pass_and_land_on_the_road() {
         let mut jumping = 0;
         for (id, course) in TRACKS.iter().enumerate() {
             assert!(TRACKS[..id].iter().all(|c| c.location != course.location));
-            let mut race = Race::new(id, 1, [0; 4], true, 0);
+            let mut race = Race::new(id, 1, [0; RACERS], true, 0);
             jumping += usize::from(!race.track.ramps.is_empty());
             race.time = 0.;
             for d in &mut race.drivers[1..] {
@@ -894,9 +1490,9 @@ mod tests {
     #[test]
     fn touch_driver_can_finish_every_course() {
         for course in 0..TRACKS.len() {
-            let mut race = Race::new(course, 1, [0, 1, 2, 3], false, 0);
+            let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], false, 0);
             let mut inputs = [Input::default(); 4];
-            for tick in 0..120 * 100 {
+            for tick in 0..120 * 400 {
                 // Point along the road eight times per second, without gas or brake.
                 if tick % 15 == 0 {
                     let d = race.drivers[0];
@@ -914,7 +1510,7 @@ mod tests {
 
     #[test]
     fn held_touch_direction_straightens_every_car_and_brake_overrides_gas() {
-        let race = Race::new(0, 1, [0, 1, 2, 3], false, 0);
+        let race = Race::new(0, 1, [0, 1, 2, 3, 1, 0], false, 0);
         for mut d in race.drivers {
             for heading in [Vec2::Y, -Vec2::Y, Vec2::new(-0.7, -0.3), Vec2::X] {
                 let mut input = Input {
@@ -952,7 +1548,7 @@ mod tests {
     #[test]
     fn pads_require_accurate_forward_driving_and_reset_each_lap() {
         for course in 0..TRACKS.len() {
-            let race = Race::new(course, 1, [0, 1, 2, 3], true, 0);
+            let race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], true, 0);
             for pad in &race.track.pads {
                 let mut d = race.drivers[0];
                 d.progress = pad.s;
@@ -982,7 +1578,7 @@ mod tests {
 
     #[test]
     fn hard_side_impacts_move_the_victim_and_respect_powers() {
-        let race = Race::new(0, 2, [0; 4], false, 0);
+        let race = Race::new(0, 2, [0; RACERS], false, 0);
         let travel = |attack, defence| {
             let [mut a, mut b, ..] = race.drivers;
             a.power = attack;
@@ -1011,7 +1607,7 @@ mod tests {
 
     #[test]
     fn computer_steers_into_a_neighbour_but_avoids_shields() {
-        let mut race = Race::new(0, 1, [0, 1, 2, 3], true, 0);
+        let mut race = Race::new(0, 1, [0, 1, 2, 3, 1, 0], true, 0);
         let (pos, dir) = race.track.sample(0.);
         for (i, d) in race.drivers.iter_mut().enumerate().take(2) {
             d.angle = dir.to_angle();
@@ -1025,7 +1621,7 @@ mod tests {
             aggression: 1.,
             ..race.rivals[1]
         };
-        let steer = |grid: &[Driver; 4]| {
+        let steer = |grid: &[Driver; RACERS]| {
             cpu.ai(&race.track, 1, grid, Difficulty::Expert, style)
                 .steering
         };
@@ -1037,11 +1633,11 @@ mod tests {
     #[test]
     fn throttle_alone_cannot_beat_the_field() {
         for (course, info) in TRACKS.iter().enumerate() {
-            let mut race = Race::new(course, 1, [0, 1, 2, 3], true, 0);
+            let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], true, 0);
             let mut keys = [Input::default(); 4];
             keys[0].gas = true;
             let mut impacts = 0;
-            for _ in 0..120 * 75 {
+            for _ in 0..120 * 300 {
                 let old = race.drivers[0].slide;
                 race.step(&keys);
                 if old == 0. && race.drivers[0].slide > 0. {
@@ -1076,10 +1672,10 @@ mod tests {
             let mut frames = 0;
             let mut total = 0.;
             for course in 0..TRACKS.len() {
-                let mut r = Race::new(course, 0, [0, 1, 2, 3], true, 0);
+                let mut r = Race::new(course, 0, [0, 1, 2, 3, 1, 0], true, 0);
                 r.difficulty = difficulty;
                 r.time = 0.;
-                let mut previous = [None; 4];
+                let mut previous = [None; RACERS];
                 for _ in 0..120 * 25 {
                     let before = r.drivers;
                     r.step(&[Input::default(); 4]);
@@ -1125,21 +1721,21 @@ mod tests {
             let a = Rival::grid(25, players);
             assert_eq!(a, Rival::grid(25, players));
             let b = Rival::grid(73, players);
-            for i in players..4 {
+            for i in players..RACERS {
                 assert_ne!(a[i], b[i]);
-                for j in i + 1..4 {
+                for j in i + 1..RACERS {
                     assert!((a[i].lane - a[j].lane).abs() > 0.5);
                     assert!((a[i].pace - a[j].pace).abs() > 0.06);
                 }
             }
         }
-        let mut a = Race::new(0, 4, [0, 1, 2, 3], true, 25);
-        let mut b = Race::new(0, 4, [0, 1, 2, 3], true, 73);
+        let mut a = Race::new(0, 4, [0, 1, 2, 3, 1, 0], true, 25);
+        let mut b = Race::new(0, 4, [0, 1, 2, 3, 1, 0], true, 73);
         for _ in 0..600 {
             a.step(&[Input::default(); 4]);
             b.step(&[Input::default(); 4]);
         }
-        assert_eq!(a.drivers.map(|d| d.pos), b.drivers.map(|d| d.pos));
+        assert_ne!(a.drivers[4].pos, b.drivers[4].pos);
     }
 
     // The same player checks the centre line eight times per second and
@@ -1154,16 +1750,16 @@ mod tests {
             let mut leader = 0.;
             let mut pairs = 0;
             let mut close = 0;
-            let mut leaders = [0; 4];
-            let mut fastest = [[false; 4]; TRACKS.len()];
+            let mut leaders = [0; RACERS];
+            let mut fastest = [[false; RACERS]; TRACKS.len()];
             let mut spread = 0.;
             for run in 0..RUNS {
                 let course = run % TRACKS.len();
-                let mut race = Race::new(course, 1, [0, 1, 2, 3], true, run as u64);
+                let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], true, run as u64);
                 race.difficulty = difficulty;
                 let mut keys = [Input::default(); 4];
                 let mut first = 0.;
-                for tick in 0..120 * 85 {
+                for tick in 0..120 * 340 {
                     if tick % 15 == 0 {
                         let d = race.drivers[0];
                         let target = race.track.sample(d.progress + 70.).0;
@@ -1182,8 +1778,8 @@ mod tests {
                     // Sample pairs within two car lengths every quarter second,
                     // excluding the standing start and any finished drivers.
                     if race.time >= 3. && first == 0. && tick % 30 == 0 {
-                        for i in 1..4 {
-                            for j in i + 1..4 {
+                        for i in 1..RACERS {
+                            for j in i + 1..RACERS {
                                 pairs += 1;
                                 close += usize::from(
                                     race.drivers[i].pos.distance(race.drivers[j].pos) < 72.,
@@ -1242,7 +1838,7 @@ mod tests {
             for shift in 0..4 {
                 let mut race =
                     Race::new(course, 0, std::array::from_fn(|i| (i + shift) % 4), true, 0);
-                for _ in 0..120 * 90 {
+                for _ in 0..120 * 360 {
                     race.step(&[Input::default(); 4]);
                     if race.drivers.iter().all(|d| d.finish.is_some()) {
                         break;
@@ -1250,13 +1846,13 @@ mod tests {
                 }
                 let times = race.drivers.map(|d| d.finish.unwrap_or(0.));
                 println!("{course} {shift} {times:?}");
-                assert!(times.iter().all(|&t| t > 20. && t < 90.));
+                assert!(times.iter().all(|&t| t > 80. && t < 360.));
             }
         }
     }
     #[test]
     fn driving_backwards_over_the_line_never_scores() {
-        let mut r = Race::new(0, 4, [0, 1, 2, 3], false, 0);
+        let mut r = Race::new(0, 4, [0, 1, 2, 3, 1, 0], false, 0);
         let l = r.track.length;
         for (s, previous) in [(-15., 5.), (5., -15.), (l + 5., l - 10.)] {
             let p = r.track.sample(s).0;
@@ -1271,7 +1867,7 @@ mod tests {
             r.step(&inputs);
         }
         assert_eq!(start, r.drivers[0].pos);
-        for _ in 0..190 {
+        for _ in 0..340 {
             r.step(&inputs);
         }
         assert!(

@@ -47,6 +47,11 @@ const VERTEX_BUFFER_BYTES: u64 = 12_000_000;
 
 pub struct Scene {
     vertices: Vec<Vertex>,
+    // Split views share the same world vertices. The HUD follows in screen space.
+    pixels: Vec2,
+    world_end: u32,
+    cameras: Vec<[f32; 3]>,
+    clips: Vec<[u32; 4]>,
     extent: Vec2,
     theme: Theme,
     back_time: Option<f32>,
@@ -64,6 +69,10 @@ impl Scene {
         let mut s = Self {
             vertices: Vec::with_capacity(32000),
             extent: extent(w, h),
+            pixels: vec2(w as f32, h as f32),
+            world_end: 0,
+            cameras: vec![[0., 0., 1.]],
+            clips: Vec::new(),
             theme,
             back_time,
         };
@@ -128,6 +137,10 @@ impl Scene {
         let mut s = Self {
             vertices: Vec::with_capacity(64000),
             extent: extent(w, h),
+            pixels: vec2(w as f32, h as f32),
+            world_end: 0,
+            cameras: vec![[0., 0., 1.]],
+            clips: Vec::new(),
             theme: Theme::Night,
             back_time: None,
         };
@@ -245,6 +258,73 @@ impl Scene {
                 );
             }
         }
+    }
+
+    /// Enlarge the painted circuit and its animated scenery into world units.
+    pub fn scale_table(&mut self, scale: f32, texture_height: f32) {
+        let offset = vec2(600., 400.) * vec2(2., -2.) / self.extent * (scale - 1.);
+        for v in &mut self.vertices {
+            v.position[0] = v.position[0] * scale + offset.x;
+            v.position[1] = v.position[1] * scale + offset.y;
+            v.position[2] = match v.kind {
+                -1 => 0.99,
+                -7 => {
+                    v.uv[1] *= texture_height;
+                    0.95
+                }
+                _ => 0.90,
+            };
+        }
+    }
+
+    pub fn circuit_sprite(&mut self, pos: Vec2, dir: Vec2, source: Vec2, size: Vec2) {
+        self.circuit_sprite_tinted(pos, dir, source, size, |_| [1.; 4]);
+    }
+
+    pub fn circuit_sprite_tinted(
+        &mut self,
+        pos: Vec2,
+        dir: Vec2,
+        source: Vec2,
+        size: Vec2,
+        tint: impl Fn(f32) -> [f32; 4],
+    ) {
+        self.quad(
+            [
+                vec2(-0.5, -0.5),
+                vec2(0.5, -0.5),
+                vec2(0.5, 0.5),
+                vec2(-0.5, 0.5),
+            ]
+            .map(|corner| {
+                let delta = corner * size;
+                let world = pos + dir.rotate(delta);
+                let p = (world - vec2(600., 400.)) * vec2(2., -2.) / self.extent;
+                Vertex {
+                    position: [p.x, p.y, 0.68],
+                    uv: ((source + delta) / vec2(1200., 800.)).into(),
+                    tint: tint(world.y),
+                    kind: -7,
+                }
+            }),
+        );
+    }
+
+    pub fn camera(&mut self, center: Vec2, size: Vec2, focus: Vec2, zoom: f32) {
+        self.world_end = self.vertices.len() as u32;
+        let origin = vec2(600., 400.);
+        let offset = ((center - origin) - (focus - origin) * zoom) * vec2(2., -2.) / self.extent;
+        self.cameras.push([offset.x, offset.y, zoom]);
+        let pixels = self.pixels;
+        let screen = |p: Vec2| {
+            ((0.5 + (p - origin) / self.extent) * pixels)
+                .round()
+                .clamp(Vec2::ZERO, pixels)
+        };
+        let min = screen(center - size * 0.5);
+        let span = screen(center + size * 0.5) - min;
+        self.clips
+            .push([min.x as u32, min.y as u32, span.x as u32, span.y as u32]);
     }
 
     pub fn circuit_piece(&mut self, center: Vec2, size: Vec2) {
@@ -475,6 +555,7 @@ pub struct Gpu {
     atlas: gpu::Texture,
     loaded: Option<Theme>,
     buffer: gpu::Buffer,
+    cameras: gpu::Buffer,
     color: gpu::TextureView,
     depth: gpu::TextureView,
     pub format: gpu::TextureFormat,
@@ -622,7 +703,9 @@ impl Gpu {
             label:None, layout:None,
             vertex:VertexState {module:&shader,entry_point:Some("vs"),compilation_options:Default::default(),
                 buffers:&[VertexBufferLayout {array_stride:std::mem::size_of::<Vertex>() as u64,
-                    step_mode:VertexStepMode::Vertex,attributes:&vertex_attr_array![0=>Float32x3,1=>Float32x2,2=>Float32x4,3=>Sint32]}]},
+                    step_mode:VertexStepMode::Vertex,attributes:&vertex_attr_array![0=>Float32x3,1=>Float32x2,2=>Float32x4,3=>Sint32]},
+                    VertexBufferLayout {array_stride:12, step_mode:VertexStepMode::Instance,
+                        attributes:&vertex_attr_array![4=>Float32x3]}]},
             fragment:Some(FragmentState {module:&shader,entry_point:Some("fs"),compilation_options:Default::default(),
                 targets:&[Some(ColorTargetState {format,blend:Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),write_mask:ColorWrites::ALL})]}),
             primitive:Default::default(),
@@ -671,6 +754,12 @@ impl Gpu {
             usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let cameras = device.create_buffer(&BufferDescriptor {
+            label: Some("Screen and four race cameras"),
+            size: 5 * 12,
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let (color, depth) = targets(&device, w, h, format);
         Self {
             device,
@@ -683,6 +772,7 @@ impl Gpu {
             atlas,
             loaded: None,
             buffer,
+            cameras,
             color,
             depth,
             format,
@@ -794,6 +884,8 @@ impl Gpu {
     }
 
     pub fn render(&self, scene: Scene, view: &gpu::TextureView) {
+        self.queue
+            .write_buffer(&self.cameras, 0, bytemuck::cast_slice(&scene.cameras));
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.queue
             .write_buffer(&self.buffer, 0, bytemuck::cast_slice(&scene.vertices));
@@ -820,7 +912,19 @@ impl Gpu {
             pass.set_pipeline(&self.pipe);
             pass.set_bind_group(0, &self.bindings, &[]);
             pass.set_vertex_buffer(0, self.buffer.slice(..));
-            pass.draw(0..scene.vertices.len() as u32, 0..1);
+            for (i, &[x, y, w, h]) in scene.clips.iter().enumerate() {
+                if w == 0 || h == 0 {
+                    continue;
+                }
+                pass.set_scissor_rect(x, y, w, h);
+                pass.set_vertex_buffer(1, self.cameras.slice((i as u64 + 1) * 12..));
+                pass.draw(0..scene.world_end, 0..1);
+            }
+            if !scene.clips.is_empty() {
+                pass.set_scissor_rect(0, 0, scene.pixels.x as u32, scene.pixels.y as u32);
+            }
+            pass.set_vertex_buffer(1, self.cameras.slice(..));
+            pass.draw(scene.world_end..scene.vertices.len() as u32, 0..1);
         }
         self.queue.submit([encoder.finish()]);
     }
@@ -902,6 +1006,32 @@ mod tests {
     use super::*;
     use crate::solitaire::game::Pile::{Column, Stock};
     use crate::solitaire::play::{FIRST, Play, slot};
+
+    #[test]
+    #[ignore = "needs a graphics adapter"]
+    fn rally_views_are_clipped_and_share_the_world_mesh() {
+        let gpu =
+            futures_lite::future::block_on(Gpu::new(&gpu::Instance::default(), None, 1200, 800));
+        for (mode, count) in [("solo", 1), ("duo", 2), ("trio", 4), ("race", 4)] {
+            let mut rally = crate::racing::Rally::preview(mode, 6, Some(10.));
+            let scene = rally.render(&gpu, 1200, 800);
+            assert_eq!(scene.clips.len(), count);
+            assert_eq!(scene.cameras.len(), count + 1);
+            assert!(scene.fits_vertex_buffer());
+            assert!(scene.world_end > 0 && scene.world_end < scene.vertices.len() as u32);
+            for (i, &[x, y, w, h]) in scene.clips.iter().enumerate() {
+                assert!(w > 0 && h > 0 && x + w <= 1200 && y + h <= 800);
+                for &[a, b, c, d] in &scene.clips[..i] {
+                    assert!(x >= a + c || a >= x + w || y >= b + d || b >= y + h);
+                }
+            }
+            if mode == "trio" {
+                assert!(scene.cameras[4][2] < scene.cameras[1][2]);
+            }
+            let image = gpu.screenshot(scene, 1200, 800);
+            assert!(image.pixel(300, 220).unwrap().alpha() > 0);
+        }
+    }
 
     #[test]
     fn rounded_character_and_acorn_caps_stay_closed_as_they_rotate() {

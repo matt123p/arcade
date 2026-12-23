@@ -3,7 +3,13 @@ use super::{CHROME, CREAM, Mat3, Model, RUBBER, Scene, TAU, Vec2, Vec3, tint, ve
 use crate::racing::pinball::{Kind, Target};
 use crate::racing::race::Driver;
 
-pub(super) fn disc(scene: &mut Scene, center: Vec3, radius: f32, rgb: u32, opacity: f32) {
+pub(in crate::racing) fn disc(
+    scene: &mut Scene,
+    center: Vec3,
+    radius: f32,
+    rgb: u32,
+    opacity: f32,
+) {
     let mut color = tint(rgb, opacity, 0.);
     color[3] = opacity;
     let at = |i| center + (Vec2::from_angle(i as f32 * TAU / 20.) * radius).extend(0.);
@@ -13,7 +19,7 @@ pub(super) fn disc(scene: &mut Scene, center: Vec3, radius: f32, rgb: u32, opaci
 }
 
 pub(super) fn target(scene: &mut Scene, t: &Target) {
-    let origin = t.pos.extend((t.pos.y - 400.) * 0.43);
+    let origin = t.pos.extend((t.pos.y - 1600.) * 0.045);
     let pulse = t.flash * (0.7 + 0.3 * (t.flash * TAU * 2.).cos());
     let color = if t.flash > 0. { t.color } else { 0xffbc25 };
     let r = if t.kind == Kind::Lamp { 9. } else { 19. };

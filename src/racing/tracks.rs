@@ -22,6 +22,8 @@ pub struct Course {
     pub corners: &'static [(i32, i32)],
 }
 
+pub const BEACH_SAND: [u32; 2] = [0xffebaf, 0xefaf61];
+
 pub const TRACKS: &[Course] = &[
     Course {
         name: "Desktop Dash",
@@ -157,7 +159,7 @@ pub const TRACKS: &[Course] = &[
     },
     Course {
         name: "Beach Break",
-        palette: [0xffebaf, 0xefaf61],
+        palette: BEACH_SAND,
         location: Location::Beach,
         jumps: &[1, 2],
         corners: &[

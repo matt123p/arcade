@@ -156,6 +156,12 @@ impl Rally {
             };
             self.act(action);
         } else if self.driving() {
+            // A tap can begin and end between frames, especially on touch.
+            // Consume it on the next physics step even if the key is already up.
+            if matches!(key, Space | Enter) {
+                self.inputs[i].jump |= down;
+                return;
+            }
             let part = usize::from(!wasd);
             let input = if device == Device::Touch {
                 &mut self.inputs[i]
@@ -170,6 +176,7 @@ impl Rally {
                 _ => return,
             }
             if device != Device::Touch {
+                let jump = self.inputs[i].jump;
                 let [a, b] = self.keyboard_input;
                 self.inputs[i] = if self.players == 1 {
                     Input {
@@ -182,6 +189,7 @@ impl Rally {
                 } else {
                     self.keyboard_input[part]
                 };
+                self.inputs[i].jump = jump;
             }
         }
     }
@@ -257,10 +265,11 @@ impl Rally {
                         return self.act(Action::Pause);
                     }
                     self.inputs[i] = Input {
+                        jump: held(2) || held(3),
                         left: held(14),
                         right: held(15),
                         gas: held(0) || held(7) || held(12),
-                        brake: held(1) || held(2) || held(6) || held(13),
+                        brake: held(1) || held(6) || held(13),
                         ..Default::default()
                     };
                 }

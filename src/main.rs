@@ -1040,7 +1040,9 @@ fn preview(file: &str, args: &[String]) {
             let seconds = args.get(2).and_then(|s| s.parse().ok());
             shooter::Patrol::preview(mode, stage, seconds).render(&gpu, 1200, 800)
         }
-        Some(mode @ ("race" | "garage" | "pause" | "results" | "grid")) => {
+        Some(
+            mode @ ("solo" | "duo" | "trio" | "race" | "garage" | "pause" | "results" | "grid"),
+        ) => {
             let course = args
                 .get(1)
                 .and_then(|s| s.parse::<usize>().ok())

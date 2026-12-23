@@ -1,4 +1,5 @@
 //! Paint the surroundings once, then animate small details over the cached board.
+pub mod props;
 use super::{
     race::PAINT,
     tracks::Location,
@@ -522,13 +523,49 @@ fn backseat(c: &mut Canvas, f: &Fonts) {
 
 fn beach(c: &mut Canvas) {
     let mut rng = fastrand::Rng::with_seed(90);
-    for _ in 0..2100 {
+    // Low relief patches in the same wind as the sand crossing the road.
+    let base = c.t;
+    let mut patches: Vec<Vec2> = Vec::new();
+    for _ in 0..390 {
+        let x = rng.f32() * 1200.;
+        let y = rng.f32() * 800.;
+        let phase = rng.f32() * TAU;
+        c.t = base.pre_translate(x, y).pre_rotate(18. * phase.sin());
+        let count = rng.i32(5..13);
+        let center = vec2(x + 1.2 * count as f32, y);
+        if patches
+            .iter()
+            .any(|p| p.distance_squared(center) < 38. * 38.)
+        {
+            continue;
+        }
+        patches.push(center);
+        for i in 0..count {
+            let u = i as f32 / count as f32;
+            let start = 2.45 * i as f32;
+            let length = 5. + (u * TAU * 0.5).sin() * 13.;
+            let ridge = |offset: f32| {
+                std::array::from_fn::<_, 15, _>(|j| {
+                    let v = (j as f32 - 7.) / 7.;
+                    let z = v * length;
+                    (
+                        start + offset + (z * 0.27 + phase + u).sin() + 0.009 * z * z,
+                        z,
+                    )
+                })
+            };
+            c.line(&ridge(0.), 0.88, 0xaf5e27, 17);
+            c.line(&ridge(0.97), 0.85, 0xfff9cc, 56);
+        }
+    }
+    c.t = base;
+    for _ in 0..11500 {
         c.dot(
             rng.f32() * 1200.,
             rng.f32() * 800.,
-            0.4 + rng.f32() * 1.4,
-            0x995131,
-            64,
+            0.25 + rng.f32().powi(3) * 0.8,
+            if rng.bool() { 0xa6592e } else { 0xfff4c0 },
+            66,
         );
     }
     // The sea comes in from the lower left, leaving a strip of wet sand.

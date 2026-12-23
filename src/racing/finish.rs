@@ -90,8 +90,9 @@ pub fn banner(c: &mut Canvas, r: &Rally, f: &Fonts) {
         c.text(&f.sans, "FINISH!", 0., y, 98., col, 2.);
     }
     c.t = old;
-    let order = r.race.order();
-    let places = ["1st", "2nd", "3rd", "4th"];
+    let race = &r.race;
+    let order = race.order();
+    let places = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
     let summary = order
         .iter()
         .enumerate()
@@ -147,7 +148,15 @@ pub fn podium(c: &mut Canvas, r: &Rally, f: &Fonts) {
         c.text(font, &(rank + 1).to_string(), x - 52., name_y, 21., INK, 0.);
         c.text(font, &driver(i, race), x + 21., name_y, 24., PAPER, 0.4);
         if rank == 0 {
-            c.text(font, NAMES[r.models[i]], x, y + 109., 21., GOLD, 0.);
+            c.text(
+                font,
+                NAMES[race.drivers[i].model],
+                x,
+                y + 109.,
+                21.,
+                GOLD,
+                0.,
+            );
         }
     }
     for (x, title) in [
@@ -161,13 +170,13 @@ pub fn podium(c: &mut Canvas, r: &Rally, f: &Fonts) {
     let best = race.drivers.iter().map(|d| d.score).max().unwrap();
     for (rank, &i) in order.iter().enumerate() {
         let d = race.drivers[i];
-        let y = 451. + rank as f32 * 52.;
-        let row = rounded(234., y - 23., 732., 46., 11.);
+        let y = 442. + rank as f32 * 35.;
+        let row = rounded(234., y - 16., 732., 32., 11.);
         c.fill(&row, if rank == 0 { 0x304766 } else { INK }, 241);
         if rank == 0 {
             c.stroke(&row, 1.5, GOLD, 214);
         }
-        c.dot(264., y, 15., PAINT[i], 255);
+        c.dot(264., y, 13., PAINT[i], 255);
         c.text(font, &(rank + 1).to_string(), 264., y, 17., INK, 0.);
         c.label(font, &driver(i, race), 309., y, 20., PAPER);
         c.label(font, NAMES[d.model], 458., y, 19., MUTED);
@@ -242,7 +251,8 @@ pub fn scene(s: &mut Scene, r: &Rally) {
         return;
     }
     let u = t - PODIUM;
-    let order = r.race.order();
+    let race = &r.race;
+    let order = race.order();
     let title = ease(u / 0.4);
     s.overlay_piece(
         [160., 0., 880., 139.],
@@ -261,7 +271,7 @@ pub fn scene(s: &mut Scene, r: &Rally) {
             let i = order[rank];
             models::display_toy(
                 s,
-                r.models[i],
+                race.drivers[i].model,
                 i,
                 vec3(x, y + lift + 3., 859.),
                 yaw + (1. - rise) * 1.18 + 0.18 * (u * 2.3 + rank as f32).sin(),
@@ -275,9 +285,9 @@ pub fn scene(s: &mut Scene, r: &Rally) {
         s.overlay_piece([210., y, 780., h], vec2((1. - show) * 100., 0.), 1., show);
     };
     draw(s, 388., 36., 0.56);
-    for rank in 0..4 {
-        draw(s, 425. + rank as f32 * 52., 52., 0.69 + rank as f32 * 0.14);
+    for rank in 0..super::race::RACERS {
+        draw(s, 425. + rank as f32 * 35., 35., 0.69 + rank as f32 * 0.09);
     }
-    draw(s, 634., 47., 1.26);
+    draw(s, 635., 46., 1.26);
     draw(s, 684., 90., READY - PODIUM - 0.30);
 }

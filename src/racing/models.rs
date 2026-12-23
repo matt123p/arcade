@@ -1,7 +1,7 @@
 //! Moulded toy parts, modelled in local coordinates with the nose along +X.
 mod animals;
-mod pinball;
-use super::race::{Driver, PAINT};
+pub(super) mod pinball;
+use super::race::{Coat, Driver, PAINT, TOY_SCALE, TOY_TILT, WIDTH, wheel_gauge};
 use crate::render::Scene;
 use glam::{Mat3, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::TAU;
@@ -14,12 +14,15 @@ const CREAM: u32 = 0xfff9d9;
 
 use crate::model::{Model, tint};
 impl Model<'_> {
-    fn wheels(&mut self, large: bool, spin: f32) {
-        let (r, y) = if large { (8., 14.) } else { (6.2, 12.4) };
-        for x in [-14., 14.] {
-            for side in [-1., 1.] {
+    fn wheels(&mut self, kind: usize, spin: f32, paint: [Coat; 4]) {
+        let large = kind >= 2;
+        let r = if large { 8. } else { 6.2 };
+        let y = wheel_gauge(kind);
+        for (axle, x) in [-14., 14.].into_iter().enumerate() {
+            for (i, side) in [-1., 1.].into_iter().enumerate() {
+                let paint = paint[axle * 2 + i];
                 let axis = Vec3::Y * side;
-                self.drum([x, y * side, r], r, 7., axis, RUBBER);
+                self.drum([x, y * side, r], r, 7., axis, paint.over(RUBBER));
                 self.drum([x, (y + 3.6) * side, r], r * 0.65, 0.6, axis, CHROME);
                 self.drum([x, (y + 4.) * side, r], r * 0.43, 0.5, axis, DARK);
                 self.drum([x, (y + 4.4) * side, r], r * 0.23, 0.55, axis, CREAM);
@@ -30,7 +33,7 @@ impl Model<'_> {
                             [x + 7.6 * a.cos(), y * side, r + 7.6 * a.sin()],
                             [2., 7.4, 2.],
                             0.42,
-                            DARK,
+                            paint.over(DARK),
                         );
                     }
                 }
@@ -38,17 +41,17 @@ impl Model<'_> {
         }
     }
 
-    fn toy(&mut self, kind: usize, c: u32, spin: f32) {
+    fn toy(&mut self, kind: usize, c: u32, spin: f32, paint: [Coat; 4]) {
         self.body([0., 0., 5.], [43., 23., 5.], 2., RUBBER);
         if kind == 1 {
-            for side in [-1., 1.] {
+            for (i, side) in [-1., 1.].into_iter().enumerate() {
                 self.body([0., 13. * side, 6.], [46., 8., 12.], 3.8, RUBBER);
                 for j in -5..=5 {
                     self.body(
                         [j as f32 * 3.8, 13. * side, 12.],
                         [2.6, 8.2, 1.2],
                         0.4,
-                        DARK,
+                        paint[i + if j > 0 { 2 } else { 0 }].over(DARK),
                     );
                 }
                 for j in -2..=2 {
@@ -71,7 +74,7 @@ impl Model<'_> {
         }
         let tall = kind >= 2;
         let z = if tall { 12. } else { 9. };
-        self.wheels(tall, spin);
+        self.wheels(kind, spin, paint);
         self.body([0., 0., z], [46., if tall { 23. } else { 26. }, 9.], 3., c);
         self.body([23., 0., z - 2.], [2., 21., 3.], 0.8, CHROME);
         self.body([23., 0., z + 0.5], [1., 10., 2.], 0., RUBBER);
@@ -121,18 +124,18 @@ impl Model<'_> {
 }
 
 pub fn racing_toy(scene: &mut Scene, d: &Driver, player: usize, scale: f32) {
-    let yaw = d.angle + d.spin / super::pinball::SPIN_TIME * TAU;
-    let matrix = Mat3::from_rotation_x(0.46) * Mat3::from_rotation_z(yaw) * (0.91 * scale);
-    let origin = d.pos.extend((d.pos.y - 400.) * 0.43);
+    let yaw = d.yaw();
+    let matrix = Mat3::from_rotation_x(TOY_TILT) * Mat3::from_rotation_z(yaw) * (TOY_SCALE * scale);
+    let origin = d.pos.extend((d.pos.y - 1600.) * 0.045);
     shadow(scene, origin, matrix, d.height);
     let mut m = Model {
         scene,
         origin: origin + vec3(0., -d.height * 0.64, d.height),
         matrix: matrix
             * Mat3::from_rotation_y(-d.vertical_speed * 0.0012)
-            * (1. + d.height * 0.004),
+            * (1. + d.height * 0.012),
     };
-    m.toy(d.model, PAINT[player], d.progress / 7.);
+    m.toy(d.model, PAINT[player], d.progress / 7., d.paint);
 }
 
 pub fn vehicle(
@@ -163,7 +166,7 @@ pub(super) fn display_toy(
         origin,
         matrix,
     }
-    .toy(kind, PAINT[player], spin);
+    .toy(kind, PAINT[player], spin, [Coat::default(); 4]);
 }
 
 fn shadow(scene: &mut Scene, origin: Vec3, matrix: Mat3, height: f32) {
@@ -200,10 +203,13 @@ pub fn pointer(s: &mut Scene, pos: Vec2, id: usize, below: bool) {
 
 // The flat road is behind the meshes. Keep tyre marks just below the contact shadows.
 pub fn trackside(scene: &mut Scene, race: &super::race::Race) {
-    for (time, points) in &race.marks {
+    for (time, points, paint) in &race.marks {
         let alpha = 0.49 * (1. - (race.time - time) / 2.);
-        let color = [0.035 * alpha, 0.055 * alpha, 0.1 * alpha, alpha];
-        let [a, b, c, d] = points.map(|p| p.extend((p.y - 400.) * 0.43 - 12.));
+        let color = match paint {
+            Some(coat) => crate::model::color(coat.color, coat.amount * (alpha * 4.).min(1.)),
+            None => [0.035 * alpha, 0.055 * alpha, 0.1 * alpha, alpha],
+        };
+        let [a, b, c, d] = points.map(|p| p.extend((p.y - 1600.) * 0.045 - 12.));
         scene.triangle([a, b, c], color);
         scene.triangle([a, c, d], color);
     }
@@ -214,27 +220,30 @@ pub fn trackside(scene: &mut Scene, race: &super::race::Race) {
         animals::draw(scene, crossing);
     }
     // Plastic cones next to the braking zones.
-    for pad in &race.track.pads {
+    for pad in race.track.pads.iter().take(4) {
         let s = pad.s;
         let mut previous = None;
         for i in 0..3 {
             let (p, dir) = race.track.sample(s + 84. + i as f32 * 27.);
             let side = dir.perp_dot(race.track.sample(s + 140.).1).signum();
-            let p = p + dir.perp() * side * 84.;
-            if !(98. ..734.).contains(&p.y)
-                || previous.is_some_and(|last| p.distance(last) < 23.)
+            let p = p + dir.perp() * side * (WIDTH + 18.);
+            if previous.is_some_and(|last| p.distance(last) < 23.)
+                || race.track.hazards.iter().any(|h| {
+                    matches!(h.kind, super::hazards::Kind::Area(_))
+                        && (h.pos + h.dir * 65.).distance_squared(p) < 55. * 55.
+                })
                 || race
                     .track
                     .path
                     .iter()
-                    .any(|pt| pt.distance_squared(p) < 81. * 81.)
+                    .any(|pt| pt.distance_squared(p) < (WIDTH + 14.).powi(2))
             {
                 continue;
             }
             previous = Some(p);
             let mut m = Model {
                 scene,
-                origin: p.extend((p.y - 400.) * 0.43),
+                origin: p.extend((p.y - 1600.) * 0.045),
                 matrix: Mat3::from_rotation_x(0.46) * Mat3::from_rotation_z(dir.to_angle()),
             };
             m.body([2., 3., 0.], [19., 19., 2.], 3., 0x563539);
@@ -248,7 +257,7 @@ pub fn trackside(scene: &mut Scene, race: &super::race::Race) {
 
 // A coloured arc under the toy drains as the pickup expires.
 pub fn effect(scene: &mut Scene, d: &Driver) {
-    let center = d.pos.extend((d.pos.y - 400.) * 0.43 - 6.);
+    let center = d.pos.extend((d.pos.y - 1600.) * 0.045 - 6.);
     if let Some(power) = d.power() {
         let fraction = d.remaining / power.duration();
         let point = |step: f32, r: f32| {
@@ -265,6 +274,24 @@ pub fn effect(scene: &mut Scene, d: &Driver) {
             let [p, q, r, s] = [point(a, 25.), point(a, 28.), point(b, 28.), point(b, 25.)];
             scene.triangle([p, q, r], color);
             scene.triangle([p, r, s], color);
+        }
+    }
+    if d.wet > 0. && d.height == 0. {
+        let forward = Vec2::from_angle(d.angle);
+        let intensity = (d.wet * 4.).min(1.) * (d.velocity.length() / 120.).min(1.);
+        for side in [-1., 1.] {
+            for j in 0..7 {
+                let age = (d.progress / 46. + j as f32 / 7.).rem_euclid(1.);
+                let pos = d.pos - forward * (14. + age * 39.)
+                    + forward.perp() * side * (9. + age * (10. + (j % 3) as f32 * 5.));
+                pinball::disc(
+                    scene,
+                    pos.extend(center.z + 4.),
+                    3. - age * 1.7,
+                    d.spray,
+                    intensity * (1. - age),
+                );
+            }
         }
     }
     if d.slide > 0. {
@@ -287,4 +314,20 @@ pub fn effect(scene: &mut Scene, d: &Driver) {
 
 pub fn bonus(scene: &mut Scene, d: &Driver, below: bool) {
     pinball::points(scene, d, below);
+}
+
+pub fn wreck(s: &mut Scene, d: &Driver, i: usize, crash: super::race::Crash) {
+    let t = 1. - d.crash_time / 0.7;
+    if crash == super::race::Crash::Fall {
+        let mut car = *d;
+        car.angle += t * TAU;
+        racing_toy(s, &car, i, (1. - t * 1.6).max(0.));
+        return;
+    }
+    for j in 0..24 {
+        let dir = Vec2::from_angle(j as f32 * 2.4);
+        let p = d.pos + dir * t * (45. + (j % 5) as f32 * 17.);
+        let shade = [0xff5a19, 0xffda65, 0xfff5ce, PAINT[i]][j % 4];
+        pinball::disc(s, p.extend(120.), (1. - t) * 17., shade, 1. - t);
+    }
 }

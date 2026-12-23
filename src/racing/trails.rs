@@ -45,6 +45,15 @@ pub struct Trail {
 }
 
 impl Trail {
+    pub fn scaled(self, scale: f32) -> Self {
+        Self {
+            anchor: self.anchor * scale,
+            bend: self.bend * scale,
+            approach: self.approach * scale,
+            ..self
+        }
+    }
+
     pub fn kerb(self, center: Vec2, normal: Vec2) -> Vec2 {
         center + normal * (self.approach - center).dot(normal).signum() * 88.
     }

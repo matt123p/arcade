@@ -1,4 +1,6 @@
 mod controls;
+mod hazards;
+mod views;
 pub(crate) use controls::Devices;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use controls::Pad;
@@ -51,7 +53,7 @@ pub struct Rally {
     stage: Stage,
     players: usize,
     models: [usize; 4],
-    cpu_models: [usize; 4],
+    cpu_models: [usize; RACERS],
     devices: Devices,
     setup: Setup,
     seats: [Device; 4],
@@ -168,7 +170,7 @@ impl Rally {
             course: 0,
             auto: true,
             difficulty: Difficulty::default(),
-            race: Race::new(0, 1, models, true, 0),
+            race: Race::new(0, 1, [0, 1, 2, 3, 1, 0], true, 0),
             inputs: Default::default(),
             remainder: 0.,
             hover: None,
@@ -183,7 +185,7 @@ impl Rally {
     pub fn preview(mode: &str, course: usize, seconds: Option<f32>) -> Self {
         let mut r = Self::new();
         r.course = course;
-        r.cpu_models = [0, 1, 2, 3];
+        r.cpu_models = [0, 1, 2, 3, 1, 0];
         if mode == "garage" {
             r.devices(Devices {
                 pads: [Some(Pad::default()), None, None, None],
@@ -199,10 +201,10 @@ impl Rally {
             r.start_race(0);
             if mode != "grid" {
                 let steps = if mode == "results" {
-                    90 * 120
+                    360 * 120
                 } else {
                     seconds.map_or(1030, |s| {
-                        ((s.clamp(0., 87.) - r.race.time) / STEP).round() as usize
+                        ((s.clamp(0., 357.) - r.race.time) / STEP).round() as usize
                     })
                 };
                 for _ in 0..steps {
@@ -212,9 +214,14 @@ impl Rally {
                     }
                 }
             }
-            r.players = 4;
+            r.players = match mode {
+                "solo" => 1,
+                "duo" => 2,
+                "trio" => 3,
+                _ => 4,
+            };
             r.seats = [Device::Wasd, Device::Arrows, Device::Pad(0), Device::Pad(1)];
-            r.race.players = 4;
+            r.race.players = r.players;
             if mode == "results" {
                 r.time = seconds.unwrap_or(6.).clamp(0., 10.);
                 r.stage = if r.time < finish::READY {
@@ -229,7 +236,7 @@ impl Rally {
         }
         r
     }
-    fn grid_models(&self) -> [usize; 4] {
+    fn grid_models(&self) -> [usize; RACERS] {
         std::array::from_fn(|i| {
             if i < self.players {
                 self.models[i]
@@ -276,7 +283,7 @@ impl Rally {
             (Stage::Garage, Digit4) => Count(4),
             (Stage::Garage, KeyT) if !self.touch_driver() => Auto,
             (Stage::Garage, Tab) => Devices,
-            (Stage::Garage, KeyR) if self.players < 4 => Rivals,
+            (Stage::Garage, KeyR) => Rivals,
             (Stage::Pause | Stage::Driving, Escape | KeyP) => Pause,
             (Stage::Pause, Enter | Space) => Pause,
             (Stage::Pause | Stage::Results, KeyR) => Start,
@@ -420,6 +427,11 @@ impl Rally {
             self.remainder += dt;
             while self.remainder >= STEP {
                 self.race.step(&self.inputs);
+                for (seat, input) in self.seats.iter().zip(&mut self.inputs) {
+                    if !matches!(seat, Device::Pad(_)) {
+                        input.jump = false;
+                    }
+                }
                 self.remainder -= STEP;
                 if self.race.complete() {
                     self.stage = Stage::Finish;
@@ -480,9 +492,9 @@ impl Rally {
                     &mut s,
                     model,
                     i,
-                    glam::vec2(204. + 264. * i as f32, 363.),
+                    glam::vec2(ui::car_x(i), 360.),
                     0.56 + 0.23 * (self.time * 1.4 + i as f32).sin(),
-                    2.95,
+                    2.3,
                     self.time,
                 );
             }
@@ -498,22 +510,28 @@ impl Rally {
                 TRACKS[self.course].location,
                 self.race.time + elapsed,
             );
+            s.scale_table(SCALE, desk::BOARD_HEIGHT / 800.);
+            desk::markings(&mut s, &self.race.track);
             models::trackside(&mut s, &self.race);
             for (i, d) in self.race.drivers.iter().enumerate() {
                 if ending || d.finish.is_some() {
                     finish::coast(&mut s, &self.race, i, elapsed);
                     continue;
                 }
+                if let Some(crash) = d.crash {
+                    models::wreck(&mut s, d, i, crash);
+                    continue;
+                }
                 models::effect(&mut s, d);
                 let pos = d.pos - Vec2::Y * d.height * 0.64;
-                if d.power() == Some(race::Power::Turbo) {
+                if d.power() == Some(race::Power::Turbo) || d.boost > 0. {
                     let f = Vec2::from_angle(d.angle);
                     for v in [-1., 1.] {
                         let tip = pos + f.perp() * v * 9. - f * 17.;
                         let length = 24. + 9. * (self.time * 41.).sin();
                         s.triangle(
                             [tip - f.perp() * 4., tip + f.perp() * 4., tip - f * length]
-                                .map(|p| p.extend((d.pos.y - 400.) * 0.43 + d.height)),
+                                .map(|p| p.extend((d.pos.y - 1600.) * 0.045 + d.height)),
                             [0.31, 1., 0.92, 1.],
                         );
                     }
@@ -521,15 +539,16 @@ impl Rally {
                 models::racing_toy(&mut s, d, i, 1.);
                 if i < self.players {
                     let above = pos - glam::vec2(0., 36.);
-                    let below = pos.y < 132.
-                        || (d.pos.y < 690.
-                            && self.race.drivers.iter().any(|other| {
-                                other.finish.is_none() && other.pos.distance(above) < 31.
-                            }));
+                    let below = self
+                        .race
+                        .drivers
+                        .iter()
+                        .any(|other| other.finish.is_none() && other.pos.distance(above) < 31.);
                     models::pointer(&mut s, pos, i, below);
-                    models::bonus(&mut s, d, d.pos.y < 161. || (d.pos.y < 673. && !below));
+                    models::bonus(&mut s, d, !below);
                 }
             }
+            views::draw(&mut s, self, ending);
             if ending {
                 finish::scene(&mut s, self);
             } else {
@@ -615,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn rivals_selector_applies_to_restart_and_skips_all_human_games() {
+    fn rivals_selector_applies_to_restart_and_four_players() {
         let mut r = Rally::new();
         assert_eq!(r.difficulty, Difficulty::Sport);
         click(&mut r, 969., 169.);
@@ -631,7 +650,7 @@ mod tests {
         r.devices(pads(2, true));
         r.key(Digit4, true);
         click(&mut r, 969., 169.);
-        assert_eq!(r.difficulty, Difficulty::Relaxed);
+        assert_eq!(r.difficulty, Difficulty::Sport);
     }
 
     fn pads(count: usize, keyboard: bool) -> Devices {
@@ -654,8 +673,8 @@ mod tests {
         r.key(Enter, true);
         assert!(r.garage());
         assert_eq!(r.models[0], 0);
-        click(&mut r, 292., 425.);
-        click(&mut r, 556., 425.);
+        click(&mut r, ui::car_x(0) + 65., 425.);
+        click(&mut r, ui::car_x(1) + 65., 425.);
         assert_eq!(r.models, [1, 1, 2, 3]);
         click(&mut r, 940., 602.);
         assert!(r.driving());
@@ -667,9 +686,41 @@ mod tests {
         touch.stick = Vec2::new(0.1, 0.1);
         r.devices(touch);
         assert_eq!(r.inputs[0].direction, None);
-        for i in 1..4 {
+        for i in 1..RACERS {
             assert_eq!(r.race.drivers[i].model, r.cpu_models[i]);
         }
+    }
+
+    #[test]
+    fn independent_jump_taps_survive_until_the_next_step() {
+        let mut r = Rally::new();
+        r.key(Digit2, true);
+        r.key(KeyW, true);
+        r.key(ArrowUp, true);
+        r.race.time = 0.;
+        r.key(Space, true);
+        r.key(Space, false);
+        r.key(KeyW, true);
+        r.tick(0.05, None);
+        assert!(r.race.drivers[0].height > 0.);
+        assert_eq!(r.race.drivers[1].height, 0.);
+        r.key(Enter, true);
+        r.key(Enter, false);
+        r.tick(0.05, None);
+        assert!(r.race.drivers[1].height > 0.);
+        assert!(!r.inputs[0].jump && !r.inputs[1].jump);
+
+        let mut r = Rally::new();
+        let mut devices = pads(4, false);
+        r.devices(devices);
+        r.act(Action::Count(4));
+        r.act(Action::Start);
+        r.race.time = 0.;
+        devices.pads[3].as_mut().unwrap().buttons = 1 << 2;
+        r.devices(devices);
+        r.tick(0.05, None);
+        assert!(r.race.drivers[3].height > 0.);
+        assert!(r.race.drivers[..3].iter().all(|d| d.height == 0.));
     }
 
     #[test]
@@ -789,7 +840,7 @@ mod tests {
         for n in 1..=2 {
             let mut r = Rally::new();
             click(&mut r, 502. + 65. * (n - 1) as f32, 169.);
-            click(&mut r, 292., 425.);
+            click(&mut r, ui::car_x(0) + 65., 425.);
             assert_eq!(r.models[0], 0);
             r.key(KeyD, true);
             click(&mut r, 414., 602.);

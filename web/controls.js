@@ -7,7 +7,7 @@ const layouts = {
   cards: [['Select', 'Click'], ['Draw', 'Space'], ['Undo', 'KeyZ']],
   garage: [['Ready', 'Space']],
   race: [['Start', 'Space']],
-  driving: [['Brake', 'ArrowDown']],
+  driving: [['Jump', 'Space'], ['Brake', 'ArrowDown']],
   paused: [['Resume', 'Enter']],
   resume: [['Resume', 'Enter']],
   'board-paused': [['Resume', 'Enter']],
@@ -137,8 +137,8 @@ export function installControls(canvas, rallyDevices) {
     if (mode === 'garage') buttons[3].textContent = 'Back';
     buttons[0].classList.toggle('solo', actions.length === 1);
     document.querySelector('#bindings').textContent = mode === 'driving' ?
-      (canvas.dataset.rallyTouch === 'on' ? 'Point to drive · Release to coast · Hold Brake to reverse' :
-        'Stick · Steer    A / RT · Gas    B / LT · Brake    Start · Pause') :
+      (canvas.dataset.rallyTouch === 'on' ? 'Point to drive · Release to coast · Jump over hazards · Hold Brake to reverse' :
+        'Stick · Steer    A / RT · Gas    B / LT · Brake    X / Y · Jump    Start · Pause') :
       mode === 'garage' ?
       '← / → · Car     ↑ / ↓ · Players\nA · Ready     B · Back     Y · Devices\nShoulders · Course' : actions.map(([name], i) =>
       ['A', 'X', 'Y'][i] + ' · ' + name).join('    ') + '\nB · Back    Start · Pause / resume';

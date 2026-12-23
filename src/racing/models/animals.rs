@@ -34,7 +34,7 @@ impl Model<'_> {
 }
 
 fn ground(p: Vec2) -> Vec3 {
-    p.extend((p.y - 400.) * 0.43)
+    p.extend((p.y - 1600.) * 0.045)
 }
 
 // Keep the trail on the prop side of the kerb and below the animal's feet.

@@ -1,6 +1,6 @@
 //! Shared pinball targets. Each toy can light each target once per lap.
 use super::{
-    race::{Cue, Driver, STEP, Track},
+    race::{Cue, Driver, RACERS, SCALE, STEP, Track},
     tracks::Location,
     trails::Trail,
 };
@@ -27,8 +27,8 @@ pub struct Target {
     pub pos: Vec2,
     pub flash: f32,
     pub color: u32,
-    inside: [bool; 4],
-    scored: [usize; 4],
+    inside: [bool; RACERS],
+    scored: [usize; RACERS],
     inward: Vec2,
 }
 
@@ -40,8 +40,8 @@ impl Target {
             pos: point + dir.perp() * lane,
             flash: 0.,
             color: 0xffef77,
-            inside: [false; 4],
-            scored: [0; 4],
+            inside: [false; RACERS],
+            scored: [0; RACERS],
             inward: -dir.perp() * lane.signum(),
         }
     }
@@ -60,12 +60,12 @@ pub struct Crossing {
     center: Vec2,
     kerb: Vec2,
     returning: bool,
-    hit: [bool; 4],
+    hit: [bool; RACERS],
 }
 impl Crossing {
     fn new(track: &Track, route: usize, returning: bool) -> Self {
         let location = track.location;
-        let trail = location.trails()[route];
+        let trail = location.trails()[route].scaled(SCALE);
         let (center, tangent) = track.sample(track.crossings[route]);
         Self {
             location,
@@ -75,7 +75,7 @@ impl Crossing {
             center,
             kerb: trail.kerb(center, tangent.perp()),
             returning,
-            hit: [false; 4],
+            hit: [false; RACERS],
         }
     }
 
@@ -165,7 +165,7 @@ impl Pinball {
         }
     }
 
-    fn animals(&mut self, track: &Track, time: f32, drivers: &[Driver; 4]) {
+    fn animals(&mut self, track: &Track, time: f32, drivers: &[Driver; RACERS]) {
         if let Some(c) = &mut self.crossing {
             c.age += STEP;
             c.hop = (c.hop - STEP).max(0.);
@@ -204,7 +204,7 @@ impl Pinball {
         &mut self,
         track: &Track,
         time: f32,
-        drivers: &mut [Driver; 4],
+        drivers: &mut [Driver; RACERS],
         players: usize,
         cues: &mut Vec<Cue>,
     ) {
@@ -213,7 +213,7 @@ impl Pinball {
             target.flash = (target.flash - STEP / FLASH).max(0.);
         }
         for (i, d) in drivers.iter_mut().enumerate() {
-            if d.finish.is_some() || d.height > 0. {
+            if d.finish.is_some() || d.height > 0. || d.crash.is_some() || d.outside > 0. {
                 continue;
             }
             let lap = d.lap(track);
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn lamps_flash_and_pay_each_driver_once_per_lap() {
-        let mut r = Race::new(0, 4, [0; 4], true, 0);
+        let mut r = Race::new(0, 4, [0; RACERS], true, 0);
         let pos = r.pinball.targets[1].pos;
         r.drivers[0].pos = pos;
         r.drivers[1].pos = pos;
@@ -303,7 +303,10 @@ mod tests {
             targets(&mut r);
         }
         assert_eq!(r.pinball.targets[1].flash, 0.);
-        assert_eq!(r.drivers.map(|d| d.score), [LAMP_POINTS, LAMP_POINTS, 0, 0]);
+        assert_eq!(
+            r.drivers.map(|d| d.score),
+            [LAMP_POINTS, LAMP_POINTS, 0, 0, 0, 0]
+        );
         for lap in 0..=1 {
             r.drivers[0].pos = Vec2::ZERO;
             targets(&mut r);
@@ -317,7 +320,7 @@ mod tests {
     #[test]
     fn springs_deflect_at_different_angles_and_do_not_continuously_fire() {
         let hit = |t| {
-            let mut r = Race::new(0, 1, [0; 4], false, 0);
+            let mut r = Race::new(0, 1, [0; RACERS], false, 0);
             let bumper = &r.pinball.targets[0];
             let inward = bumper.inward;
             r.drivers[0].pos = bumper.pos + inward * 24.;
@@ -336,7 +339,7 @@ mod tests {
 
     #[test]
     fn animal_hops_and_keeps_crossing_after_a_hit() {
-        let mut r = Race::new(0, 1, [0; 4], true, 0);
+        let mut r = Race::new(0, 1, [0; RACERS], true, 0);
         r.time = 1.;
         r.drivers[0].progress = r.track.crossings[0] - 225.;
         r.drivers[0].velocity = Vec2::X * 170.;
@@ -364,7 +367,7 @@ mod tests {
     #[test]
     fn trails_return_to_their_props_and_stay_off_the_road_until_the_kerb() {
         for course in 0..TRACKS.len() {
-            let r = Race::new(course, 0, [0, 1, 2, 3], true, 0);
+            let r = Race::new(course, 0, [0, 1, 2, 3, 1, 0], true, 0);
             for route in 0..r.track.crossings.len() {
                 let out = Crossing::new(&r.track, route, false);
                 let back = Crossing::new(&r.track, route, true);
@@ -390,7 +393,7 @@ mod tests {
 
     #[test]
     fn animals_at_props_and_airborne_drivers_cannot_trigger_hits() {
-        let mut r = Race::new(0, 1, [0; 4], true, 0);
+        let mut r = Race::new(0, 1, [0; RACERS], true, 0);
         let mut c = Crossing::new(&r.track, 0, false);
         c.age = EMERGE;
         r.drivers[0].pos = c.pos();
@@ -409,7 +412,7 @@ mod tests {
     #[test]
     fn all_tracks_have_reachable_targets_and_crossings() {
         for course in 0..TRACKS.len() {
-            let mut r = Race::new(course, 0, [0, 1, 2, 3], true, 0);
+            let mut r = Race::new(course, 0, [0, 1, 2, 3, 1, 0], true, 0);
             for target in &r.pinball.targets {
                 assert!(r.track.path.iter().any(|p| p.distance(target.pos) < 50.));
                 assert!(
@@ -420,7 +423,7 @@ mod tests {
                 );
             }
             let mut seen = Vec::new();
-            for _ in 0..120 * 60 {
+            for _ in 0..120 * 240 {
                 r.step(&[Input::default(); 4]);
                 if let Some(c) = &r.pinball.crossing
                     && c.active()
