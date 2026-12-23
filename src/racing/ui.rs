@@ -43,19 +43,7 @@ fn buttons(r: &Rally) -> Vec<Button> {
             }
             add(Track(TRACKS.len() - 1), 120., 602., 52., "‹");
             add(Track(1), 414., 602., 52., "›");
-            if !r.touch_driver() {
-                add(
-                    Auto,
-                    602.,
-                    602.,
-                    212.,
-                    if r.auto {
-                        "Auto gas on"
-                    } else {
-                        "Auto gas off"
-                    },
-                );
-            } else {
+            if r.touch_driver() {
                 add(Vehicle(0, NAMES.len() - 1), car_x(0) - 65., 425., 37., "‹");
                 add(Vehicle(0, 1), car_x(0) + 65., 425., 37., "›");
                 add(Ready(0), 940., 602., 304., "Ready");
@@ -80,6 +68,17 @@ fn buttons(r: &Rally) -> Vec<Button> {
     }
     out
 }
+pub(super) fn pause_step(r: &Rally, direction: isize) -> Action {
+    let items = buttons(r);
+    let current = items.iter().position(|b| b.0 == r.pause_focus);
+    let index = match current {
+        Some(i) => (i as isize + direction).rem_euclid(items.len() as isize) as usize,
+        None if direction < 0 => items.len() - 1,
+        None => 0,
+    };
+    items[index].0
+}
+
 pub(super) fn at(r: &Rally, p: Vec2) -> Option<Action> {
     if r.stage == Stage::Finish && r.time >= finish::PODIUM {
         return None;
@@ -188,12 +187,9 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
         GOLD,
         255,
     );
-    if r.touch_driver() {
-        c.text(&f.sans, "TOUCH", 602., 554., 13., MUTED, 1.8);
-        c.text(&f.sans, "Point to drive", 602., 600., 21., MINT, 0.);
-    } else {
-        c.text(&f.sans, "THROTTLE", 602., 554., 13., MUTED, 1.8);
-    }
+    c.text(&f.sans, "STEERING", 602., 554., 13., MUTED, 1.8);
+    c.text(&f.sans, "Point to drive", 602., 595., 21., MINT, 0.);
+    c.text(&f.sans, "Release to coast", 602., 625., 15., MUTED, 0.);
     let hint = match course.ramps.len() {
         0 => "MANUAL JUMPS",
         1 => "1 RAMP PER LAP",
@@ -231,18 +227,16 @@ fn garage(c: &mut Canvas, r: &Rally, f: &Fonts) {
             255,
         );
     }
-    let gas = if r.touch_driver() {
-        "Point the stick where you want to drive. Release to coast. Hold Brake to reverse."
-    } else if r.auto {
-        "Auto gas is on. Steer left or right, hold up for more speed and down to brake or reverse."
+    let steering = if r.touch_driver() {
+        "Point the stick where you want to go. Hold Brake to stop and reverse."
     } else {
-        "Hold up to accelerate, left or right to steer and down to brake or reverse."
+        "Use WASD, the arrows or a stick. Combine keys for diagonals. Hold gas for extra speed."
     };
-    c.text(&f.sans, gas, 600., 673., 16., PAPER, 0.);
+    c.text(&f.sans, steering, 600., 673., 16., PAPER, 0.);
     let jump = if r.touch_driver() {
         "Tap Jump to clear hazards"
     } else {
-        "Jump   ·   Space for WASD   /   Enter for arrows   /   X or Y on a controller"
+        "WASD   ·   E gas, Q brake, Space jump        Arrows   ·   / gas, . brake, Enter jump        Pad   ·   RT gas, LT brake, X or Y jump"
     };
     c.text(&f.sans, jump, 600., 702., 16., GOLD, 0.);
     for (i, power) in Power::ALL.into_iter().enumerate() {
@@ -346,7 +340,7 @@ fn racing(c: &mut Canvas, r: &Rally, f: &Fonts) {
     for (i, &left) in countdown.iter().enumerate().take(r.players) {
         let x = 696. + (i as f32 - (r.players - 1) as f32 / 2.) * 241.;
         let hint = match r.seats[i] {
-            Device::Wasd if r.players == 1 => "Jump   ·   Space / Enter",
+            Device::Wasd if r.setup == super::Setup::Keys(1) => "Jump   ·   Space / Enter",
             Device::Wasd => "Jump   ·   Space",
             Device::Arrows => "Jump   ·   Enter",
             Device::Pad(_) => "Jump   ·   X / Y",
@@ -481,11 +475,9 @@ pub(super) fn draw(r: &Rally, f: &Fonts) -> Pixmap {
     }
     for Button(action, x, y, w, text) in buttons(r) {
         let hot = r.hover == Some(action);
-        let selected = action == Count(r.players) || action == Auto && r.auto;
-        let main = matches!(
-            (r.stage, action),
-            (Stage::Garage, Ready(_)) | (Stage::Pause, Pause) | (_, NextRace)
-        );
+        let selected = action == Count(r.players);
+        let main = matches!((r.stage, action), (Stage::Garage, Ready(_)) | (_, NextRace))
+            || r.paused() && action == r.pause_focus;
         let h = button_height(r);
         let shape = rounded(x - w / 2., y - h / 2., w, h, 13.);
         c.fill(

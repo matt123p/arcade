@@ -32,6 +32,7 @@ Connect a USB joystick or pair a Bluetooth controller, then press a button. Wind
 
 - Use the **left stick** or **D-pad** to move. In Solitaire, move the cursor and press **A** to select a card.
 - **A** performs the main action. **X** and **Y** perform secondary actions. In Volt Vixen, **A** fires right, **X** fires left and **Y** pulses. In Pocket Rally, use the right trigger for gas and the left trigger to brake.
+- In any pause menu, move with the **arrow keys**, **WASD**, **left stick** or **D-pad**. Confirm with **Enter**, **Space** or **A**.
 - **Start** pauses or resumes play. **B** goes back. In the browser, Controller settings show the current button assignments.
 
 ## Build browser version
@@ -246,20 +247,22 @@ Race six toy vehicles over three laps in ten miniature worlds. Choose one to fou
 Each driver has a top-down camera that follows their car. Two players race side by side. Three or four players get a view in each corner, with a live course overview in the fourth corner for three players. Follow the white arrows along the kerbs.
 
 - **Touch joystick** supports one local driver. Tap the arrows on your card or steer to pick a car, then tap **Ready**.
-- **Keyboard** supports one or two drivers. When playing solo, use either WASD or the arrow keys.
+- **Keyboard** supports one or two drivers. When one driver uses the keyboard, WASD and the arrow keys both control that car. With two keyboard drivers, player 1 uses WASD and player 2 uses the arrow keys.
 - **Joysticks** support one driver per connected controller. Press a button on each controller so the browser detects it. Use up and down to change the player count.
 - **Mixed play** supports up to four drivers, including up to two sharing the keyboard. With multiple possible combinations, use **Switch devices**, **Tab** or **Y** to cycle through them. On mobile, press a physical key to make the keyboard available.
 
 Each player card shows its assigned device. Only that device can change the car or confirm the choice. Once ready, use the back control to unlock your car. The race starts automatically when everyone is ready.
 
-| Device | Choose / steer | Ready | Back | Accelerate | Brake / reverse | Jump |
-| --- | --- | --- | --- | --- | --- | --- |
-| Keyboard 1 | A / D | W or Space | S | W | S | Space |
-| Keyboard 2 | ← / → | ↑ or Enter | ↓ | ↑ | ↓ | Enter |
-| Joystick | Left stick or D-pad | A or right trigger | B or left trigger | A or right trigger | B or left trigger | X or Y |
-| Touch | Point the stick | Ready | — | Hold the stick off centre | Brake | Jump |
+Point where you want to drive on the screen. For example, **↓** or **S** turns the car toward the bottom of the screen. Hold two directions together for diagonals. Analog sticks support any angle. The car straightens when it reaches the requested heading and eases off for sharp turns.
 
-On touchscreens, point the stick where you want the car to go on the screen. The car turns towards that direction, slows for sharp turns and straightens out. Release the stick to coast. Hold **Brake** to stop and then reverse.
+| Device | Choose car | Ready | Back | Drive | Gas | Brake / reverse | Jump |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Keyboard 1 | A / D | W or Space | S | WASD | E | Q | Space |
+| Keyboard 2 | ← / → | ↑ or Enter | ↓ | Arrow keys | / | . | Enter |
+| Joystick | Left / right | A or right trigger | B or left trigger | Left stick or D-pad | A or right trigger | B or left trigger | X or Y |
+| Touch | Tap arrows or steer | Ready | — | Point the stick | Automatic | Brake | Jump |
+
+The car accelerates automatically while you point. Release to coast. Hold gas for extra speed or hold brake to stop and then reverse.
 
 Rivals get a fresh mix of driving styles each race, including rematches. Some launch quickly, others turn in earlier or take a wider line. Watch for drivers who go out of their way for a power pad. You can often slip past while they chase it.
 
@@ -303,8 +306,6 @@ These hazards change position between races and stay in place for all three laps
 
 The roadster has the highest top speed. The tank turns quickly and holds its ground in a collision. The buggy is light and nimble. The pickup balances speed and grip. Players keep their colour when they change vehicles.
 
-For keyboard and physical controllers, **Auto gas** starts the toys moving at the green light. Hold accelerate for extra speed. Turn off Auto gas in the garage for manual throttle. Some keyboards limit simultaneous key presses, so Auto gas helps when sharing a keyboard.
-
 Each course has three animal crossings. Watch for a cat lighting up the keyboard on Desktop Dash, a mole popping out of a snooker pocket or a crab scuttling around a starfish on Beach Break. On its next trip, each animal takes the same path back to its hiding place.
 
 ![Three local views and a live overview on Beach Break](docs/Racing.png)
@@ -316,7 +317,7 @@ The last human driver across the line locks in the results. The toys coast past 
 Click **Skip** on the finish banner or press **Return**, **Space** or **Esc** during the celebration to see the results straight away. Once the standings settle, choose what to do next.
 
 - **Next race** (**Return** or **Space**) starts the course named on the button. Star Circuit leads back to Desktop Dash.
-- **Replay race** (**R**) restarts the same course. Both racing options keep your players, toys, difficulty and throttle settings.
+- **Replay race** (**R**) restarts the same course. Both racing options keep your players, toys and difficulty.
 - **Exit to garage** (**Esc**) returns to setup with the course you just raced selected.
 
 ![Beach Break podium and six-driver results](docs/RallyPodium.png)
@@ -346,11 +347,11 @@ Aim the centre of your toy at a coloured pad while moving forward. Each course h
 | Orange hammer · Ram | Hit harder and push rivals out of their lane. | 3 s |
 | Purple tread · Grip | Turn more sharply and slide less. | 2.5 s |
 
-- Follow the white arrows clockwise. The matching coloured triangle marks each human driver's toy. After a few seconds without forward progress, the game straightens a stuck vehicle.
+- Follow the white arrows clockwise. The matching coloured triangle marks each human driver's toy. You can reverse and turn around without being reset to the centre of the road.
 - Hit a rival's side or rear corner to knock it off line. A heavy vehicle has the advantage. Scraping the rails slows you down.
 - The leaderboard shows the running order and lap number. The race ends when all human players finish. Any remaining computer drivers are ranked by distance.
 - **Esc** or **P** pauses and resumes. **M** toggles effects. From pause, choose **Restart race**, **Garage** or **Quit Game**. Use the **four gold squares** or **Esc** in the garage to return to the launcher.
-- In the garage, use **1–4** to select an available player count, **[** and **]** or the shoulder buttons to change course, **T** for Auto gas and **R** for rival difficulty.
+- In the garage, use **1–4** to select an available player count, **[** and **]** or the shoulder buttons to change course and **R** for rival difficulty.
 - If a driver's controller disconnects, the race pauses. Reconnect it to resume or return to the garage to change devices.
 
 ## Moonridge Solitaire

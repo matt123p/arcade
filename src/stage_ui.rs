@@ -87,7 +87,7 @@ impl QuitButton {
         );
     }
 }
-const QUIT: QuitButton = QuitButton(600., 524.);
+pub(crate) const QUIT: QuitButton = QuitButton(600., 524.);
 
 pub fn button(p: Vec2, phase: Phase) -> Option<Button> {
     if HOME.hit(p) {
@@ -392,7 +392,14 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         );
         c.text(
             font,
-            &format!("{action}   ·   Space"),
+            &format!(
+                "{action}   ·   {}",
+                if h.phase == Phase::Paused {
+                    "P"
+                } else {
+                    "Space"
+                }
+            ),
             600.,
             462.,
             19.,

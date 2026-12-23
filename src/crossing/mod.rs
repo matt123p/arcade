@@ -28,6 +28,10 @@ pub struct Crossing {
     elapsed: f32,
 }
 impl Crossing {
+    pub(crate) fn quit(&mut self) {
+        self.game = Game::new();
+        self.elapsed = 0.;
+    }
     pub fn paused(&self) -> bool {
         self.game.phase == Phase::Paused
     }
@@ -87,8 +91,7 @@ impl Crossing {
             Some(Button::Scores) => self.scores(),
             Some(Button::Sound) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             Some(Button::Quit) => {
-                self.game = Game::new();
-                self.elapsed = 0.;
+                self.quit();
                 return true;
             }
             Some(Button::Pause) => self.game.pause(),

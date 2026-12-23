@@ -33,7 +33,14 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
         } else {
             let threshold = if matches!(
                 mode,
-                "launcher" | "about" | "scores" | "reef" | "coil" | "crossing"
+                "launcher"
+                    | "about"
+                    | "scores"
+                    | "reef"
+                    | "coil"
+                    | "crossing"
+                    | "paused"
+                    | "board-paused"
             ) {
                 1.
             } else {
@@ -89,11 +96,9 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
         input.keys.push(KeyL);
     }
     if pressed(East) || pressed(Start) {
-        let key = if !pressed(East)
-            && matches!(
-                mode,
-                "launcher" | "paused" | "resume" | "board-paused" | "race"
-            ) {
+        let key = if !pressed(East) && matches!(mode, "paused" | "board-paused") {
+            KeyP
+        } else if !pressed(East) && matches!(mode, "launcher" | "resume" | "race") {
             Enter
         } else {
             Escape
@@ -167,14 +172,9 @@ impl Controller {
             }
             let x = pad.value(Axis::LeftStickX);
             let y = pad.value(Axis::LeftStickY);
-            if x.abs() > 0.45 {
-                buttons |= 1 << if x < 0. { 14 } else { 15 };
-            }
-            if y.abs() > 0.45 {
-                buttons |= 1 << if y > 0. { 12 } else { 13 };
-            }
             *slot = Some(crate::racing::Pad {
                 id: id.into(),
+                stick: vec2(x, -y),
                 buttons,
             });
         }
@@ -287,15 +287,16 @@ mod tests {
             logical_key(action("cards", Start)[0]),
             Key::Named(NamedKey::Escape)
         );
-        assert_eq!(
-            logical_key(action("board-paused", Start)[0]),
-            Key::Named(NamedKey::Enter)
-        );
+        assert_eq!(action("board-paused", Start), [KeyP]);
+        for mode in ["paused", "board-paused"] {
+            assert_eq!(action(mode, South), [Enter]);
+            assert_eq!(bindings(mode, vec2(0.7, 0.8), |_| false).keys, [ArrowDown]);
+        }
         assert_eq!(action("volt", South), [Space]);
         assert_eq!(action("volt", West), [KeyZ]);
         assert_eq!(action("volt", North), [KeyC]);
         assert_eq!(action("volt", Start), [Escape]);
-        assert_eq!(action("paused", Start), [Enter]);
+        assert_eq!(action("paused", Start), [KeyP]);
         assert_eq!(action("reef", West), [KeyF]);
     }
 

@@ -273,6 +273,9 @@ impl Cabinet {
     pub fn scores_visible(&self) -> bool {
         self.board.visible()
     }
+    pub(crate) fn quit(&mut self) {
+        self.restart();
+    }
     pub fn paused(&self) -> bool {
         self.phase == Phase::Paused
     }
@@ -336,7 +339,7 @@ impl Cabinet {
                 return true;
             }
             Some(Button::Quit) => {
-                self.restart();
+                self.quit();
                 return true;
             }
             Some(Button::Pause) => self.pause(),

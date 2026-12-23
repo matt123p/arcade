@@ -1,10 +1,30 @@
 // Keep physical device identities through the garage and the race. Button bits
 // use the browser's standard gamepad numbering on both platforms.
 use super::*;
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub(crate) struct Pad {
     pub id: usize,
     pub buttons: u32,
+    pub stick: Vec2,
+}
+
+impl Pad {
+    // Only menus quantize the stick. Driving keeps its full angle.
+    fn menu_buttons(self) -> u32 {
+        let mut buttons = self.buttons;
+        let Vec2 { x, y } = self.stick;
+        if x.abs() > 0.45 {
+            buttons |= 1 << if x < 0. { 14 } else { 15 };
+        }
+        if y.abs() > 0.45 {
+            buttons |= 1 << if y < 0. { 12 } else { 13 };
+        }
+        buttons
+    }
+}
+
+fn stick_direction(stick: Vec2) -> Option<Vec2> {
+    (stick.length_squared() >= 0.32_f32.powi(2)).then_some(stick)
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Devices {
@@ -31,13 +51,17 @@ thread_local! {
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn rally_devices(touch: bool, keyboard: bool, x: f32, y: f32, buttons: &[u32]) {
+pub fn rally_devices(touch: bool, keyboard: bool, x: f32, y: f32, buttons: &[u32], axes: &[f32]) {
     // Holes in getGamepads() must not renumber a remaining controller.
     let mut connected = buttons
         .iter()
         .enumerate()
         .filter(|(_, b)| **b != u32::MAX)
-        .map(|(id, &buttons)| Pad { id, buttons });
+        .map(|(id, &buttons)| Pad {
+            id,
+            buttons,
+            stick: Vec2::new(axes[2 * id], axes[2 * id + 1]),
+        });
     WEB.set(Devices {
         touch,
         stick: Vec2::new(x, y),
@@ -59,6 +83,19 @@ pub(super) enum Device {
 pub(super) enum Setup {
     Touch,
     Keys(usize), // Number of keyboard seats. Remaining humans use controllers.
+}
+
+impl Input {
+    pub(super) fn with_keys(mut self, keys: Input) -> Self {
+        self.up |= keys.up;
+        self.down |= keys.down;
+        self.gas |= keys.gas;
+        self.brake |= keys.brake;
+        self.left |= keys.left;
+        self.right |= keys.right;
+        self.jump |= keys.jump;
+        self
+    }
 }
 
 impl Rally {
@@ -104,7 +141,10 @@ impl Rally {
         } else {
             0
         };
-        self.setup = options[index];
+        self.assign_setup(options[index]);
+    }
+    fn assign_setup(&mut self, setup: Setup) {
+        self.setup = setup;
         let mut pads = self.devices.pads.iter().flatten();
         self.seats = std::array::from_fn(|i| {
             if i >= self.players {
@@ -134,7 +174,7 @@ impl Rally {
         match self.seats[i] {
             Device::Cpu => "Computer".into(),
             Device::Touch => "Touch joystick".into(),
-            Device::Wasd if self.players == 1 => "Keyboard · WASD / ↑←↓→".into(),
+            Device::Wasd if self.setup == Setup::Keys(1) => "Keyboard · WASD / ↑←↓→".into(),
             Device::Wasd => "Keyboard · WASD".into(),
             Device::Arrows => "Keyboard · Arrows".into(),
             Device::Pad(id) => format!("Joystick {}", id + 1),
@@ -142,10 +182,20 @@ impl Rally {
     }
 
     fn drive_key(&mut self, device: Device, key: KeyCode, down: bool) {
-        let Some(i) = self.seats.iter().position(|&d| d == device) else {
+        let solo_keyboard = self.players == 1 && self.devices.keyboard && device == Device::Wasd;
+        if self.garage() && matches!(key, KeyE | KeyQ | Slash | Period) {
+            return;
+        }
+        if solo_keyboard && self.garage() && down && self.seats[0] != Device::Wasd {
+            self.assign_setup(Setup::Keys(1));
+        }
+        let i = if solo_keyboard {
+            0
+        } else if let Some(i) = self.seats.iter().position(|&d| d == device) {
+            i
+        } else {
             return;
         };
-        let wasd = matches!(key, KeyW | KeyA | KeyS | KeyD | Space);
         if self.garage() && down {
             let action = match key {
                 KeyA | ArrowLeft => Action::Vehicle(i, NAMES.len() - 1),
@@ -158,46 +208,40 @@ impl Rally {
         } else if self.driving() {
             // A tap can begin and end between frames, especially on touch.
             // Consume it on the next physics step even if the key is already up.
-            if matches!(key, Space | Enter) {
-                self.inputs[i].jump |= down;
-                return;
-            }
-            let part = usize::from(!wasd);
+            let part = usize::from(matches!(
+                key,
+                ArrowUp | ArrowLeft | ArrowRight | ArrowDown | Enter | Slash | Period
+            ));
             let input = if device == Device::Touch {
                 &mut self.inputs[i]
             } else {
                 &mut self.keyboard_input[part]
             };
             match key {
-                KeyW | ArrowUp => input.gas = down,
+                Space | Enter => input.jump |= down,
+                KeyW | ArrowUp => input.up = down,
+                KeyE | Slash => input.gas = down,
+                KeyQ | Period => input.brake = down,
                 KeyA | ArrowLeft => input.left = down,
-                KeyS | ArrowDown => input.brake = down,
+                ArrowDown if device == Device::Touch => input.brake = down,
+                KeyS | ArrowDown => input.down = down,
                 KeyD | ArrowRight => input.right = down,
                 _ => return,
             }
-            if device != Device::Touch {
-                let jump = self.inputs[i].jump;
-                let [a, b] = self.keyboard_input;
-                self.inputs[i] = if self.players == 1 {
-                    Input {
-                        gas: a.gas || b.gas,
-                        brake: a.brake || b.brake,
-                        left: a.left || b.left,
-                        right: a.right || b.right,
-                        ..Default::default()
-                    }
+            if matches!(self.seats[i], Device::Wasd | Device::Arrows) {
+                self.inputs[i] = if self.setup == Setup::Keys(1) {
+                    self.keyboard_input[0].with_keys(self.keyboard_input[1])
                 } else {
                     self.keyboard_input[part]
                 };
-                self.inputs[i].jump = jump;
             }
         }
     }
     pub(super) fn keyboard(&mut self, key: KeyCode, down: bool) {
         let device = match key {
-            KeyW | KeyA | KeyS | KeyD | Space => Device::Wasd,
-            ArrowUp | ArrowDown | ArrowLeft | ArrowRight | Enter | NumpadEnter => {
-                if self.players == 1 {
+            KeyW | KeyA | KeyS | KeyD | Space | KeyE | KeyQ => Device::Wasd,
+            ArrowUp | ArrowDown | ArrowLeft | ArrowRight | Enter | NumpadEnter | Slash | Period => {
+                if self.players == 1 || self.setup == Setup::Keys(1) {
                     Device::Wasd
                 } else {
                     Device::Arrows
@@ -240,22 +284,35 @@ impl Rally {
             return false;
         }
         if self.driving() && self.touch_driver() {
-            self.inputs[0].direction =
-                (next.stick.length_squared() >= 0.32_f32.powi(2)).then_some(next.stick);
+            self.inputs[0].direction = stick_direction(next.stick);
+            self.inputs[0].gas = self.inputs[0].direction.is_some();
         }
         for pad in next.pads.into_iter().flatten() {
+            let buttons = pad.menu_buttons();
             let previous = old
                 .pads
                 .iter()
                 .flatten()
                 .find(|p| p.id == pad.id)
-                .map_or(pad.buttons, |p| p.buttons);
+                .map_or(buttons, |p| p.menu_buttons());
             let held = |n: u32| pad.buttons & (1u32 << n) != 0;
-            let pressed = |n: u32| (pad.buttons & !previous) & (1u32 << n) != 0;
+            let pressed = |n: u32| (buttons & !previous) & (1u32 << n) != 0;
             let owner = self.seats.iter().position(|s| *s == Device::Pad(pad.id));
             if self.paused() {
-                if owner.is_some() && (pressed(9) || pressed(0) || pressed(1)) {
+                if pressed(9) || pressed(1) {
                     return self.act(Action::Pause);
+                }
+                if pressed(0) || pressed(7) {
+                    return self.key(Enter, true);
+                }
+                // Require a return to neutral before another step, including diagonals.
+                if previous & (0xf << 12) == 0 {
+                    if pressed(12) || pressed(14) {
+                        return self.key(ArrowUp, true);
+                    }
+                    if pressed(13) || pressed(15) {
+                        return self.key(ArrowDown, true);
+                    }
                 }
                 continue;
             }
@@ -268,14 +325,16 @@ impl Rally {
                         jump: held(2) || held(3),
                         left: held(14),
                         right: held(15),
-                        gas: held(0) || held(7) || held(12),
-                        brake: held(1) || held(6) || held(13),
-                        ..Default::default()
+                        up: held(12),
+                        down: held(13),
+                        direction: stick_direction(pad.stick),
+                        gas: held(0) || held(7),
+                        brake: held(1) || held(6),
                     };
                 }
                 continue;
             }
-            let action = if (pressed(12) || pressed(13)) && !held(14) && !held(15) {
+            let action = if (pressed(12) || pressed(13)) && buttons & (3 << 14) == 0 {
                 let max = self.capacity();
                 Action::Count((self.players - 1 + if pressed(12) { 1 } else { max - 1 }) % max + 1)
             } else if pressed(3) {

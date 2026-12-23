@@ -31,7 +31,7 @@ enum Action {
     Tile(usize),
 }
 
-const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(600., 522.);
+pub(crate) const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(600., 522.);
 const BUTTONS: [(Action, f32, f32); 7] = [
     (Action::Level(0), 348., 120.),
     (Action::Level(1), 478., 120.),
@@ -151,6 +151,9 @@ impl Reef {
         }
     }
 
+    pub(crate) fn quit(&mut self) {
+        self.reset(self.level);
+    }
     pub fn paused(&self) -> bool {
         self.board.phase == Phase::Paused
     }
@@ -300,7 +303,7 @@ impl Reef {
             }
             Some(Action::Level(level)) => self.reset(level),
             Some(Action::Quit) => {
-                self.reset(self.level);
+                self.quit();
                 return true;
             }
             Some(Action::Restart) => self.reset(self.level),
@@ -341,10 +344,10 @@ impl Reef {
                 let w = self.board.cols;
                 let i = self.cursor.unwrap_or(self.board.rows / 2 * w + w / 2);
                 self.cursor = Some(match key {
-                    ArrowLeft if !i.is_multiple_of(w) => i - 1,
-                    ArrowRight if i % w + 1 < w => i + 1,
-                    ArrowUp if i >= w => i - w,
-                    ArrowDown if i + w < self.board.cells.len() => i + w,
+                    ArrowLeft | KeyA if !i.is_multiple_of(w) => i - 1,
+                    ArrowRight | KeyD if i % w + 1 < w => i + 1,
+                    ArrowUp | KeyW if i >= w => i - w,
+                    ArrowDown | KeyS if i + w < self.board.cells.len() => i + w,
                     KeyF | Space | Enter => {
                         self.play(i, key == KeyF);
                         i
@@ -485,6 +488,11 @@ mod tests {
             r.reset(level);
             let (p, k) = r.grid();
             r.pointer(p);
+            r.key(KeyCode::KeyD);
+            r.key(KeyCode::KeyS);
+            assert_eq!(r.cursor, Some(r.board.cols + 1));
+            r.key(KeyCode::KeyW);
+            r.key(KeyCode::KeyA);
             r.key(KeyCode::ArrowLeft);
             assert_eq!(r.cursor, Some(0));
             r.key(KeyCode::KeyF);

@@ -429,7 +429,14 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
         );
         c.text(
             &f.sans,
-            &format!("{action}   ·   Space"),
+            &format!(
+                "{action}   ·   {}",
+                if h.phase == Phase::Paused {
+                    "P"
+                } else {
+                    "Space"
+                }
+            ),
             600.,
             505.,
             18.,

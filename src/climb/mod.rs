@@ -26,6 +26,10 @@ pub struct Climb {
     elapsed: f32,
 }
 impl Climb {
+    pub(crate) fn quit(&mut self) {
+        self.game = Game::new();
+        self.elapsed = 0.;
+    }
     pub fn paused(&self) -> bool {
         self.game.phase == Phase::Paused
     }
@@ -85,8 +89,7 @@ impl Climb {
             Some(Button::Scores) => self.scores(),
             Some(Button::Sound) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             Some(Button::Quit) => {
-                self.game = Game::new();
-                self.elapsed = 0.;
+                self.quit();
                 return true;
             }
             Some(Button::Pause) => self.game.pause(),

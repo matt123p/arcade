@@ -13,6 +13,7 @@ mod leaderboard;
 mod model;
 mod music;
 mod neon;
+mod pause;
 mod prism;
 mod racing;
 mod reef;
@@ -70,6 +71,7 @@ struct Arcade {
     cabinets: [cabinets::Cabinet; cabinets::Kind::ALL.len()],
     about: about::About,
     choice: usize,
+    pause_quit: bool,
     clicked: Option<usize>,
     fullscreen_pressed: bool,
     fullscreen: Option<bool>,
@@ -127,6 +129,7 @@ impl Arcade {
             cabinets: cabinets::Kind::ALL.map(cabinets::Cabinet::load),
             about: Default::default(),
             choice: 0,
+            pause_quit: false,
             clicked: None,
             fullscreen_pressed: false,
             fullscreen: None,
@@ -208,6 +211,7 @@ impl Arcade {
         }
     }
     fn switch(&mut self, screen: Screen) {
+        self.pause_quit = false;
         if let Some(audio) = &self.audio {
             audio.engine(0.);
             audio.crowd(0.);
@@ -345,6 +349,7 @@ impl Arcade {
     }
 
     fn mouse(&mut self, down: bool, right: bool) {
+        self.pause_quit = false;
         match self.screen {
             Screen::Launcher if !right => {
                 if self.about.mouse(down, self.mouse, &self.gpu.fonts) {
@@ -418,7 +423,7 @@ impl Arcade {
             _ => {}
         }
     }
-    fn key(&mut self, code: KeyCode, logical: Key, down: bool) {
+    fn key(&mut self, mut code: KeyCode, mut logical: Key, down: bool) {
         use KeyCode::*;
         #[cfg(not(target_arch = "wasm32"))]
         if code == F11 {
@@ -444,6 +449,24 @@ impl Arcade {
                 self.adjust_music(change);
                 return;
             }
+        }
+        if down && matches!(self.layout(), "paused" | "board-paused") {
+            if pause::direction(code).is_some() {
+                self.pause_quit = !self.pause_quit;
+                self.window.request_redraw();
+                return;
+            }
+            if matches!(code, Enter | Space | NumpadEnter | KeyP) {
+                if code != KeyP && self.pause_quit {
+                    self.quit_paused_game();
+                    return;
+                }
+                code = Enter;
+                logical = Key::Named(winit::keyboard::NamedKey::Enter);
+            }
+        }
+        if down {
+            self.pause_quit = false;
         }
         match self.screen {
             Screen::Launcher if down && self.about.open => {
@@ -510,7 +533,9 @@ impl Arcade {
             Screen::Shooter if self.patrol.key(code, down) => self.switch(Screen::Launcher),
             #[cfg(target_arch = "wasm32")]
             Screen::Racing
-                if matches!(logical, Key::Unidentified(_))
+                if !self.rally.paused()
+                    && self.rally.touch_driver()
+                    && matches!(logical, Key::Unidentified(_))
                     && matches!(code, ArrowUp | ArrowDown | ArrowLeft | ArrowRight | Space) =>
             {
                 self.rally.touch_key(code, down)
@@ -648,6 +673,7 @@ impl Arcade {
             ),
             Screen::Racing => (self.rally.render(&self.gpu, w, h), self.rally.interactive()),
         };
+        self.draw_pause_focus(&mut scene);
         #[cfg(not(target_arch = "wasm32"))]
         if self.controller.cursor && self.screen == Screen::Solitaire {
             for axis in [Vec2::X, Vec2::Y] {

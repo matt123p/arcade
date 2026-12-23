@@ -8,9 +8,9 @@ const layouts = {
   garage: [['Ready', 'Space']],
   race: [['Start', 'Space']],
   driving: [['Jump', 'Space'], ['Brake', 'ArrowDown']],
-  paused: [['Resume', 'Enter']],
-  resume: [['Resume', 'Enter']],
-  'board-paused': [['Resume', 'Enter']],
+  paused: [['Select', 'Enter']],
+  resume: [['Select', 'Enter']],
+  'board-paused': [['Select', 'Enter']],
   shooter: [['Fire', 'Space']],
   climb: [['Jump', 'Space']],
   crossing: [['Start', 'Space']],
@@ -123,7 +123,8 @@ export function installControls(canvas, rallyDevices) {
     const actions = layouts[mode];
     codes = actions.map(action => action[1]);
     if (!['launcher', 'resume', 'board-paused'].includes(mode)) codes[3] = 'Escape';
-    const start = ['launcher', 'paused', 'resume', 'board-paused', 'race'].includes(mode) ? 'Enter' : 'Escape';
+    const start = ['paused','board-paused'].includes(mode) ? 'KeyP' :
+      ['launcher','resume','race'].includes(mode) ? 'Enter' : 'Escape';
     // Standard gamepad order: A/B/X/Y, shoulders, triggers, Select, Start.
     const hasScores = ['shooter', 'climb', 'crossing', 'prism', 'volt', 'flight', 'coil', 'cards'].includes(mode);
     const select = hasScores ? 'KeyL' : undefined;
@@ -138,7 +139,7 @@ export function installControls(canvas, rallyDevices) {
     buttons[0].classList.toggle('solo', actions.length === 1);
     document.querySelector('#bindings').textContent = mode === 'driving' ?
       (canvas.dataset.rallyTouch === 'on' ? 'Point to drive · Release to coast · Jump over hazards · Hold Brake to reverse' :
-        'Stick · Steer    A / RT · Gas    B / LT · Brake    X / Y · Jump    Start · Pause') :
+        'Stick / D-pad · Point to drive    A / RT · Gas    B / LT · Brake    X / Y · Jump    Start · Pause') :
       mode === 'garage' ?
       '← / → · Car     ↑ / ↓ · Players\nA · Ready     B · Back     Y · Devices\nShoulders · Course' : actions.map(([name], i) =>
       ['A', 'X', 'Y'][i] + ' · ' + name).join('    ') + '\nB · Back    Start · Pause / resume';
@@ -187,7 +188,7 @@ export function installControls(canvas, rallyDevices) {
   function directions(x, y) {
     if (mode === 'cards' || Math.hypot(x,y) < .32) return [];
     const keys = [];
-    const cardinal = ['launcher','about','scores','reef','coil','crossing'].includes(mode);
+    const cardinal = ['launcher','about','scores','reef','coil','crossing','paused','board-paused','resume'].includes(mode);
     const threshold = cardinal ? 1 : .45;
     if (Math.abs(x) >= Math.abs(y) * threshold) keys.push(x < 0 ? 'ArrowLeft' : 'ArrowRight');
     if (Math.abs(y) > Math.abs(x) * threshold) keys.push(y < 0 ? 'ArrowUp' : 'ArrowDown');
@@ -248,19 +249,18 @@ export function installControls(canvas, rallyDevices) {
     const active = !document.hidden && !dialog.open && document.hasFocus();
     if (['garage','driving','resume'].includes(mode)) {
       // Send independent samples with their browser slots, including gaps.
-      // Buttons 12–15 represent both the D-pad and the left stick.
+      const axes = new Float32Array(pads.length * 2);
       // Rally steers towards a screen direction, including angles between keys.
       const drive = active && mode === 'driving' && !pad.hidden;
-      rallyDevices(mobile, keyboard, drive ? stickX : 0, drive ? stickY : 0, Uint32Array.from(pads, g => {
+      rallyDevices(mobile, keyboard, drive ? stickX : 0, drive ? stickY : 0, Uint32Array.from(pads, (g, index) => {
         if (!g?.connected) return 0xffffffff;
         if (!active) return 0;
         let mask = 0;
         for (let i=0; i<16; i++) if (g.buttons[i]?.pressed) mask |= 1 << i;
-        const [x,y] = g.axes;
-        if (Math.abs(x) > .45) mask |= 1 << (x < 0 ? 14 : 15);
-        if (Math.abs(y) > .45) mask |= 1 << (y < 0 ? 12 : 13);
+        axes[index * 2] = g.axes[0] || 0;
+        axes[index * 2 + 1] = g.axes[1] || 0;
         return mask;
-      }));
+      }), axes);
       return;
     }
     if (!active) return;

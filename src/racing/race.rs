@@ -232,6 +232,8 @@ impl Track {
 
 #[derive(Default, Clone, Copy)]
 pub struct Input {
+    pub up: bool,
+    pub down: bool,
     pub left: bool,
     pub right: bool,
     pub gas: bool,
@@ -304,37 +306,32 @@ struct Controls {
     throttle: f32,
 }
 impl Input {
-    fn controls(self, auto: bool, driver: &Driver) -> Controls {
-        if let Some(direction) = self.direction {
-            // Aim the nose along the shortest arc. Ease off the steering near
-            // the target and slow down for tight bends without snapping the car.
-            let forward = Vec2::from_angle(driver.angle);
-            let error = forward.perp_dot(direction).atan2(forward.dot(direction));
-            let bend = (error.abs() / std::f32::consts::FRAC_PI_2).min(1.);
-            return Controls {
-                steering: (error / 0.35).clamp(-1., 1.),
-                throttle: if self.brake {
-                    -0.36
-                } else {
-                    1. - 0.55 * bend * bend
-                },
-            };
-        }
-        // Keyboard input turns the wheels. AI requests a change in heading
-        // directly, even when a bumper briefly pushes the car backwards.
-        let reverse = driver.velocity.dot(Vec2::from_angle(driver.angle)) < -5.;
-        let turn = (self.right as i32 - self.left as i32) as f32;
+    pub(super) fn heading(self) -> Option<Vec2> {
+        // A D-pad or keyboard takes priority over a displaced analog stick.
+        let digital = vec2(
+            (self.right as i8 - self.left as i8) as f32,
+            (self.down as i8 - self.up as i8) as f32,
+        );
+        digital.try_normalize().or(self.direction)
+    }
+
+    fn controls(self, driver: &Driver) -> Controls {
+        // Aim along the shortest arc in screen space, even when reversing.
+        let heading = self.heading();
+        let error = heading.map_or(0., |target| Vec2::from_angle(driver.angle).angle_to(target));
+        let bend = (error.abs() / std::f32::consts::FRAC_PI_2).min(1.);
+        let throttle = if self.brake {
+            -0.36
+        } else if self.gas {
+            1. - 0.55 * bend * bend
+        } else if heading.is_some() {
+            0.94 - 0.49 * bend * bend
+        } else {
+            0.
+        };
         Controls {
-            steering: if reverse { -turn } else { turn },
-            throttle: if self.brake {
-                -0.36
-            } else if self.gas {
-                1.
-            } else if auto {
-                0.87
-            } else {
-                0.
-            },
+            steering: (error / 0.35).clamp(-1., 1.),
+            throttle,
         }
     }
 }
@@ -876,19 +873,12 @@ pub struct Race {
     pub players: usize,
     pub difficulty: Difficulty,
     rivals: [Rival; RACERS],
-    pub auto: bool,
     pub cues: Vec<Cue>,
     bump_delay: f32,
     pub marks: std::collections::VecDeque<(f32, [Vec2; 4], Option<Coat>)>,
 }
 impl Race {
-    pub fn new(
-        course: usize,
-        players: usize,
-        models: [usize; RACERS],
-        auto: bool,
-        seed: u64,
-    ) -> Self {
+    pub fn new(course: usize, players: usize, models: [usize; RACERS], seed: u64) -> Self {
         let mut track = Track::new(course);
         let pinball = Pinball::new(&track);
         track.hazards = Hazard::layout(&track, &pinball, seed);
@@ -939,7 +929,6 @@ impl Race {
             players,
             difficulty: Difficulty::default(),
             rivals: Rival::grid(seed, players),
-            auto,
             cues: vec![Cue::Tick],
             bump_delay: 0.,
             marks: Default::default(),
@@ -1017,7 +1006,7 @@ impl Race {
                     d.ai(&self.track, i, &grid, self.difficulty, style)
                 }
             } else {
-                inputs[i].controls(self.auto, d)
+                inputs[i].controls(d)
             };
             let braking = controls.throttle < 0.;
             d.steer(controls);
@@ -1132,19 +1121,18 @@ impl Race {
             if d.collect(&self.track) && i < self.players {
                 self.cues.push(Cue::Boost);
             }
-            if progress > d.best + 5. {
-                d.best = progress;
-                d.stuck = 0.;
-            } else if self.auto
-                || i >= self.players
-                || inputs[i].gas
-                || inputs[i].brake
-                || inputs[i].direction.is_some()
-            {
-                d.stuck += STEP
-            }
-            if d.stuck > 3. {
-                d.respawn(&self.track);
+            // Only rescue the AI. Reversing, braking or turning around is a
+            // valid player choice, even when it costs several seconds.
+            if i >= self.players {
+                if progress > d.best + 5. {
+                    d.best = progress;
+                    d.stuck = 0.;
+                } else {
+                    d.stuck += STEP;
+                    if d.stuck > 3. {
+                        d.respawn(&self.track);
+                    }
+                }
             }
             if progress >= self.track.length * LAPS as f32 {
                 d.finish = Some(self.time);
@@ -1174,12 +1162,26 @@ impl Race {
 mod tests {
     use super::*;
     fn solo() -> Race {
-        let mut race = Race::new(0, 1, [0; RACERS], false, 3);
+        let mut race = Race::new(0, 1, [0; RACERS], 3);
         race.time = 0.;
         for d in &mut race.drivers[1..] {
             d.finish = Some(0.);
         }
         race
+    }
+
+    #[test]
+    fn reversing_never_recentres_a_player() {
+        let mut race = solo();
+        race.track.hazards.clear();
+        let mut keys = [Input::default(); 4];
+        keys[0].brake = true;
+        for _ in 0..480 {
+            let before = race.drivers[0].pos;
+            race.step(&keys);
+            assert!(race.drivers[0].pos.distance(before) < 1.);
+        }
+        assert!(race.drivers[0].progress < -300.);
     }
 
     #[test]
@@ -1264,7 +1266,7 @@ mod tests {
     #[test]
     fn dense_courses_leave_the_grid_and_pickups_clear() {
         for course in 0..TRACKS.len() {
-            let race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], true, 0);
+            let race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], 0);
             let track = &race.track;
             println!(
                 "course {course}: {} props, {} hazards and boosts",
@@ -1446,7 +1448,7 @@ mod tests {
         let mut jumping = 0;
         for (id, course) in TRACKS.iter().enumerate() {
             assert!(TRACKS[..id].iter().all(|c| c.location != course.location));
-            let mut race = Race::new(id, 1, [0; RACERS], true, 0);
+            let mut race = Race::new(id, 1, [0; RACERS], 0);
             jumping += usize::from(!race.track.ramps.is_empty());
             race.time = 0.;
             for d in &mut race.drivers[1..] {
@@ -1488,16 +1490,45 @@ mod tests {
     }
 
     #[test]
-    fn touch_driver_can_finish_every_course() {
+    fn eight_way_driver_can_finish_every_course() {
         for course in 0..TRACKS.len() {
-            let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], false, 0);
+            let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], 0);
             let mut inputs = [Input::default(); 4];
             for tick in 0..120 * 400 {
-                // Point along the road eight times per second, without gas or brake.
+                if tick % 15 == 0 {
+                    let d = race.drivers[0];
+                    let target = race.track.sample(d.progress + 70.).0;
+                    let aim = (target - d.pos).normalize_or_zero();
+                    let threshold = (PI / 8.).sin();
+                    inputs[0] = Input {
+                        left: aim.x < -threshold,
+                        right: aim.x > threshold,
+                        up: aim.y < -threshold,
+                        down: aim.y > threshold,
+                        ..Default::default()
+                    };
+                }
+                race.step(&inputs);
+                if race.drivers[0].finish.is_some() {
+                    break;
+                }
+            }
+            assert!(race.drivers[0].finish.is_some(), "course {course}");
+        }
+    }
+
+    #[test]
+    fn touch_driver_can_finish_every_course() {
+        for course in 0..TRACKS.len() {
+            let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], 0);
+            let mut inputs = [Input::default(); 4];
+            for tick in 0..120 * 400 {
+                // The touch stick applies gas automatically while pointing.
                 if tick % 15 == 0 {
                     let d = race.drivers[0];
                     let target = race.track.sample(d.progress + 70.).0;
                     inputs[0].direction = Some((target - d.pos).normalize_or_zero());
+                    inputs[0].gas = true;
                 }
                 race.step(&inputs);
                 if race.drivers[0].finish.is_some() {
@@ -1510,17 +1541,18 @@ mod tests {
 
     #[test]
     fn held_touch_direction_straightens_every_car_and_brake_overrides_gas() {
-        let race = Race::new(0, 1, [0, 1, 2, 3, 1, 0], false, 0);
+        let race = Race::new(0, 1, [0, 1, 2, 3, 1, 0], 0);
         for mut d in race.drivers {
             for heading in [Vec2::Y, -Vec2::Y, Vec2::new(-0.7, -0.3), Vec2::X] {
                 let mut input = Input {
                     direction: Some(heading),
+                    gas: true,
                     ..Default::default()
                 };
                 let distance = |angle| Vec2::from_angle(angle).distance(heading.normalize());
                 let mut previous = distance(d.angle);
                 for _ in 0..360 {
-                    let controls = input.controls(false, &d);
+                    let controls = input.controls(&d);
                     if previous > 1. {
                         assert!(controls.throttle < 0.8);
                     }
@@ -1534,11 +1566,11 @@ mod tests {
                 }
                 assert!(previous < 0.001);
                 let speed = d.velocity.length();
-                d.steer(Input::default().controls(false, &d));
+                d.steer(Input::default().controls(&d));
                 assert!(speed > 150. && d.velocity.length() < speed && d.velocity.length() > 0.);
                 input.brake = true;
                 for _ in 0..120 {
-                    d.steer(input.controls(false, &d));
+                    d.steer(input.controls(&d));
                 }
                 assert!(d.velocity.dot(heading) < 0.);
             }
@@ -1548,7 +1580,7 @@ mod tests {
     #[test]
     fn pads_require_accurate_forward_driving_and_reset_each_lap() {
         for course in 0..TRACKS.len() {
-            let race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], true, 0);
+            let race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], 0);
             for pad in &race.track.pads {
                 let mut d = race.drivers[0];
                 d.progress = pad.s;
@@ -1564,7 +1596,7 @@ mod tests {
                 assert_eq!(d.score, PAD_POINTS);
                 assert!(!d.collect(&race.track));
                 for _ in 0..370 {
-                    d.steer(Input::default().controls(false, &d));
+                    d.steer(Input::default().controls(&d));
                 }
                 assert_eq!(d.power(), None);
                 d.pos = pad.center;
@@ -1578,7 +1610,7 @@ mod tests {
 
     #[test]
     fn hard_side_impacts_move_the_victim_and_respect_powers() {
-        let race = Race::new(0, 2, [0; RACERS], false, 0);
+        let race = Race::new(0, 2, [0; RACERS], 0);
         let travel = |attack, defence| {
             let [mut a, mut b, ..] = race.drivers;
             a.power = attack;
@@ -1594,7 +1626,7 @@ mod tests {
             assert!(a.bump(&mut b));
             assert_eq!((a.score, b.score), (HIT_POINTS, 0));
             for _ in 0..24 {
-                b.steer(Input::default().controls(true, &b));
+                b.steer(Input::default().controls(&b));
             }
             b.pos.y - 35.
         };
@@ -1607,7 +1639,7 @@ mod tests {
 
     #[test]
     fn computer_steers_into_a_neighbour_but_avoids_shields() {
-        let mut race = Race::new(0, 1, [0, 1, 2, 3, 1, 0], true, 0);
+        let mut race = Race::new(0, 1, [0, 1, 2, 3, 1, 0], 0);
         let (pos, dir) = race.track.sample(0.);
         for (i, d) in race.drivers.iter_mut().enumerate().take(2) {
             d.angle = dir.to_angle();
@@ -1633,7 +1665,7 @@ mod tests {
     #[test]
     fn throttle_alone_cannot_beat_the_field() {
         for (course, info) in TRACKS.iter().enumerate() {
-            let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], true, 0);
+            let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], 0);
             let mut keys = [Input::default(); 4];
             keys[0].gas = true;
             let mut impacts = 0;
@@ -1672,7 +1704,7 @@ mod tests {
             let mut frames = 0;
             let mut total = 0.;
             for course in 0..TRACKS.len() {
-                let mut r = Race::new(course, 0, [0, 1, 2, 3, 1, 0], true, 0);
+                let mut r = Race::new(course, 0, [0, 1, 2, 3, 1, 0], 0);
                 r.difficulty = difficulty;
                 r.time = 0.;
                 let mut previous = [None; RACERS];
@@ -1729,8 +1761,8 @@ mod tests {
                 }
             }
         }
-        let mut a = Race::new(0, 4, [0, 1, 2, 3, 1, 0], true, 25);
-        let mut b = Race::new(0, 4, [0, 1, 2, 3, 1, 0], true, 73);
+        let mut a = Race::new(0, 4, [0, 1, 2, 3, 1, 0], 25);
+        let mut b = Race::new(0, 4, [0, 1, 2, 3, 1, 0], 73);
         for _ in 0..600 {
             a.step(&[Input::default(); 4]);
             b.step(&[Input::default(); 4]);
@@ -1755,7 +1787,7 @@ mod tests {
             let mut spread = 0.;
             for run in 0..RUNS {
                 let course = run % TRACKS.len();
-                let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], true, run as u64);
+                let mut race = Race::new(course, 1, [0, 1, 2, 3, 1, 0], run as u64);
                 race.difficulty = difficulty;
                 let mut keys = [Input::default(); 4];
                 let mut first = 0.;
@@ -1764,8 +1796,7 @@ mod tests {
                         let d = race.drivers[0];
                         let target = race.track.sample(d.progress + 70.).0;
                         let error = Vec2::from_angle(d.angle).angle_to(target - d.pos);
-                        keys[0].left = error < -0.10;
-                        keys[0].right = error > 0.10;
+                        keys[0].direction = (target - d.pos).try_normalize();
                         keys[0].gas = accelerate && error.abs() < 0.25;
                         if tick % 660 < 45 {
                             keys[0] = Input::default();
@@ -1836,8 +1867,7 @@ mod tests {
     fn grid_finishes_all_courses() {
         for course in 0..TRACKS.len() {
             for shift in 0..4 {
-                let mut race =
-                    Race::new(course, 0, std::array::from_fn(|i| (i + shift) % 4), true, 0);
+                let mut race = Race::new(course, 0, std::array::from_fn(|i| (i + shift) % 4), 0);
                 for _ in 0..120 * 360 {
                     race.step(&[Input::default(); 4]);
                     if race.drivers.iter().all(|d| d.finish.is_some()) {
@@ -1852,7 +1882,7 @@ mod tests {
     }
     #[test]
     fn driving_backwards_over_the_line_never_scores() {
-        let mut r = Race::new(0, 4, [0, 1, 2, 3, 1, 0], false, 0);
+        let mut r = Race::new(0, 4, [0, 1, 2, 3, 1, 0], 0);
         let l = r.track.length;
         for (s, previous) in [(-15., 5.), (5., -15.), (l + 5., l - 10.)] {
             let p = r.track.sample(s).0;

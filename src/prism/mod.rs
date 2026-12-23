@@ -29,7 +29,7 @@ enum Button {
     Action,
     Quit,
 }
-const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(MID, 494.);
+pub(crate) const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(MID, 494.);
 #[derive(PartialEq)]
 struct Hud {
     credit: bool,
@@ -85,6 +85,11 @@ impl Prism {
         self.mouse = p;
         self.hud = None;
         self.upload = true;
+    }
+    pub(crate) fn quit(&mut self) {
+        self.game = Game::new();
+        self.elapsed = 0.;
+        self.lights.shuffle();
     }
     pub fn paused(&self) -> bool {
         self.game.phase == Phase::Paused
@@ -161,9 +166,7 @@ impl Prism {
             Some(Button::Sound) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             Some(Button::Scores) => self.scores(),
             Some(Button::Quit) => {
-                self.game = Game::new();
-                self.elapsed = 0.;
-                self.lights.shuffle();
+                self.quit();
                 return true;
             }
             Some(Button::Pause) => self.toggle_pause(),
@@ -537,7 +540,7 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
                 c.text(
                     font,
                     if paused {
-                        "Space to resume   ·   R to restart"
+                        "P to resume   ·   R to restart"
                     } else {
                         "Click or press Space to play again"
                     },

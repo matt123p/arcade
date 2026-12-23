@@ -28,7 +28,7 @@ enum Button {
     Quit,
     Start,
 }
-const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(600., 566.);
+pub(crate) const QUIT: crate::stage_ui::QuitButton = crate::stage_ui::QuitButton(600., 566.);
 
 #[derive(PartialEq)]
 struct Hud {
@@ -71,6 +71,11 @@ impl Patrol {
                 _ => Theme::Epic,
             },
         }
+    }
+    pub(crate) fn quit(&mut self) {
+        self.game = Game::new();
+        self.elapsed = 0.;
+        self.lights.shuffle();
     }
     pub fn paused(&self) -> bool {
         self.game.phase == Phase::Paused
@@ -175,9 +180,7 @@ impl Patrol {
             }
             Some(Button::Mute) => crate::storage::toggle_mute(MUTE_FILE, &mut self.muted),
             Some(Button::Quit) => {
-                self.game = Game::new();
-                self.elapsed = 0.;
-                self.lights.shuffle();
+                self.quit();
                 return true;
             }
             Some(Button::Pause) => self.game.pause(),
