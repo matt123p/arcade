@@ -24,7 +24,11 @@ The build number below the GitHub icon comes from GitVersion on GitHub Pages. Lo
 
 ## Seated VR on Windows and Linux
 
-Start your headset and choose its headphones as the default audio output. You need a Vulkan GPU, an active OpenXR runtime with `XR_KHR_vulkan_enable2`, and the OpenXR loader (`openxr_loader.dll` on Windows or `libopenxr_loader.so.1` on Linux). Run the desktop build with `--vr` to enter the launcher.
+Start your headset and choose its headphones as the default audio output. You need a Vulkan GPU, an active OpenXR runtime with `XR_KHR_vulkan_enable2`, and the OpenXR loader (`openxr_loader.dll` on Windows or `libopenxr_loader.so.1` on Linux). The home screen checks for a compatible headset in the background. Select **Enter VR** when it appears. If you connect your headset later, allow up to 15 seconds on the active home screen for detection.
+
+To return to desktop mode, go home and point at **Exit VR** with the right controller, then squeeze the trigger. You can also click it in the desktop mirror. If the runtime ends the session, play continues on the desktop.
+
+To start directly in VR, use the command line flag `--vr`
 
 ```sh
 cargo run --release --locked -- --vr

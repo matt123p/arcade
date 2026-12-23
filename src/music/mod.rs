@@ -278,6 +278,11 @@ pub struct Control {
 }
 impl Control {
     #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub fn stereo(&self) {
+        self.direction.store(0, Ordering::Relaxed);
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     pub fn spatialize(&self, right: glam::Vec3) -> f32 {
         // Pan a pair of world-fixed speakers plus two rear reflections.
         let pack = |x: f32| (128. + x * 126.) as u8;
@@ -548,6 +553,8 @@ mod tests {
         }
         assert_eq!(stream.frame(), [0., 0.]);
         assert_eq!(control.spatialize(glam::Vec3::X), 0.);
+        control.stereo();
+        assert_eq!(control.direction.load(Ordering::Relaxed), 0);
     }
 
     #[test]

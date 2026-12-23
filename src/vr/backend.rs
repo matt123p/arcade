@@ -2,13 +2,53 @@
 //! hand ownership of the Vulkan instance and device to wgpu.
 use super::*;
 use ash::vk::{self, Handle};
+use std::time::{Duration, Instant};
 use wgpu::hal::{self, vulkan as vkhal};
 
-pub fn start(
-    window: std::sync::Arc<winit::window::Window>,
-) -> Result<(Gpu, wgpu::Surface<'static>, Vr), Box<dyn std::error::Error>> {
-    // SAFETY: use the system loaders and pass live create-info chains for the
-    // duration of each call. All handles below belong to the same instance.
+#[derive(Default)]
+pub struct Detection {
+    pub available: bool,
+    worker: Option<std::thread::JoinHandle<bool>>,
+    checked: Option<Instant>,
+}
+impl Detection {
+    // Driver discovery can block. Only poll from the desktop launcher, and
+    // finish destroying the probe instance before opening a real session.
+    pub fn poll(&mut self, now: Instant) -> bool {
+        if let Some(worker) = &self.worker {
+            if worker.is_finished() {
+                let available = self.worker.take().unwrap().join().unwrap_or(false);
+                self.checked = Some(now);
+                return std::mem::replace(&mut self.available, available) != available;
+            }
+        } else if self
+            .checked
+            .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(15))
+        {
+            self.checked = Some(now);
+            self.worker = std::thread::Builder::new()
+                .name("OpenXR detection".into())
+                .spawn(|| runtime().is_ok())
+                .ok();
+        }
+        false
+    }
+
+    pub fn ready(&self) -> bool {
+        self.worker.is_none()
+    }
+}
+
+struct Runtime {
+    instance: xr::Instance,
+    system: xr::SystemId,
+    api: u32,
+    loader: ash::Entry,
+    views: Vec<xr::ViewConfigurationView>,
+}
+
+fn runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
+    // SAFETY: use the system OpenXR and Vulkan loaders.
     unsafe {
         let entry = xr::Entry::load(&())?;
         let mut xr_ext = xr::ExtensionSet::default();
@@ -31,6 +71,33 @@ pub fn start(
         }
         let api = vk::make_api_version(0, version.major() as _, version.minor() as _, 0);
         let loader = ash::Entry::load()?;
+        let views = instance.enumerate_view_configuration_views(system, STEREO)?;
+        if views.len() != 2 {
+            return Err("Expected stereo views".into());
+        }
+        Ok(Runtime {
+            instance,
+            system,
+            api,
+            loader,
+            views,
+        })
+    }
+}
+
+pub fn start(
+    window: std::sync::Arc<winit::window::Window>,
+) -> Result<(Gpu, wgpu::Surface<'static>, Vr), Box<dyn std::error::Error>> {
+    // SAFETY: use the system loaders and pass live create-info chains for the
+    // duration of each call. All handles below belong to the same instance.
+    unsafe {
+        let Runtime {
+            instance,
+            system,
+            api,
+            loader,
+            views,
+        } = runtime()?;
         let proc = std::mem::transmute::<
             vk::PFN_vkGetInstanceProcAddr,
             xr::sys::platform::VkGetInstanceProcAddr,
@@ -115,10 +182,6 @@ pub fn start(
         )?;
         let space =
             session.create_reference_space(xr::ReferenceSpaceType::LOCAL, xr::Posef::IDENTITY)?;
-        let views = instance.enumerate_view_configuration_views(system, STEREO)?;
-        if views.len() != 2 {
-            return Err("Expected stereo views".into());
-        }
         let formats = session.enumerate_swapchain_formats()?;
         let (color, format) = [
             (
@@ -221,5 +284,27 @@ pub fn start(
             },
         };
         Ok((gpu, surface, vr))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detection_only_invalidates_on_availability_changes() {
+        let mut detection = Detection::default();
+        let now = Instant::now();
+        for (available, changed) in [(true, true), (true, false), (false, true)] {
+            let worker = std::thread::spawn(move || available);
+            while !worker.is_finished() {
+                std::thread::yield_now();
+            }
+            detection.worker = Some(worker);
+            assert_eq!(detection.poll(now), changed);
+            assert_eq!(detection.available, available);
+            assert!(!detection.poll(now + Duration::from_secs(1)));
+            assert!(detection.ready());
+        }
     }
 }

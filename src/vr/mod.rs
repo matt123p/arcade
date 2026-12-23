@@ -8,7 +8,7 @@ use crate::{
     cabinets::Kind,
     render::{Gpu, Scene, texture},
 };
-pub use backend::start;
+pub use backend::{Detection, start};
 use glam::{Quat, Vec2, Vec3};
 pub(crate) use input::Hands;
 use layout::Layout;
