@@ -492,6 +492,55 @@ fn mushroom(s: &mut Scene, p: Vec2, t: f32) {
         m.body([0.; 3], [20., 6., 4.], 2., 0xffda54);
     }
 }
+// A cartwheeling sparkle burst marks each of the last three seconds.
+fn countdown(s: &mut Scene, g: &Game) -> f32 {
+    if g.boost <= 0. || g.boost > 3. || g.clear > 0. {
+        return 0.;
+    }
+    let digit = g.boost.ceil() as usize;
+    let u = digit as f32 - g.boost;
+    let bounce = (1. - (u * 2.5 - 1.).powi(2)).max(0.);
+    let wobble = (u * std::f32::consts::TAU * 2.).sin() * (1. - u);
+    let pos = g.hero + vec2(53. * g.facing, -60. - bounce * 10.);
+    let mut m = Model {
+        scene: s,
+        origin: pos.extend(260.),
+        matrix: Mat3::from_rotation_z(wobble * 0.24) * (1. + bounce * 0.16),
+    };
+    let base = m.matrix;
+    let col = if digit == 1 { 0xff4065 } else { GOLD };
+    for i in 0..5 {
+        m.matrix = base * Mat3::from_rotation_z(i as f32 * std::f32::consts::TAU / 5.);
+        m.body([0., -12., 0.], [17., 24., 6.], 6., EYE);
+        m.body([0., -12., 3.], [13., 20., 5.], 5., col);
+        if u < 0.6 {
+            m.matrix *= Mat3::from_rotation_z(u * 1.5);
+            let size = 5. * (1. - u / 0.6);
+            m.body([0., -23. - u * 28., 1.], [size, size * 1.6, 3.], 1., col);
+        }
+    }
+    m.matrix = base;
+    m.drum([0., 0., 6.], 15., 3., Vec3::Z, col);
+    m.drum([0., 0., 8.], 12., 2., Vec3::Z, EYE);
+    // Rounded strokes keep the numerals legible against the scenery.
+    if digit == 1 {
+        m.body([0., 0., 11.], [4., 16., 3.], 1., PAPER);
+        m.body([-2., -5., 11.], [6., 4., 3.], 1., PAPER);
+    } else {
+        for y in [-7., 0., 7.] {
+            m.body([0., y, 11.], [11., 3., 3.], 1., PAPER);
+        }
+        m.body([4., -3.5, 11.], [3., 8., 3.], 1., PAPER);
+        m.body(
+            [if digit == 2 { -4. } else { 4. }, 3.5, 11.],
+            [3., 8., 3.],
+            1.,
+            PAPER,
+        );
+    }
+    wobble
+}
+
 fn extras(s: &mut Scene, g: &Game) {
     let t = g.time;
     if let Some(Trap::Pipe(i, x)) = g.level.trap {
@@ -539,6 +588,7 @@ fn extras(s: &mut Scene, g: &Game) {
     for &(p, v, golden) in &g.ricochets {
         draw_nut(s, p, 1. - v.y.max(0.) / 385., v.y * 0.02, golden);
     }
+    let wobble = countdown(s, g);
     let active = g.boost > 0.;
     if !active && g.pickup.is_none() {
         return;
@@ -555,7 +605,12 @@ fn extras(s: &mut Scene, g: &Game) {
     if active {
         let w = 42. * g.boost / BOOST_TIME;
         m.body([0., 45., 0.], [44., 6., 3.], 2., EYE);
-        m.body([(w - 42.) / 2., 45., 3.], [w, 4., 2.], 1., LEAF);
+        m.body(
+            [(w - 42.) / 2., 45., 3.],
+            [w, 4., 2.],
+            1.,
+            if g.boost <= 3. { ROSE } else { LEAF },
+        );
     } else {
         m.drum([0., 0., -8.], 25., 3., Vec3::Z, GOLD);
         m.drum([0., 0., -5.], 22., 3., Vec3::Z, 0x173351);
@@ -566,7 +621,7 @@ fn extras(s: &mut Scene, g: &Game) {
     match g.level.boost.0 {
         Power::Umbrella => {
             if active {
-                m.matrix = Mat3::from_rotation_z(g.shield.x.atan2(-g.shield.y));
+                m.matrix = Mat3::from_rotation_z(g.shield.x.atan2(-g.shield.y) + wobble * 0.24);
                 m.origin = (center + g.shield * 35.).extend(152.);
             } else {
                 m.matrix *= 0.56;
@@ -597,7 +652,7 @@ fn extras(s: &mut Scene, g: &Game) {
             for i in 0..3 {
                 let x = 24. + (t * 80. + i as f32 * 11.) % 33.;
                 m.body(
-                    [-g.facing * x, 8. + i as f32 * 8., 0.],
+                    [-g.facing * x, 8. + i as f32 * 8. + wobble * 7., 0.],
                     [16., 3., 3.],
                     1.,
                     GOLD,
@@ -613,7 +668,7 @@ fn extras(s: &mut Scene, g: &Game) {
         Power::Balloon => {
             if active {
                 m.origin = (center + vec2(-g.facing * 23., -21.)).extend(155.);
-                m.matrix = Mat3::from_rotation_z((t * 6.).sin() * 0.16);
+                m.matrix = Mat3::from_rotation_z((t * 6.).sin() * 0.16 + wobble * 0.45);
                 m.body([0., 11., 0.], [2., 49., 3.], 1., FUR);
             } else {
                 m.matrix *= 0.72;

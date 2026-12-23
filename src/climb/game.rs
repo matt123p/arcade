@@ -189,8 +189,8 @@ impl Game {
         self.since_throw = 1.;
         self.nuts.clear();
         self.prizes.clear();
-        let x = level.boost.1;
-        self.pickup = Some(vec2(x, level.rows[0].height(x) - 32.));
+        let (_, branch, x) = level.boost;
+        self.pickup = Some(vec2(x, level.rows[branch].height(x) - 32.));
         self.boost = 0.;
         self.warp = 0.;
         self.pops.clear();
@@ -522,6 +522,7 @@ impl Game {
             return;
         }
         if let Some(p) = self.pickup
+            && self.deck == self.level.boost.1
             && p.distance(self.hero - vec2(0., 21.)) < 34.
         {
             self.pickup = None;
@@ -586,11 +587,26 @@ mod tests {
         }
     }
     #[test]
+    fn pickups_are_reachable_above_the_start() {
+        for stage in 1..=super::super::levels::LEVELS.len() as u32 {
+            let mut g = isolated(stage);
+            let (_, branch, x) = g.level.boost;
+            assert!(branch > 0);
+            let row = g.level.rows[branch];
+            assert!(row.supports(x - 25.) && row.supports(x + 25.));
+            g.hero.x = x;
+            g.reached(branch);
+            g.step(STEP);
+            assert_eq!(g.boost, BOOST_TIME, "stage {stage}");
+        }
+    }
+
+    #[test]
     fn powers_activate_once_and_expire() {
         for stage in [1, 2, 4] {
             let mut g = isolated(stage);
             g.hero.x = g.pickup.unwrap().x;
-            g.reached(0);
+            g.reached(g.level.boost.1);
             g.step(STEP);
             assert!(g.pickup.is_none());
             assert_eq!(g.boost, BOOST_TIME);
@@ -604,7 +620,7 @@ mod tests {
                 g.step(STEP);
                 assert!(g.hero.x - x > 3.);
             } else {
-                g.nuts.push(Acorn::new(g.level, 0, g.hero.x, false));
+                g.nuts.push(Acorn::new(g.level, g.deck, g.hero.x, false));
                 g.step(STEP);
                 assert_eq!(g.lives, 3);
                 assert_eq!(g.ricochets.len(), usize::from(stage == 1));

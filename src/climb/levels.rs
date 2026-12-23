@@ -76,7 +76,8 @@ pub enum Trap {
 }
 pub struct Level {
     pub prize: Prize,
-    pub boost: (Power, f32),
+    /// Power, branch index from the bottom, and horizontal position.
+    pub boost: (Power, usize, f32),
     pub trap: Option<Trap>,
     pub name: &'static str,
     pub start: f32,
@@ -109,7 +110,7 @@ pub fn stage_level(stage: u32) -> &'static Level {
 pub const LEVELS: [Level; 8] = [
     Level {
         prize: Prize::Carrot,
-        boost: (Power::Umbrella, 935.),
+        boost: (Power::Umbrella, 1, 644.),
         trap: None,
         name: "Pine Switchbacks",
         start: 1070.,
@@ -124,7 +125,7 @@ pub const LEVELS: [Level; 8] = [
     },
     Level {
         prize: Prize::Peach,
-        boost: (Power::Snack, 218.),
+        boost: (Power::Snack, 1, 380.),
         trap: Some(Trap::Pipe(2, 766.)),
         name: "Sunset Ravine",
         start: 120.,
@@ -139,7 +140,7 @@ pub const LEVELS: [Level; 8] = [
     },
     Level {
         prize: Prize::Blueberry,
-        boost: (Power::Umbrella, 945.),
+        boost: (Power::Umbrella, 1, 371.),
         trap: Some(Trap::Beetle(1, 505., 762.)),
         name: "Mushroom Falls",
         start: 1060.,
@@ -155,7 +156,7 @@ pub const LEVELS: [Level; 8] = [
     },
     Level {
         prize: Prize::Star,
-        boost: (Power::Balloon, 445.),
+        boost: (Power::Balloon, 1, 850.),
         trap: Some(Trap::Pipe(1, 692.)),
         name: "Moonlit Steps",
         start: 135.,
@@ -171,7 +172,7 @@ pub const LEVELS: [Level; 8] = [
     },
     Level {
         prize: Prize::Gem,
-        boost: (Power::Snack, 865.),
+        boost: (Power::Snack, 1, 680.),
         trap: Some(Trap::Beetle(3, 270., 485.)),
         name: "Amber Canyon",
         start: 1070.,
@@ -188,7 +189,7 @@ pub const LEVELS: [Level; 8] = [
     },
     Level {
         prize: Prize::Snowflake,
-        boost: (Power::Umbrella, 204.),
+        boost: (Power::Umbrella, 1, 155.),
         trap: Some(Trap::Pipe(3, 775.)),
         name: "Frosted Pines",
         start: 118.,
@@ -206,7 +207,7 @@ pub const LEVELS: [Level; 8] = [
     },
     Level {
         prize: Prize::Flower,
-        boost: (Power::Balloon, 910.),
+        boost: (Power::Balloon, 1, 795.),
         trap: Some(Trap::Beetle(0, 534., 847.)),
         name: "Firefly Hollow",
         start: 1060.,
@@ -222,7 +223,7 @@ pub const LEVELS: [Level; 8] = [
     },
     Level {
         prize: Prize::Apple,
-        boost: (Power::Balloon, 265.),
+        boost: (Power::Balloon, 2, 260.),
         trap: Some(Trap::Pipe(3, 601.)),
         name: "Canopy Crown",
         start: 128.,
