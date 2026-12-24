@@ -46,7 +46,7 @@ export function installControls(canvas) {
   let mode, codes, mapping;
   let connected = '';
   let unavailable = !navigator.getGamepads;
-  let stickId, stickX = 0, stickY = 0, cursorX = .5, cursorY = .5;
+  let stickId, originX, originY, radius, stickX = 0, stickY = 0, cursorX = .5, cursorY = .5;
   let previous = 0, waitForRelease = false;
   const sources = new Map();
   let held = new Set();
@@ -175,8 +175,8 @@ export function installControls(canvas) {
     });
   });
 
-  function directions(x, y) {
-    if (mode === 'cards' || Math.hypot(x,y) < .32) return [];
+  function directions(x, y, deadZone = .32) {
+    if (mode === 'cards' || Math.hypot(x,y) < deadZone) return [];
     const keys = [];
     const cardinal = ['launcher','about','scores','reef','coil','crossing','paused','board-paused'].includes(mode);
     const threshold = cardinal ? 1 : .45;
@@ -187,19 +187,34 @@ export function installControls(canvas) {
 
   function move(e) {
     if (e.pointerId !== stickId) return;
-    const box = stick.getBoundingClientRect();
-    const dx = e.clientX - box.left - box.width / 2;
-    const dy = e.clientY - box.top - box.height / 2;
-    const radius = box.width * .3;
+    const dx = e.clientX - originX;
+    const dy = e.clientY - originY;
     const distance = Math.max(radius, Math.hypot(dx,dy));
+    // Keep the logical center within one throw, even on long swipes.
+    // The visible base stays put so it never covers the playfield.
+    if (distance > radius) {
+      originX = e.clientX - dx * radius / distance;
+      originY = e.clientY - dy * radius / distance;
+    }
     stickX = dx / distance;
     stickY = dy / distance;
     knob.style.transform = 'translate(' + stickX * radius + 'px,' + stickY * radius + 'px)';
-    setInput('stick', directions(stickX,stickY));
+    // Start at 10% of travel, then allow a little jitter before stopping.
+    const deadZone = sources.has('stick') ? .06 : .10;
+    setInput('stick', directions(stickX, stickY, deadZone));
   }
   stick.addEventListener('pointerdown', e => {
     if (stickId !== undefined) return;
     capture(stick,e);
+    const box = stick.getBoundingClientRect();
+    radius = box.width * .25;
+    originX = box.left + box.width / 2;
+    originY = box.top + box.height / 2;
+    // Calibrate on the knob. Keep outer-ring taps immediately directional.
+    if (Math.hypot(e.clientX - originX, e.clientY - originY) <= radius) {
+      originX = e.clientX;
+      originY = e.clientY;
+    }
     stickId = e.pointerId;
     move(e);
   });
