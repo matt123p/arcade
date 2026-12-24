@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="./controls.css">
 </head>
 <body>
-  <canvas id="arcade" tabindex="0" aria-label="Tiny Arcade. Choose a game with the arrow keys and press Enter, or tap a game to play."></canvas>
+  <canvas id="arcade" tabindex="0" aria-label="Tiny Arcade"></canvas>
   <p id="status" role="status">Loading Tiny Arcade…</p>
   <aside id="controls" aria-label="Arcade controls" hidden>
     <button id="settings" aria-label="Controller settings" title="Controller settings">
@@ -73,9 +73,9 @@
     canvas.addEventListener('contextmenu', event => event.preventDefault());
     canvas.addEventListener('pointerdown', () => canvas.focus());
     try {
-      const { default: init } = await import('./tinyarcade.js');
+      const { default: init, set_input_devices } = await import('./tinyarcade.js');
       await init();
-      installControls(canvas);
+      installControls(canvas, set_input_devices);
     } catch (error) {
       console.error(error);
       document.querySelector('#status').textContent = 'Could not load Tiny Arcade. Serve the build over HTTP and reload.';

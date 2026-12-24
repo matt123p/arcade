@@ -216,6 +216,7 @@ impl Crossing {
             self.landscape = Some(g.stage);
         }
         let hud = Hud {
+            prompts: gpu.prompts,
             phase: g.phase,
             stage: g.stage,
             score: g.score,

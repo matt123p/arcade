@@ -602,7 +602,7 @@ fn high_scores(c: &mut Canvas, p: &Play, f: &Fonts, draw_three: bool) {
     );
 }
 
-fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
+fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal, prompts: crate::prompts::Prompts) {
     c.fill(&rounded(0., 0., 1200., 800., 0.), 0x010e1b, 165);
     let (w, h) = match m {
         Modal::Settings(_) if p.modes_open => (780., 720.),
@@ -731,13 +731,25 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
                 ),
                 (
                     "Move and draw",
-                    "Drag or click to move. Double-click to send a card home.",
+                    prompts.choose(
+                        "Drag or click to move. Double-click to send a card home.",
+                        "Move the cursor with the stick. Hold A to drag a card.",
+                        "Drag or tap to move. Double-tap to send a card home.",
+                    ),
                     &stock,
                 ),
                 (
-                    "Shortcuts",
-                    "Space draws. Z undoes, Y redoes and H gives a hint.",
-                    "S opens settings, L shows high scores and F finishes.",
+                    prompts.choose("Shortcuts", "Controller", "Table controls"),
+                    prompts.choose(
+                        "Space draws. Z undoes, Y redoes and H gives a hint.",
+                        "X draws. Y undoes. Select opens high scores.",
+                        "Tap the stock to draw. Use Undo or Redo to revisit a move.",
+                    ),
+                    prompts.choose(
+                        "S opens settings, L shows high scores and F finishes.",
+                        "Press Start to pause or B to go back.",
+                        "Tap Hint for a suggestion or the trophy for high scores.",
+                    ),
                 ),
             ]
             .iter()
@@ -785,11 +797,11 @@ fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal) {
     }
 }
 
-pub fn draw(p: &Play, f: &Fonts) -> Pixmap {
+pub fn draw(p: &Play, f: &Fonts, prompts: crate::prompts::Prompts) -> Pixmap {
     let mut c = Canvas::new(1200, 800, 2);
     header(&mut c, p, f);
     if let Some(m) = p.modal {
-        modal(&mut c, p, f, m);
+        modal(&mut c, p, f, m, prompts);
     } else {
         slots(&mut c, p, f);
         if !p.notice.is_empty() {

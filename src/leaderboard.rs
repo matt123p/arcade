@@ -243,7 +243,15 @@ impl Board {
         }
         self.confirm();
     }
-    pub fn draw(&self, c: &mut Canvas, f: &Fonts, title: &str, stage: &str, paused: bool) {
+    pub fn draw(
+        &self,
+        c: &mut Canvas,
+        f: &Fonts,
+        title: &str,
+        stage: &str,
+        paused: bool,
+        prompts: crate::prompts::Prompts,
+    ) {
         let paused = paused && !self.visible();
         const DARK: u32 = 0x0c1531;
         let text = &f.sans;
@@ -332,15 +340,34 @@ impl Board {
                 }
                 c.text(
                     text,
-                    "Type to replace   ·   ← → select   ·   ↑ ↓ change",
+                    prompts.choose(
+                        "Type to replace   ·   ← → select   ·   ↑ ↓ change",
+                        "D-pad left / right to select   ·   up / down to change",
+                        "Tap the arrows to change each letter",
+                    ),
                     600.,
                     500.,
                     16.,
                     MUTED,
                     0.,
                 );
-                button(c, 555., "Save   ·   Return");
-                c.text(text, "Skip   ·   Esc", 600., 615., 16., MUTED, 0.);
+                button(
+                    c,
+                    555.,
+                    prompts.choose("Save   ·   Return", "Save   ·   A", "Save"),
+                );
+                if prompts == crate::prompts::Prompts::Touch {
+                    c.stroke(&rounded(536., 599., 128., 32., 12.), 1.5, MINT, 220);
+                }
+                c.text(
+                    text,
+                    prompts.choose("Skip   ·   Esc", "Skip   ·   B", "Skip"),
+                    600.,
+                    615.,
+                    16.,
+                    MUTED,
+                    0.,
+                );
             }
             View::Closed if !paused => {}
             _ => {
@@ -433,7 +460,11 @@ impl Board {
                         c.text(text, label, x, y, 18., fg, 0.);
                     }
                 } else {
-                    button(c, 669., "Back   ·   Esc");
+                    button(
+                        c,
+                        669.,
+                        prompts.choose("Back   ·   Esc", "Back   ·   B", "Back"),
+                    );
                 }
             }
         }

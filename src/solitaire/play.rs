@@ -550,7 +550,7 @@ impl Play {
                 }
                 let msg = match self.hint {
                     Some(Action::Draw) if self.board.stock.is_empty() => {
-                        "Click the empty stock to turn the waste pile over."
+                        "Select the empty stock to turn the waste pile over."
                     }
                     Some(Action::Draw) if self.board.rules.draw_three => {
                         "Draw the next group from the stock."

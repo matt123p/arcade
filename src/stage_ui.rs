@@ -50,6 +50,7 @@ pub enum Button {
 
 #[derive(PartialEq)]
 pub struct Hud {
+    pub prompts: crate::prompts::Prompts,
     pub phase: Phase,
     pub stage: u32,
     pub score: u32,
@@ -126,7 +127,11 @@ fn header(c: &mut Canvas, f: &Fonts, h: &Hud, board: &Board, style: &Style, bg: 
     c.stroke(&r, 1., GOLD, 200);
     for (x, s, n) in [
         (250., "SCORE", format!("{:06}", h.score)),
-        (442., "BEST   ·   L", format!("{:06}", board.best())),
+        (
+            442.,
+            h.prompts.choose("BEST   ·   L", "BEST", "BEST"),
+            format!("{:06}", board.best()),
+        ),
         (804., "LIVES", String::new()),
     ] {
         c.text(font, s, x, 24., 12., GOLD, 2.);
@@ -222,14 +227,22 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
             "Acorn Ascent",
             "Dodge the acorns and reach the chick at the red flag.",
             "Grab gold-ringed boosts. Jump over red pipes and beetles.",
-            "← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump / bounce",
+            h.prompts.choose(
+                "← →  Move     ·     ↑ ↓  Climb     ·     Space  Jump / bounce",
+                "Stick to move and climb    ·    A to jump or bounce",
+                "Joystick to move and climb    ·    Jump to bounce",
+            ),
         ),
         Style::Crossing(_, hint) => (
             0x102441,
             "Puddle Dash",
             "Dodge traffic and trains. Ride logs to all three lily pads.",
             hint,
-            "Arrows / WASD / click",
+            h.prompts.choose(
+                "Arrows / WASD / click",
+                "D-pad to hop",
+                "Tap to hop or use the joystick",
+            ),
         ),
     };
     let compact = matches!(
@@ -253,7 +266,8 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         } => {
             c.text(
                 font,
-                "MUSIC     [  PREV     ]  NEXT",
+                h.prompts
+                    .choose("MUSIC     [  PREV     ]  NEXT", "MUSIC", "MUSIC"),
                 1016.,
                 763.,
                 10.,
@@ -290,16 +304,22 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
     };
     c.text(
         font,
-        &match style {
-            Style::Cabinet { .. } => {
-                format!("{controls}     ·     Esc / P Pause    L Scores")
+        &match h.prompts {
+            crate::prompts::Prompts::Touch => controls.to_owned(),
+            crate::prompts::Prompts::Gamepad => {
+                format!("{controls}    ·    Start to pause    ·    Select for scores")
             }
-            Style::Crossing(..) => {
-                format!("{controls}   ·   Esc / P Pause   ·   L Scores")
-            }
-            Style::Climb(_) => {
-                format!("{controls}     ·     Esc / P  Pause     ·     L  High scores")
-            }
+            crate::prompts::Prompts::Keyboard => match style {
+                Style::Cabinet { .. } => {
+                    format!("{controls}     ·     Esc / P Pause    L Scores")
+                }
+                Style::Crossing(..) => {
+                    format!("{controls}   ·   Esc / P Pause   ·   L Scores")
+                }
+                Style::Climb(_) => {
+                    format!("{controls}     ·     Esc / P  Pause     ·     L  High scores")
+                }
+            },
         },
         center,
         controls_y,
@@ -346,15 +366,7 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
             },
             255,
         );
-        c.text(
-            font,
-            &format!("{action}   ·   Space"),
-            600.,
-            462.,
-            19.,
-            bg,
-            0.,
-        );
+        c.text(font, &h.prompts.action(action), 600., 462., 19., bg, 0.);
     } else if let Some(notice) = h.notice {
         c.fill(&rounded(377., 357., 446., 86., 21.), bg, 247);
         c.text(&f.serif, notice, 600., 400., 36., GOLD, 0.);
@@ -365,6 +377,7 @@ pub fn overlay(f: &Fonts, h: &Hud, board: &Board, style: Style) -> Pixmap {
         &name.to_uppercase(),
         "STAGE",
         h.phase == Phase::Paused,
+        h.prompts,
     );
     c.img
 }
@@ -378,6 +391,7 @@ mod tests {
         let fonts = Fonts::new();
         let board = Board::default();
         let hud = Hud {
+            prompts: Default::default(),
             phase: Phase::Playing,
             stage: 2,
             score: 1250,

@@ -68,6 +68,7 @@ pub struct Reef {
     flag_mode: bool,
     muted: bool,
     tone: Option<(f32, f32, f32)>,
+    prompts: crate::prompts::Prompts,
     upload: bool,
     dirty: bool,
     shown: u64,
@@ -93,6 +94,7 @@ impl Reef {
             flag_mode: false,
             muted: false,
             tone: None,
+            prompts: Default::default(),
             upload: true,
             dirty: true,
             shown: 0,
@@ -450,6 +452,10 @@ impl Reef {
     }
 
     pub fn render(&mut self, gpu: &Gpu, w: u32, h: u32) -> Scene {
+        if self.prompts != gpu.prompts {
+            self.prompts = gpu.prompts;
+            self.upload = true;
+        }
         let panel = self.paused() || self.scores_visible();
         let changed = std::mem::take(&mut self.scores().dirty);
         if panel {

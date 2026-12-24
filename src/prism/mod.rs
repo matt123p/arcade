@@ -31,6 +31,7 @@ enum Button {
 }
 #[derive(PartialEq)]
 struct Hud {
+    pub prompts: crate::prompts::Prompts,
     credit: bool,
     phase: Phase,
     clear_bonus: u32,
@@ -266,6 +267,7 @@ impl Prism {
             gpu.circuit(&visuals::backdrop());
         }
         let hud = Hud {
+            prompts: gpu.prompts,
             credit: self.credit.visible(),
             phase: g.phase,
             clear_bonus: g.clear_bonus,
@@ -377,7 +379,11 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
         264.,
         192.,
         46.,
-        &format!("Best  {:06}   ·   L", board.best()),
+        &format!(
+            "Best  {:06}{}",
+            board.best(),
+            h.prompts.choose("   ·   L", "", "")
+        ),
     );
     for (label, y) in [("LIVES", 324.), ("CHAIN", 367.), ("BRICKS", 410.)] {
         c.label(font, label, x - 92., y, 14., DIM);
@@ -496,15 +502,13 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
     }
     // Keep the gutter clear while the last ball falls past the rim.
     if h.phase != Phase::Playing || h.balls > 0 {
-        c.text(
-        font,
-        "Mouse or ← → to move    ·    Space to serve    ·    B for lights    ·    Esc / P to pause    ·    L for scores",
-        MID,
-        783.,
-        14.,
-        DIM,
-        0.3,
-    );
+        let controls = h.prompts.choose(
+            "Mouse or ← → to move    ·    Space to serve    ·    \
+             B for lights    ·    Esc / P to pause    ·    L for scores",
+            "Stick to move    ·    A to serve    ·    Start to pause    ·    Select for scores",
+            "Drag to move the paddle or use the joystick",
+        );
+        c.text(font, controls, MID, 783., 14., DIM, 0.3);
     }
     if !board.visible() {
         match h.phase {
@@ -529,7 +533,8 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
                 }
                 c.text(
                     font,
-                    "Click or press Space to serve",
+                    h.prompts
+                        .choose("Click or press Space to serve", "Serve   ·   A", "Serve"),
                     MID,
                     557.,
                     18.,
@@ -543,9 +548,18 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
                 c.fill(&panel, INK, 251);
                 c.stroke(&panel, 2., ICE, 255);
                 c.text(font, "GAME OVER", MID, 370., 34., WHITE, 2.);
+                if h.prompts == crate::prompts::Prompts::Touch {
+                    let retry = rounded(MID - 110., 413., 220., 50., 16.);
+                    c.fill(&retry, INK, 255);
+                    c.stroke(&retry, 2., ICE, 255);
+                }
                 c.text(
                     font,
-                    "Click or press Space to play again",
+                    h.prompts.choose(
+                        "Click or press Space to play again",
+                        "Play again   ·   A",
+                        "Play again",
+                    ),
                     MID,
                     438.,
                     19.,
@@ -556,7 +570,14 @@ fn overlay(f: &Fonts, h: &Hud, board: &Board) -> tiny_skia::Pixmap {
             Phase::Playing | Phase::Paused => {}
         }
     }
-    board.draw(&mut c, f, "PRISM BREAK", "COURT", h.phase == Phase::Paused);
+    board.draw(
+        &mut c,
+        f,
+        "PRISM BREAK",
+        "COURT",
+        h.phase == Phase::Paused,
+        h.prompts,
+    );
     c.img
 }
 

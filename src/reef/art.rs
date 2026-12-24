@@ -150,7 +150,13 @@ impl Reef {
     pub(super) fn upload_art(&self, gpu: &Gpu) {
         let mut c = Canvas::new(1200, 800, 2);
         ocean::paint(&mut c, self.grid(), &self.board);
-        c.text(&gpu.fonts.sans,"Click / Space   Reveal      ·      Right-click / F   Flag      ·      Click a number   Clear neighbors      ·      Esc   Pause      ·      L   Scores",600.,773.,17.,PAPER,0.);
+        let controls = gpu.prompts.choose(
+            "Click / Space   Reveal      ·      Right-click / F   Flag      ·      \
+             Click a number   Clear neighbors      ·      Esc   Pause      ·      L   Scores",
+            "D-pad to move    ·    A to reveal or clear neighbors    ·    X to flag    ·    Start to pause",
+            "Tap a tile to reveal it    ·    Switch modes to flag mines    ·    Tap a number to clear neighbors",
+        );
+        c.text(&gpu.fonts.sans, controls, 600., 773., 17., PAPER, 0.);
         gpu.circuit(&c.img);
         let mut atlas = Canvas::new(1200, 800, 2);
         ocean::sprites(&mut atlas);
@@ -218,13 +224,33 @@ impl Reef {
             clock(self.best[self.level])
         };
         let (message, tint) = match self.board.phase {
-            Phase::Ready if self.flag_mode => ("Flag mode  ·  Click to mark mines", GOLD),
+            Phase::Ready | Phase::Playing if self.flag_mode => (
+                gpu.prompts.choose(
+                    "Flag mode  ·  Click to mark mines",
+                    "X to mark mines",
+                    "Flag mode  ·  Tap to mark mines",
+                ),
+                GOLD,
+            ),
             Phase::Ready => ("Pick a tile for a safe start", PAPER),
-            Phase::Playing if self.flag_mode => ("Flag mode  ·  Click to mark mines", GOLD),
             Phase::Playing => ("Numbers count neighboring mines", MUTED),
             Phase::Paused => ("Paused", GOLD),
-            Phase::Won => ("Reef cleared!   ·   R to play again", MINT),
-            Phase::Lost(_) => ("Mine hit!   ·   R to try again", CORAL),
+            Phase::Won => (
+                gpu.prompts.choose(
+                    "Reef cleared!   ·   R to play again",
+                    "Reef cleared!   ·   A to replay",
+                    "Reef cleared!   ·   Tap New board",
+                ),
+                MINT,
+            ),
+            Phase::Lost(_) => (
+                gpu.prompts.choose(
+                    "Mine hit!   ·   R to try again",
+                    "Mine hit!   ·   A to retry",
+                    "Mine hit!   ·   Tap New board",
+                ),
+                CORAL,
+            ),
         };
         c.line(&[(26., 87.), (1174., 87.)], 1., MINT, 80);
         flag(&mut c, 47., 117., 0.66);
@@ -275,6 +301,7 @@ impl Reef {
                 &format!("REEF SWEEP   ·   {}", LEVELS[self.level].to_uppercase()),
                 "",
                 self.paused(),
+                gpu.prompts,
             );
         }
         gpu.overlay(&c.img);
