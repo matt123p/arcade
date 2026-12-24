@@ -32,6 +32,7 @@ enum Button {
 
 #[derive(PartialEq)]
 struct Hud {
+    pub prompts: crate::prompts::Prompts,
     phase: Phase,
     score: u32,
     wave: u32,
@@ -296,6 +297,7 @@ impl Patrol {
         }
         let g = &self.game;
         let hud = Hud {
+            prompts: gpu.prompts,
             phase: g.phase,
             score: g.score,
             wave: g.wave,

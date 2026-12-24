@@ -196,7 +196,7 @@ impl About {
             Action::Last => self.page = self.pages() - 1,
         }
     }
-    pub fn draw(&self, f: &Fonts) -> Pixmap {
+    pub fn draw(&self, f: &Fonts, prompts: crate::prompts::Prompts) -> Pixmap {
         let mut c = Canvas::new(1200, 800, 2);
         background(&mut c);
         let card = rounded(117., 55., 966., 690., 26.);
@@ -255,7 +255,11 @@ impl About {
         );
         c.text(
             &f.sans,
-            "Tab  Sections     ·     Arrows  Pages     ·     Esc  Close",
+            prompts.choose(
+                "Tab  Sections     ·     Arrows  Pages     ·     Esc  Close",
+                "X  Sections     ·     D-pad  Pages     ·     B  Close",
+                "Tap a section or use the page buttons",
+            ),
             600.,
             710.,
             14.,

@@ -553,7 +553,11 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>, vr: Opt
     }
     c.text(
         &f.sans,
-        "Click or tap a game    ·    Arrow keys to choose    ·    Return to launch",
+        gpu.prompts.choose(
+            "Click a game    ·    Arrow keys to choose    ·    Return to launch",
+            "Stick or D-pad to choose    ·    A to play    ·    X for About",
+            "Tap a game to play",
+        ),
         600.,
         741.,
         17.,

@@ -532,7 +532,11 @@ impl Cabinet {
                 0x161d42,
                 "Split the spinning rocks and collect their glowing gems.",
                 "Fly through the edges to slip past a rock.",
-                "← → Turn    ↑ Thrust    ↓ Brake    Space Fire",
+                gpu.prompts.choose(
+                    "← → Turn    ↑ Thrust    ↓ Brake    Space Fire",
+                    "Stick to turn, thrust and brake    ·    A to fire",
+                    "Joystick to turn, thrust and brake    ·    Hold Fire to shoot",
+                ),
                 "ROCKS",
                 q.rocks.len(),
                 Some("Belt cleared!"),
@@ -541,18 +545,30 @@ impl Cabinet {
                 0x351e3a,
                 "Collect every rescue pod, then land on the striped pad.",
                 "Brake to land slowly. Shoot the sentries or dodge their fire.",
-                "← → Tilt    ↑ Lift    ↓ Brake    Space Fire",
+                gpu.prompts.choose(
+                    "← → Tilt    ↑ Lift    ↓ Brake    Space Fire",
+                    "Stick to tilt, lift and brake    ·    A to fire",
+                    "Joystick to tilt, lift and brake    ·    Hold Fire to shoot",
+                ),
                 "PODS",
                 f.pods.len(),
                 Some("Crew rescued!"),
             ),
             World::Volt(v) => {
-                let (stat, count) = v.meter();
+                let (stat, count) = v.meter(gpu.prompts);
                 (
                     0x1b103c,
                     "Dodge return fire. Every eight kills drop a gun upgrade.",
-                    "Six kills charge a pulse. Press C to wipe out enemy fire.",
-                    "Arrows Move    Z Left    X Right    C Pulse",
+                    gpu.prompts.choose(
+                        "Six kills charge a pulse. Press C to wipe out enemy fire.",
+                        "Six kills charge a pulse. Press Y to clear enemy fire.",
+                        "Six kills charge a pulse. Tap Pulse to clear enemy fire.",
+                    ),
+                    gpu.prompts.choose(
+                        "Arrows Move    Z Left    X Right    C Pulse",
+                        "Stick Move    X Left    A Right    Y Pulse",
+                        "Joystick to move    ·    Left and Right to fire    ·    Pulse to clear shots",
+                    ),
                     stat,
                     count,
                     None,
@@ -562,13 +578,18 @@ impl Cabinet {
                 0x133e38,
                 "Eat eight fruits. Avoid the fence, rocks and your own tail.",
                 "Catch the golden pear within five seconds for 400 bonus points.",
-                "Arrows / WASD / click    Space Boost",
+                gpu.prompts.choose(
+                    "Arrows / WASD / click    Space Boost",
+                    "D-pad to turn    ·    A to boost",
+                    "Tap to turn or use the joystick    ·    Hold Boost to speed up",
+                ),
                 "FRUIT",
                 g.eaten,
                 Some("Harvest complete!"),
             ),
         };
         let hud = Hud {
+            prompts: gpu.prompts,
             phase: self.phase,
             stage: self.stage,
             score: self.events.points,
@@ -596,6 +617,7 @@ impl Cabinet {
                 && display.hud.phase == Phase::Playing
                 && self.display.as_ref().is_some_and(|old| {
                     old.hud.phase == Phase::Playing
+                        && old.hud.prompts == display.hud.prompts
                         && old.hud.notice == display.hud.notice
                         && old.track == display.track
                         && old.selector == display.selector

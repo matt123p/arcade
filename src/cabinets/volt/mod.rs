@@ -263,10 +263,10 @@ impl Flight {
         self.shots.clear();
     }
 
-    pub fn meter(&self) -> (&'static str, usize) {
+    pub fn meter(&self, prompts: crate::prompts::Prompts) -> (&'static str, usize) {
         (
             if self.charge == FULL {
-                "C READY"
+                prompts.choose("C READY", "Y READY", "READY")
             } else {
                 "CHARGE"
             },

@@ -97,7 +97,7 @@ struct Demo {
     remaining: u32,
     fraction: f32,
     scores: bool,
-    banner_dirty: bool,
+    banner_prompts: Option<crate::prompts::Prompts>,
 }
 
 impl Demo {
@@ -110,7 +110,7 @@ impl Demo {
             remaining: PLAY_TICKS,
             fraction: 0.,
             scores: false,
-            banner_dirty: true,
+            banner_prompts: None,
         };
         for _ in 0..seconds * HZ {
             demo.play();
@@ -189,12 +189,16 @@ impl Demo {
             Game::Crossing(g) => g.render(gpu, w, h),
             Game::Cards(g) => {
                 if std::mem::take(&mut g.dirty) {
-                    gpu.ui(&solitaire::ui::draw(g, &gpu.fonts), g.look.theme);
+                    gpu.ui(
+                        &solitaire::ui::draw(g, &gpu.fonts, gpu.prompts),
+                        g.look.theme,
+                    );
                 }
                 g.scene(w, h)
             }
         };
-        if std::mem::take(&mut self.banner_dirty) {
+        if self.banner_prompts != Some(gpu.prompts) {
+            self.banner_prompts = Some(gpu.prompts);
             let mut c = Canvas::new(WIDTH, HEIGHT, 2);
             let banner = rounded(0., 0., WIDTH as f32, HEIGHT as f32, 0.);
             c.fill(&banner, INK, 255);
@@ -204,7 +208,11 @@ impl Demo {
             c.text(font, self.title, 324., 25., 21., PAPER, 0.);
             c.text(
                 font,
-                "Press any button or tap to return to the menu",
+                gpu.prompts.choose(
+                    "Press any key or click to return to the menu",
+                    "Press any button to return to the menu",
+                    "Tap to return to the menu",
+                ),
                 846.,
                 25.,
                 18.,

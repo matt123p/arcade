@@ -338,7 +338,12 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
     c.stroke(&scores, 1.3, GOLD, 155);
     for (x, name, value, color) in [
         (260., "SCORE", format!("{:06}", h.score), ICE),
-        (446., "BEST   ·   L", format!("{best:06}"), GOLD),
+        (
+            446.,
+            h.prompts.choose("BEST   ·   L", "BEST", "BEST"),
+            format!("{best:06}"),
+            GOLD,
+        ),
         (610., "WAVE", format!("{:02}", h.wave), PINK),
         (802., "SHIPS", String::new(), ICE),
     ] {
@@ -413,15 +418,7 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
             },
             255,
         );
-        c.text(
-            &f.sans,
-            &format!("{action}   ·   Space"),
-            600.,
-            505.,
-            18.,
-            INK,
-            0.,
-        );
+        c.text(&f.sans, &h.prompts.action(action), 600., 505., 18., INK, 0.);
     } else if h.clear {
         c.text(
             &f.sans,
@@ -439,8 +436,21 @@ pub(super) fn overlay(f: &Fonts, h: &Hud, best: u32, board: &crate::leaderboard:
     if h.triple && h.phase == Phase::Playing {
         c.text(&f.sans, "TRIPLE SHOT", 500., 779., 15., GOLD, 1.8);
     } else {
-        c.text(&f.sans,"A / D  or  ←  →  to steer    ·    Hold Space to fire    ·    Drag to steer and fire    ·    B for lights    ·    Esc / P to pause    ·    L for scores",600.,776.,15.,0xd4d7ff,0.);
+        let controls = h.prompts.choose(
+            "A / D  or  ←  →  to steer    ·    Hold Space to fire    ·    Drag to steer and fire    ·    \
+             B for lights    ·    Esc / P to pause    ·    L for scores",
+            "Stick to steer    ·    Hold A to fire    ·    Start to pause    ·    Select for scores",
+            "Drag to steer and fire    ·    Or use the joystick and hold Fire",
+        );
+        c.text(&f.sans, controls, 600., 776., 15., 0xd4d7ff, 0.);
     }
-    board.draw(&mut c, f, "NOVA PATROL", "WAVE", h.phase == Phase::Paused);
+    board.draw(
+        &mut c,
+        f,
+        "NOVA PATROL",
+        "WAVE",
+        h.phase == Phase::Paused,
+        h.prompts,
+    );
     c.img
 }

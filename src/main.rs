@@ -16,6 +16,7 @@ mod music;
 mod neon;
 mod pause;
 mod prism;
+mod prompts;
 mod reef;
 mod render;
 mod shooter;
@@ -777,7 +778,8 @@ impl Arcade {
             }
             Screen::Launcher if self.about.open => {
                 if std::mem::take(&mut self.dirty) {
-                    self.gpu.overlay(&self.about.draw(&self.gpu.fonts));
+                    self.gpu
+                        .overlay(&self.about.draw(&self.gpu.fonts, self.gpu.prompts));
                 }
                 (
                     render::Scene::about(w, h),
@@ -803,8 +805,10 @@ impl Arcade {
             Screen::Solitaire => {
                 let game = self.cards.as_mut().unwrap();
                 if std::mem::take(&mut game.dirty) {
-                    self.gpu
-                        .ui(&solitaire::ui::draw(game, &self.gpu.fonts), game.look.theme);
+                    self.gpu.ui(
+                        &solitaire::ui::draw(game, &self.gpu.fonts, self.gpu.prompts),
+                        game.look.theme,
+                    );
                 }
                 (game.scene(w, h), game.interactive())
             }
@@ -852,6 +856,21 @@ impl Arcade {
     fn tick(&mut self, dt: f32) -> u64 {
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_controller(dt);
+        #[cfg(not(target_arch = "wasm32"))]
+        let prompts = prompts::Prompts::detect(
+            self.controller.connected || self.in_vr(),
+            cfg!(any(target_os = "android", target_os = "ios")),
+        );
+        #[cfg(target_arch = "wasm32")]
+        let prompts = prompts::WEB.get();
+        if prompts != self.gpu.prompts {
+            self.gpu.prompts = prompts;
+            self.dirty = true;
+            if let Some(cards) = &mut self.cards {
+                cards.dirty = true;
+            }
+            self.window.request_redraw();
+        }
         if let Some(t) = &mut self.transition {
             if t.advance(dt.min(0.08)) {
                 let destination = t.destination;
@@ -1227,7 +1246,7 @@ fn preview(file: &str, args: &[String]) {
         Some("about") => {
             let mut reader = about::About::default();
             reader.apply(about::Action::Open, &gpu.fonts);
-            gpu.overlay(&reader.draw(&gpu.fonts));
+            gpu.overlay(&reader.draw(&gpu.fonts, gpu.prompts));
             render::Scene::about(1200, 800)
         }
         Some("reef") => {
@@ -1286,7 +1305,10 @@ fn preview(file: &str, args: &[String]) {
         }
         _ => {
             let p = solitaire::preview(args);
-            gpu.ui(&solitaire::ui::draw(&p, &gpu.fonts), p.look.theme);
+            gpu.ui(
+                &solitaire::ui::draw(&p, &gpu.fonts, gpu.prompts),
+                p.look.theme,
+            );
             p.scene(1200, 800)
         }
     };

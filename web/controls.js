@@ -20,7 +20,7 @@ const layouts = {
 const preference = 'tinyarcade:joystick';
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 
-export function installControls(canvas) {
+export function installControls(canvas, setInputDevices) {
   const controls = document.querySelector('#controls');
   const settings = document.querySelector('#settings');
   const dialog = document.querySelector('#controller-settings');
@@ -37,6 +37,7 @@ export function installControls(canvas) {
   const mobile = navigator.userAgentData?.mobile ||
     /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const mobileTouch = mobile && navigator.maxTouchPoints > 0;
   toggle.parentElement.hidden = !mobile;
   toggle.checked = mobile;
   try {
@@ -52,11 +53,17 @@ export function installControls(canvas) {
   let held = new Set();
 
   function display() {
+    setInputDevices(!!connected, mobileTouch);
+    canvas.setAttribute('aria-label', mode !== 'launcher' ? 'Tiny Arcade' :
+      connected ? 'Tiny Arcade. Choose with the stick or D-pad and press A to play.' :
+      mobileTouch ? 'Tiny Arcade. Tap a game to play.' :
+      'Tiny Arcade. Choose with the arrow keys and press Enter to play.');
     controls.hidden = !mobile && !connected;
     pad.hidden = !mobile || !toggle.checked ||
-      ['demo', 'launcher', 'about', 'cards', 'reef', 'board-paused'].includes(mode);
+      ['demo', 'launcher', 'about', 'cards', 'reef', 'board-paused', 'paused', 'scores'].includes(mode);
     controls.classList.toggle('compact', pad.hidden);
     document.body.classList.toggle('pad-on', !pad.hidden);
+    document.querySelector('#bindings').hidden = !connected;
     settings.classList.toggle('connected', !!connected);
     status.textContent = connected ? 'Connected · ' + connected :
       unavailable ? 'Gamepad input is unavailable in this browser.' : 'No controller detected';
@@ -126,7 +133,8 @@ export function installControls(canvas) {
     mapping = [codes[0], 'Escape', codes[1], codes[2], codes[1], codes[0],
       codes[1], codes[0], select, start];
     buttons.forEach((button, i) => {
-      button.hidden = !codes[i];
+      // Puddle Dash uses the on-canvas Start button and only needs movement during play.
+      button.hidden = !codes[i] || (mode === 'crossing' && i === 0);
       button.textContent = i < 3 ? actions[i]?.[0] :
         mode === 'paused' ? 'Arcade' : ['about','scores'].includes(mode) ? 'Back' : 'Pause';
     });

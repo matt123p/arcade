@@ -500,6 +500,7 @@ pub struct Gpu {
     depth: gpu::TextureView,
     pub format: gpu::TextureFormat,
     pub fonts: Fonts,
+    pub prompts: crate::prompts::Prompts,
 }
 
 pub(crate) fn texture(
@@ -741,6 +742,7 @@ impl Gpu {
             depth,
             format,
             fonts,
+            prompts: Default::default(),
         }
     }
 
@@ -1154,7 +1156,10 @@ mod tests {
             let mut p = Play::new(FIRST);
             p.tick(2.);
             p.look.theme = mode;
-            gpu.ui(&crate::solitaire::ui::draw(&p, &gpu.fonts), mode);
+            gpu.ui(
+                &crate::solitaire::ui::draw(&p, &gpu.fonts, gpu.prompts),
+                mode,
+            );
             // Check that the forest moves, then isolate the card layer for
             // the strict pixel bounds below.
             let shot = |p: &Play, lights: bool| {
@@ -1224,7 +1229,10 @@ mod tests {
             p.look.animate = true;
             p.command(crate::solitaire::play::Button::Modes);
             assert!(p.animating_table());
-            gpu.ui(&crate::solitaire::ui::draw(&p, &gpu.fonts), mode);
+            gpu.ui(
+                &crate::solitaire::ui::draw(&p, &gpu.fonts, gpu.prompts),
+                mode,
+            );
             let shot = |p: &Play| gpu.screenshot(p.scene(1200, 800), 1200, 800);
             let start = shot(&p);
             // Sample the loop boundary too, catching the short Easter blink.
