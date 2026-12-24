@@ -6,7 +6,7 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
     (result.status.success() && !value.is_empty()).then_some(value)
 }
 
-fn stage_openxr_loader() {
+fn prepare_windows_build() {
     if !cfg!(windows) || std::env::var("CARGO_CFG_TARGET_OS").unwrap() != "windows" {
         return;
     }
@@ -18,6 +18,20 @@ fn stage_openxr_loader() {
     };
     // Cargo puts OUT_DIR at <profile>/build/<package-hash>/out.
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    println!("cargo:rerun-if-changed=assets/TinyArcade.ico");
+    println!("cargo:rerun-if-changed=packaging/icon.rc");
+    println!("cargo:rerun-if-changed=packaging/build-icon.ps1");
+    let status = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            include_str!("packaging/build-icon.ps1"),
+        ])
+        .status()
+        .expect("Failed to start Windows PowerShell for the app icon");
+    assert!(status.success(), "Failed to compile the Windows app icon");
+    println!("cargo:rustc-link-arg={}", out.join("icon.res").display());
     let dll = out.ancestors().nth(3).unwrap().join("openxr_loader.dll");
     println!("cargo:rerun-if-changed=build-openxr.ps1");
     println!("cargo:rerun-if-changed={}", dll.display());
@@ -43,10 +57,19 @@ fn stage_openxr_loader() {
 }
 
 fn main() {
-    stage_openxr_loader();
+    prepare_windows_build();
+    println!("cargo:rerun-if-env-changed=TINYARCADE_PRODUCTION");
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    println!("cargo:rerun-if-changed=build.rs");
+    if std::env::var("TINYARCADE_PRODUCTION").as_deref() == Ok("1") {
+        println!(
+            "cargo:rustc-env=TINYARCADE_BUILD=v{}",
+            env!("CARGO_PKG_VERSION")
+        );
+        return;
+    }
     println!("cargo:rerun-if-env-changed=TINYARCADE_VERSION");
     println!("cargo:rerun-if-env-changed=PATH");
-    println!("cargo:rerun-if-changed=build.rs");
     if std::path::Path::new(".git").exists() {
         for path in [".git/HEAD", ".git/refs", ".git/packed-refs"] {
             if std::path::Path::new(path).exists() {
@@ -54,7 +77,7 @@ fn main() {
             }
         }
     }
-    // Pages supplies GitVersion's FullSemVer. Keep source archives and
+    // Main builds supply GitVersion's FullSemVer. Keep source archives and
     // development builds usable without installing a .NET toolchain.
     let version = std::env::var("TINYARCADE_VERSION")
         .ok()

@@ -87,6 +87,7 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
     }
     if pressed(North) {
         match mode {
+            "about" => input.keys.push(KeyP),
             "volt" => input.keys.push(KeyC),
             "cards" => input.keys.push(KeyZ),
             _ => {}
@@ -499,6 +500,7 @@ mod tests {
         assert_eq!(action("volt", South), [Space]);
         assert_eq!(action("volt", West), [KeyZ]);
         assert_eq!(action("volt", North), [KeyC]);
+        assert_eq!(action("about", North), [KeyP]);
         assert_eq!(action("volt", Start), [Escape]);
         assert_eq!(action("paused", Start), [KeyP]);
         assert_eq!(action("reef", West), [KeyF]);

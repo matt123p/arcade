@@ -1,0 +1,81 @@
+# Desktop builds
+
+[Desktop Build](../.github/workflows/desktop.yml) runs the Rust tests and uploads packages as GitHub Actions artifacts. Open **Actions → Desktop Build**, select a run and download the desired artifact from **Artifacts**.
+
+| Event | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| Push to `main` or manual run on `main` | Setup EXE for x64 and ARM64 | Debian package for amd64 and arm64 | Apple silicon app ZIP |
+| Published release targeting `production` | Microsoft Store MSIX for x64 and ARM64 | Snap for amd64 | Signed Mac App Store PKG for Apple silicon |
+
+Pushes to `production` automatically publish [GitHub Pages](../.github/workflows/pages.yml). To publish manually, select **Actions → Publish Tiny Arcade to GitHub Pages → Run workflow** and choose `main` or `production`. A branch push alone does not build store packages.
+
+## Versioning
+
+The workflow calculates GitVersion’s `FullSemVer` once for each `main` build and shares it across platforms. The launcher and standalone filenames show the full value. Windows and macOS fields that require numeric versions use the major, minor and patch components.
+
+Production builds use `[package].version` in [Cargo.toml](../Cargo.toml). For a new release, update that value, refresh the Tiny Arcade entry in `Cargo.lock` with `cargo metadata --format-version 1`, and add [release notes](../changelog.md). Use the matching tag, such as `v1.0.0` for `1.0.0`. The production launcher shows the version with the `v` prefix.
+
+Use the Debian build for Linux VR. The confined Snap targets desktop play. For local installation of a downloaded Snap, use `sudo snap install --dangerous ./filename.snap` only for a build you trust.
+
+## Windows installer
+
+Choose the build for your processor and run the file ending in `-setup.exe`. Setup installs Tiny Arcade for the current user in `%LOCALAPPDATA%\Programs\Tiny Arcade` and adds a Start menu shortcut. No administrator access is needed. Run a newer installer to update, or use **Settings → Apps → Installed apps** to uninstall. Your saves and high scores are kept. The installer is unsigned, so Windows may show a publisher warning.
+
+Both the installer and the Store MSIX include the OpenXR loader and Visual C++ runtime.
+
+The Windows jobs use NSIS 3 and test installation and removal silently on each runner. To build locally, install NSIS 3 and the Windows SDK, then run `cargo build --release --locked` followed by `.\packaging\windows.ps1 -Arch x64` in PowerShell. Use `arm64` on a native ARM64 build. Find the packages in `target\packages`.
+
+## Store builds
+
+Configure **Settings → Secrets and variables → Actions** before publishing. Push the tested commit to the lowercase `production` branch, then create a GitHub release with a new tag and select `production` as its target. Publish it as a full release. The workflow checks that the tag points to a commit in the history of `production`. Drafts, prereleases and releases targeting other branches skip store builds.
+
+Missing credentials fail the relevant packaging step. The workflow builds the packages for submission and leaves store uploads to the maintainer.
+
+### Microsoft Store
+
+Copy Tiny Arcade’s product identity from Partner Center into the following settings.
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Variable | `APPX_IDENTITY_NAME` | Package/Identity/Name |
+| Variable | `APPX_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName |
+| Secret | `APPX_PUBLISHER` | Complete Package/Identity/Publisher value, including the CN prefix |
+
+For a local submission, put those three settings in `.env.local` in the repository root, one `NAME=value` per line. Git ignores this file. Environment variables take precedence. In PowerShell on x64, run the following commands.
+
+```powershell
+$env:TINYARCADE_PRODUCTION = '1'
+cargo build --locked --release
+if ($LASTEXITCODE -eq 0) { .\packaging\windows.ps1 -Store }
+Remove-Item Env:TINYARCADE_PRODUCTION
+```
+
+Use both `-store.msix` files for the same submission. The packages are unsigned for Store ingestion. The MSIX version appends a reserved zero to the configured release version, so `1.0.0` becomes `1.0.0.0`. Increase the configured version before submitting an update.
+
+#### Test the MSIX locally
+
+Use the same Partner Center values and production Cargo build as above. Set `TEST_APPX_THUMBPRINT` in `.env.local` to the thumbprint of a trusted test code-signing certificate in `Cert:\CurrentUser\My` with a private key and a subject matching `APPX_PUBLISHER`. TinyCAD's local test certificate works when both apps share the publisher.
+
+Run `.\packaging\windows.ps1 -LocalMsix`. The script signs with the Windows certificate store and verifies the signature with the Windows SDK before copying the package to `target\packages`. Double-click the file ending in `-local.msix` to install. It shares the Store app's identity, so you may need to uninstall the test build before installing the Store release. Keep using the unsigned `-store.msix` files for Partner Center.
+
+### Mac App Store
+
+Use the registered Tiny Arcade bundle ID and a matching Mac App Store distribution profile. The installer and standalone app are signed separately.
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Variable | `MAS_APP_ID` | Registered bundle ID |
+| Variable | `MAS_TEAM_ID` | Apple team ID |
+| Secret | `MAS_PROVISIONING_PROFILE` | Base64-encoded distribution provisioning profile |
+| Secret | `MAS_CSC_LINK` | Base64-encoded PKCS#12 export containing both the Apple Distribution and Mac Installer Distribution identities, including private keys |
+| Secret | `MAS_CSC_KEY_PASSWORD` | Password for that export |
+
+The release version comes from `Cargo.toml` and the build number from the workflow run number. Start a new run for a new build number.
+
+### Standalone Mac distribution
+
+The standalone app is ad hoc signed by default. For a manual run on `main`, enable `notarize_mac` to sign the standalone app with Developer ID, submit it to Apple’s notary service and staple the ticket before archiving. Set the secrets `MAC_CSC_LINK` (Base64 PKCS#12 Developer ID Application export), `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_SPECIFIC_PASSWORD`.
+
+### Snap Store
+
+The Linux release job builds the amd64 Snap. The package uses the name `tinyarcade`. Check that name against your Snap Store registration before upload. No Snap Store credentials are used during the build.

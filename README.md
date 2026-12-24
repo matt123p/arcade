@@ -25,6 +25,8 @@ Choose **Fullscreen** beside **About** on the launcher, then **Exit fullscreen**
 
 Click the GitHub icon on the home screen to open the [source repository](https://github.com/matt123p/tiny-arcade).
 
+Scores, initials and saved games stay on your device. Read the [privacy policy](https://matt123p.github.io/tiny-arcade/privacy.html) for details and instructions on clearing your data.
+
 Press **Esc** during play to pause and see the game’s high scores. Choose **Resume** to keep playing or **Quit Game** to end the run or deal and return to the launcher. High scores and settings are kept.
 
 Click the **four gold squares** to return to the launcher. Look at the top left, or at the bottom of the side panel in Prism Break.
@@ -33,7 +35,7 @@ When you lose a life in an arcade game, the action pauses briefly to show what h
 
 In the desktop build, press **F3** anywhere to show or hide the FPS counter and its rolling 30-second chart. The overlay starts off and samples rendered frames every quarter second.
 
-The build number below the GitHub icon comes from GitVersion on GitHub Pages. Local builds use `gitversion` when available, otherwise they show the local commit or package version.
+The build label below the GitHub icon shows GitVersion’s full version for `main` builds. Store releases and GitHub Pages use the release version configured in `Cargo.toml`. Local development builds use `gitversion` when available, otherwise they show the local commit or package version. See the [changelog](changelog.md) for release notes.
 
 ## Seated VR on Windows and Linux
 
@@ -109,6 +111,8 @@ Connect a USB joystick or pair a Bluetooth controller, then press a button. Wind
 
 ## Build and run
 
+The [desktop build guide](docs/DesktopBuilds.md) covers GitHub Actions downloads for Windows, Linux and macOS, including Microsoft Store, Snap and Mac App Store packages.
+
 [Install stable Rust with rustup](https://rust-lang.org/tools/install/). Download or clone the [source repository](https://github.com/matt123p/tiny-arcade), then open a terminal in the directory containing `Cargo.toml`. The first build downloads dependencies and can take several minutes.
 
 Desktop builds need a GPU supported by wgpu. They include the fonts and soundtrack, generate sound effects locally and work offline. Audio output is optional.
@@ -177,6 +181,7 @@ Copyright © 2026 Matt Pyne. The arcade code is licensed under the [GNU GPL vers
 Open **About** on the home screen for the [recording credits](CREDITS.md),
 [third-party software notices](THIRD-PARTY.txt), font licences and GPL. Use Tab to change
 sections, the arrow keys to turn pages, Page Up or Page Down to skip ten pages and Esc to return.
+Choose **Privacy policy** in any section, press **P** or use **Y** on a gamepad to open the policy in your browser.
 
 ## Music
 

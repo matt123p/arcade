@@ -1,0 +1,23 @@
+name: tinyarcade
+base: core24
+version: '@VERSION@'
+summary: Ten arcade and tabletop games
+description: |
+  Play eight arcade games, Reef Sweep and Solitaire offline.
+  Use a keyboard, mouse or game controller and keep local high scores.
+grade: stable
+confinement: strict
+license: GPL-3.0-or-later
+icon: snap/gui/tinyarcade.png
+
+apps:
+  tinyarcade:
+    command: usr/bin/tinyarcade
+    extensions: [gnome]
+    plugs: [audio-playback, joystick]
+
+parts:
+  tinyarcade:
+    plugin: dump
+    source: payload
+    stage-packages: [libasound2t64, libasound2-plugins, libudev1, libvulkan1, libxkbcommon-x11-0]

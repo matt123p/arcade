@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tiny Arcade
+Comment=Play ten arcade and tabletop games
+Exec=tinyarcade
+Icon=tinyarcade
+Terminal=false
+Categories=Game;ArcadeGame;

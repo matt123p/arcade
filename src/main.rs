@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod about;
 mod audio;
 mod cabinets;
@@ -960,7 +962,10 @@ impl ApplicationHandler<Ready> for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         use winit::dpi::LogicalSize;
         if self.arcade.is_none() {
+            let icon = launcher::icon(1);
+            let icon = winit::window::Icon::from_rgba(icon.take(), 128, 128).unwrap();
             let attrs = Window::default_attributes()
+                .with_window_icon(Some(icon))
                 .with_title("Tiny Arcade")
                 .with_inner_size(LogicalSize::new(1152., 768.))
                 .with_min_inner_size(LogicalSize::new(780., 520.));
@@ -1327,7 +1332,7 @@ fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [flag, file, ..] if flag == "--icon" => {
-            launcher::icon().save_png(file).unwrap();
+            launcher::icon(8).save_png(file).unwrap();
             return;
         }
         [flag, file, rest @ ..] if flag == "--preview" => {

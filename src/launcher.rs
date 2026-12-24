@@ -104,9 +104,9 @@ fn marquee(c: &mut Canvas) {
 }
 
 // A pair of tabletop arcade cabinets flank the music controls.
-fn cabinet(c: &mut Canvas, x: f32, trim: u32, side: u32) {
+fn cabinet(c: &mut Canvas, x: f32, y: f32, trim: u32, side: u32) {
     let t = c.t;
-    c.t = t.pre_translate(x, 655.);
+    c.t = t.pre_translate(x, y);
     let block = |c: &mut Canvas, u: f32, v: f32, w: f32, h: f32, col| {
         c.fill(&rounded(u, v, w, h, 0.), col, 255)
     };
@@ -177,12 +177,25 @@ fn arcade_mark(c: &mut Canvas, center: Vec2, scale: f32) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn icon() -> tiny_skia::Pixmap {
-    let mut icon = Canvas::new(128, 128, 8);
-    let frame = rounded(10., 10., 108., 108., 24.);
-    icon.gradient(&frame, 10., 118., &[(0., 0x274661), (1., NIGHT)]);
-    icon.stroke(&rounded(12., 12., 104., 104., 22.), 2., GOLD, 255);
-    arcade_mark(&mut icon, Vec2::splat(64.), 3.5);
+pub fn icon(scale: u32) -> tiny_skia::Pixmap {
+    let mut icon = Canvas::new(128, 128, scale);
+    cabinet(&mut icon, 64., 7., MINT, 0x236ba2);
+    // Freeze the launcher's animated lights with a wider smile for small icons.
+    for (i, light) in [0xb57548, GOLD, PAPER, GOLD, 0xb57548]
+        .into_iter()
+        .enumerate()
+    {
+        icon.fill(&rounded(37. + i as f32 * 12., 14., 6., 5., 0.), light, 255);
+    }
+    for x in [53., 75.] {
+        icon.fill(&rounded(x - 3.5, 38., 7., 13., 3.5), MINT, 255);
+    }
+    icon.line(
+        &[(56., 54.), (59., 57.), (69., 57.), (72., 54.)],
+        4.,
+        MINT,
+        255,
+    );
     icon.img
 }
 
@@ -335,8 +348,8 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>, vr: Opt
     );
     let base = c.t;
     marquee(&mut c);
-    cabinet(&mut c, 151., PINK, 0x983d82);
-    cabinet(&mut c, 1049., MINT, 0x236ba2);
+    cabinet(&mut c, 151., 655., PINK, 0x983d82);
+    cabinet(&mut c, 1049., 655., MINT, 0x236ba2);
     for i in 0..crate::Arcade::GAMES.len() {
         let Vec2 { x, y } = tile(i);
         let edge = [

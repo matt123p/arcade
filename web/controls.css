@@ -119,6 +119,7 @@ body.pad-on canvas { width: min(100vw, calc(150dvh - var(--deck) * 1.5 - 105px))
 #controller-settings p { font-size: 14px; color: #bacbe2; line-height: 1.45; font-weight: 400; }
 #bindings { white-space: pre-wrap; }
 #controller-settings #connection { color: #69eed7; overflow-wrap: anywhere; }
+#controller-settings a { color: #69eed7; }
 #controller-settings button { padding: 12px 20px; color: #101f37; background: #ffda80; width: 100%; }
 #pad-cursor {
   position: fixed; pointer-events:none; transform:translate(-50%, -50%);

@@ -1,5 +1,6 @@
 # Cargo build output and packaged Mac app
 /target/
+/.env.local
 /*.app/
 
 # Local copies of player data and temporary saves

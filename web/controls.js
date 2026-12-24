@@ -3,7 +3,7 @@
 const layouts = {
   demo: [['Return to menu', 'Enter']],
   launcher: [['Play', 'Enter'], ['About', 'ContextMenu']],
-  about: [['Next', 'ArrowRight'], ['Section', 'Tab']],
+  about: [['Next', 'ArrowRight'], ['Section', 'Tab'], ['Privacy', 'KeyP']],
   scores: [['OK', 'Enter']],
   cards: [['Select', 'Click'], ['Draw', 'Space'], ['Undo', 'KeyZ']],
   paused: [['Select', 'Enter']],

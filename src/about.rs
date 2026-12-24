@@ -24,6 +24,7 @@ const TABS: [f32; 4] = [280., 490., 700., 910.];
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Action {
     Source,
+    Privacy,
     Open,
     Close,
     Section(usize),
@@ -67,21 +68,21 @@ fn wrap<'a>(lines: &mut Vec<&'a str>, mut line: &'a str, font: &ttf_parser::Face
 }
 
 const SOURCE_URL: &str = "https://github.com/matt123p/tiny-arcade";
+#[cfg(not(target_arch = "wasm32"))]
+const PRIVACY_URL: &str = "https://matt123p.github.io/tiny-arcade/privacy.html";
+#[cfg(target_arch = "wasm32")]
+const PRIVACY_URL: &str = "./privacy.html";
 
 #[cfg(target_arch = "wasm32")]
-fn open_source() {
+fn open_link(url: &'static str) {
     if let Some(window) = web_sys::window() {
-        let _ = window.open_with_url_and_target_and_features(
-            SOURCE_URL,
-            "_blank",
-            "noopener,noreferrer",
-        );
+        let _ = window.open_with_url_and_target_and_features(url, "_blank", "noopener,noreferrer");
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn open_source() {
-    std::thread::spawn(|| {
+fn open_link(url: &'static str) {
+    std::thread::spawn(move || {
         let opener = if cfg!(target_os = "macos") {
             "open"
         } else if cfg!(windows) {
@@ -89,8 +90,8 @@ fn open_source() {
         } else {
             "xdg-open"
         };
-        if let Err(e) = std::process::Command::new(opener).arg(SOURCE_URL).status() {
-            eprintln!("Could not open {SOURCE_URL}: {e}");
+        if let Err(e) = std::process::Command::new(opener).arg(url).status() {
+            eprintln!("Could not open {url}: {e}");
         }
     });
 }
@@ -108,6 +109,9 @@ impl About {
                 return Some(Action::Source);
             }
             return hit(p, 1085., 64., 122., 44.).then_some(Action::Open);
+        }
+        if hit(p, 830., 106., 188., 42.) {
+            return Some(Action::Privacy);
         }
         if hit(p, 1000., 106., 116., 42.) {
             return Some(Action::Close);
@@ -143,6 +147,7 @@ impl About {
         use KeyCode::*;
         let action = match k {
             Escape | Enter => Action::Close,
+            KeyP => Action::Privacy,
             PageUp => Action::Page(-10),
             PageDown => Action::Page(10),
             ArrowLeft | ArrowUp => Action::Page(-1),
@@ -160,7 +165,8 @@ impl About {
     pub fn apply(&mut self, action: Action, f: &Fonts) {
         self.pressed = None;
         match action {
-            Action::Source => open_source(),
+            Action::Source => open_link(SOURCE_URL),
+            Action::Privacy => open_link(PRIVACY_URL),
             Action::Open => {
                 self.open = true;
                 self.apply(Action::Section(0), f);
@@ -212,6 +218,8 @@ impl About {
             GOLD,
         );
         button(&mut c, f, "Close   ×", 1000., 106., 116., false);
+        let privacy = prompts.choose("Privacy policy   P", "Privacy policy   Y", "Privacy policy");
+        button(&mut c, f, privacy, 830., 106., 188., false);
         for (i, x) in TABS.iter().enumerate() {
             button(&mut c, f, SECTIONS[i].0, *x, 200., 192., self.section == i);
         }
@@ -296,6 +304,8 @@ mod tests {
         assert_eq!(a.target(vec2(110., 96.)), None);
         assert_eq!(a.target(vec2(200., 64.)), None);
         assert_eq!(a.target(source), Some(Action::Source));
+        let privacy = vec2(830., 106.);
+        assert_eq!(a.target(privacy), None);
         a.mouse(true, source, &f);
         assert!(!a.mouse(false, vec2(1085., 64.), &f));
         for down in [true, false] {
@@ -304,6 +314,8 @@ mod tests {
         assert!(a.open);
         assert_eq!(a.target(source), None);
         for i in 0..4 {
+            assert_eq!(a.target(privacy), Some(Action::Privacy));
+            assert_eq!(a.target(vec2(1000., 106.)), Some(Action::Close));
             assert_eq!(a.section, i);
             assert!(a.pages() > 1);
             a.key(KeyCode::End, &f);

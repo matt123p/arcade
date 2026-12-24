@@ -1,9 +1,9 @@
 name: Publish Tiny Arcade to GitHub Pages
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    branches: [production]
 
 concurrency:
   group: github-pages
@@ -11,25 +11,17 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/production' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@v4.7.0
-        with:
-          versionSpec: '6.8.0'
-      - name: Calculate build version
-        id: version
-        uses: gittools/actions/gitversion/execute@v4.7.0
       - name: Install Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
       - name: Build the arcade
         env:
-          TINYARCADE_VERSION: ${{ steps.version.outputs.fullSemVer }}
+          TINYARCADE_PRODUCTION: '1'
         run: ./build-web.sh
       - uses: actions/upload-pages-artifact@v4
         with:
