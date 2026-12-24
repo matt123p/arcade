@@ -66,7 +66,7 @@ fn wrap<'a>(lines: &mut Vec<&'a str>, mut line: &'a str, font: &ttf_parser::Face
     }
 }
 
-const SOURCE_URL: &str = "https://github.com/matt123p/arcade";
+const SOURCE_URL: &str = "https://github.com/matt123p/tiny-arcade";
 
 #[cfg(target_arch = "wasm32")]
 fn open_source() {

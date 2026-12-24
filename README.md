@@ -1,6 +1,6 @@
 # Tiny Arcade
 
-**[Play Tiny Arcade in your browser](https://matt123p.github.io/arcade/)** · [Build and run locally](#build-and-run)
+**[Play Tiny Arcade in your browser](https://matt123p.github.io/tiny-arcade/)** · [Build and run locally](#build-and-run)
 
 Click or tap a game to play. On a keyboard, use the arrow keys and press **Enter**. With a controller, choose a game and press **A**.
 
@@ -10,7 +10,7 @@ Leave the launcher idle for 30 seconds to watch a demo. Each game plays for 10 s
 
 Choose **Fullscreen** beside **About** on the launcher, then **Exit fullscreen** to return to a window. In the desktop app, **F11** also toggles fullscreen during a game. The browser version shows the button when the browser allows fullscreen.
 
-Click the GitHub icon on the home screen to open the [source repository](https://github.com/matt123p/arcade).
+Click the GitHub icon on the home screen to open the [source repository](https://github.com/matt123p/tiny-arcade).
 
 Press **Esc** during play to pause and see the game’s high scores. Choose **Resume** to keep playing or **Quit Game** to end the run or deal and return to the launcher. High scores and settings are kept.
 
@@ -30,7 +30,7 @@ The browser shows the on-screen joystick only on phones and tablets. Touch lapto
 
 Tap the **sliders** button to open **Controller settings**. Turn off **On-screen joystick** to use the full screen. The sliders stay at the lower left so you can switch it back on. The browser remembers your choice.
 
-Connect a USB joystick or pair a Bluetooth controller, then press a button. Windows, macOS and Linux support controllers in the desktop app and in the [browser arcade](https://matt123p.github.io/arcade/). In a browser, including on mobile, the device must be available through the Gamepad API. A green dot on the sliders shows the browser has detected it. Controllers work with the on-screen joystick hidden.
+Connect a USB joystick or pair a Bluetooth controller, then press a button. Windows, macOS and Linux support controllers in the desktop app and in the [browser arcade](https://matt123p.github.io/tiny-arcade/). In a browser, including on mobile, the device must be available through the Gamepad API. A green dot on the sliders shows the browser has detected it. Controllers work with the on-screen joystick hidden.
 
 - Use the **left stick** or **D-pad** to move. In Solitaire, move the cursor and press **A** to select a card.
 - **A** performs the main action. **X** and **Y** perform secondary actions. In Volt Vixen, **A** fires right, **X** fires left and **Y** pulses.
@@ -39,7 +39,7 @@ Connect a USB joystick or pair a Bluetooth controller, then press a button. Wind
 
 ## Build and run
 
-[Install stable Rust with rustup](https://rust-lang.org/tools/install/). Download or clone the [source repository](https://github.com/matt123p/arcade), then open a terminal in the directory containing `Cargo.toml`. The first build downloads dependencies and can take several minutes.
+[Install stable Rust with rustup](https://rust-lang.org/tools/install/). Download or clone the [source repository](https://github.com/matt123p/tiny-arcade), then open a terminal in the directory containing `Cargo.toml`. The first build downloads dependencies and can take several minutes.
 
 Desktop builds need a GPU supported by wgpu. They include the fonts and soundtrack, generate sound effects locally and work offline. Audio output is optional.
 
