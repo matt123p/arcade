@@ -204,6 +204,16 @@ pub fn choice(pos: Vec2) -> Option<usize> {
     })
 }
 
+pub fn tile_click(pressed: &mut Option<usize>, pos: Vec2, down: bool) -> Option<usize> {
+    let over = choice(pos);
+    if down {
+        *pressed = over;
+        None
+    } else {
+        pressed.take().filter(|&i| Some(i) == over)
+    }
+}
+
 fn cards(c: &mut Canvas, f: &Fonts, x: f32) {
     for (dx, dy, angle, id) in [(-84., 20., -18., 0), (84., 20., 18., 25), (0., 0., -3., 26)] {
         let mut image = art::card_art(f, id, Theme::Night);
@@ -254,7 +264,14 @@ pub fn fullscreen_button(p: Vec2) -> bool {
     hit(p, FULLSCREEN_X, 64., FULLSCREEN_WIDTH, 44.)
 }
 
-pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
+const VR_X: f32 = 247.;
+const VR_WIDTH: f32 = 138.;
+
+pub fn vr_button(p: Vec2) -> bool {
+    hit(p, VR_X, 64., VR_WIDTH, 44.)
+}
+
+pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>, vr: Option<bool>) {
     let f = &gpu.fonts;
     // Games replace the circuit texture on entry. In the launcher it holds
     // transparent selection frames, so changing tiles needs only one quad.
@@ -280,6 +297,17 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>) {
             .pre_scale(scale, scale),
         None,
     );
+    if let Some(active) = vr {
+        crate::about::button(
+            &mut c,
+            f,
+            if active { "Exit VR" } else { "Enter VR" },
+            VR_X,
+            64.,
+            VR_WIDTH,
+            active,
+        );
+    }
     if let Some(active) = fullscreen {
         crate::about::button(
             &mut c,
@@ -562,10 +590,10 @@ fn sparkle(s: &mut Scene, p: Vec2, size: f32, tint: u32, phase: f32) {
 fn twinkle(s: &mut Scene, t: f32) {
     for (i, (x, y, size, tint)) in [
         (343., 47., 12., PINK),
-        (317., 88., 8., GOLD),
+        (324., 99., 8., GOLD),
         (841., 107., 9., MINT),
         (561., 26., 7., PINK),
-        (207., 65., 7., MINT),
+        (207., 24., 7., MINT),
         (253., 118., 5., VIOLET),
         (713., 124., 5., GOLD),
         (1094., 116., 6., PINK),
@@ -695,6 +723,16 @@ mod tests {
     use winit::keyboard::KeyCode;
 
     #[test]
+    fn vr_button_has_a_separate_hit_target() {
+        let p = vec2(super::VR_X, 64.);
+        assert!(super::vr_button(p));
+        assert!(!super::vr_button(p + vec2(0., 25.)));
+        assert!(!super::vr_button(super::SOURCE_CENTER));
+        assert!(crate::about::About::default().target(p).is_none());
+        assert_eq!(super::choice(p), None);
+    }
+
+    #[test]
     fn all_tiles_are_distinct_and_fit_the_launcher() {
         for i in 0..crate::Arcade::GAMES.len() {
             let tile = super::tile(i);
@@ -704,6 +742,7 @@ mod tests {
                     assert_eq!(super::choice(p), Some(i));
                     assert!(super::music_button(p).is_none());
                     assert!(!super::fullscreen_button(p));
+                    assert!(!super::vr_button(p));
                 }
             }
         }

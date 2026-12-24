@@ -13,9 +13,18 @@ struct Varying {
     @location(2) @interpolate(flat) kind: i32,
 };
 
+// XY and Z encode eye displacement in board coordinates, W the viewing distance.
+@group(0) @binding(7) var<uniform> relief: vec4f;
 @vertex fn vs(@location(0) pos:vec3f, @location(1) uv:vec2f,
               @location(2) tint:vec4f, @location(3) kind:i32) -> Varying {
-    return Varying(vec4f(pos,1.),uv,tint,kind);
+    var xy=pos.xy;
+    if kind == -35 && relief.w>0. {
+        // Only local surface height contributes to stereo. The footprint
+        // stays fixed at height zero regardless of the model's draw order.
+        let h=min(uv.x,16.)*.001;
+        xy+=(relief.xy+pos.xy*relief.z)*h/max(.1,relief.w-h);
+    }
+    return Varying(vec4f(xy,pos.z,1.),uv,tint,kind);
 }
 
 // Coordinates in this section use the illustrations' 100 by 140 grid.
@@ -147,7 +156,7 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
     let dx=dpdx(i.uv);
     let dy=dpdy(i.uv);
     // Most launcher fragments are solid mesh colors or cached artwork.
-    if i.kind == -1 { return i.tint; }
+    if i.kind == -1 || i.kind == -35 { return i.tint; }
     if i.kind == -3 { return textureSampleLevel(controls,filtered,i.uv,0.) * i.tint; }
     if i.kind == -7 { return textureSampleLevel(circuit,filtered,i.uv,0.) * i.tint; }
     if i.kind == -34 { return textureSampleLevel(demo,filtered,i.uv,0.); }

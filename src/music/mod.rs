@@ -271,11 +271,34 @@ impl Settings {
 }
 
 #[derive(Default, Clone)]
-pub struct Control(Arc<AtomicU16>);
+pub struct Control {
+    selection: Arc<AtomicU16>,
+    direction: Arc<AtomicU16>,
+    envelope: Arc<AtomicU16>,
+}
 impl Control {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub fn stereo(&self) {
+        self.direction.store(0, Ordering::Relaxed);
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub fn spatialize(&self, right: glam::Vec3) -> f32 {
+        // Pan a pair of world-fixed speakers plus two rear reflections.
+        let pack = |x: f32| (128. + x * 126.) as u8;
+        self.direction.store(
+            u16::from_le_bytes([pack(right.x), pack(right.z)]),
+            Ordering::Relaxed,
+        );
+        self.envelope.load(Ordering::Relaxed) as f32 / 65535.
+    }
+    pub fn selection(&self) -> (Theme, u8) {
+        let [selected, level] = self.selection.load(Ordering::Relaxed).to_le_bytes();
+        (Theme::ALL[selected as usize], level)
+    }
     pub fn set(&self, theme: Theme, level: u8) {
         // Publish track and volume together without blocking the audio thread.
-        self.0.store(
+        self.selection.store(
             u16::from_le_bytes([theme as u8, level.min(100)]),
             Ordering::Relaxed,
         );
@@ -288,6 +311,10 @@ pub struct Stream {
     gains: [f32; Theme::ALL.len()],
     master: f32,
     right: Option<f32>,
+    reflections: Vec<[f32; 2]>,
+    cursor: usize,
+    energy: f32,
+    axis: [f32; 2],
 }
 impl Stream {
     pub fn new(control: Control) -> Self {
@@ -298,11 +325,14 @@ impl Stream {
             gains: [0.; Theme::ALL.len()],
             master: 0.,
             right: None,
+            reflections: vec![[0.; 2]; RATE as usize * 30 / 1000],
+            cursor: 0,
+            energy: 0.,
+            axis: [1., 0.],
         }
     }
     fn frame(&mut self) -> [f32; 2] {
-        let [selected, level] = self.control.0.load(Ordering::Relaxed).to_le_bytes();
-        let requested = Theme::ALL[selected as usize];
+        let (requested, level) = self.control.selection();
         // Prism's two versions share one playhead and mixer gain.
         let theme = if requested == Theme::PrismClimax {
             Theme::Prism
@@ -311,6 +341,11 @@ impl Stream {
         };
         let selected = theme as usize;
         if self.selected != Some(theme) {
+            // A silent cut between screens must not bring the old track
+            // back when the master volume rises on the new screen.
+            if self.master == 0. {
+                self.gains.fill(0.);
+            }
             let resume = self.selected == Some(Theme::Launcher) || theme == Theme::Launcher;
             let player = &mut self.players[selected];
             if !resume || player.theme.is_none() {
@@ -321,6 +356,11 @@ impl Stream {
         let delta = 1. / (RATE as f32 * 0.08);
         self.master += (level as f32 / 100. - self.master).clamp(-delta, delta);
         if self.master == 0. {
+            if self.energy > 0. {
+                self.energy = 0.;
+                self.reflections.fill([0.; 2]);
+                self.control.envelope.store(0, Ordering::Relaxed);
+            }
             return [0.; 2];
         }
         let mut mix = [0.; 2];
@@ -340,6 +380,29 @@ impl Stream {
                 };
                 mix[0] += l * *gain;
                 mix[1] += r * *gain;
+            }
+        }
+        let direction = self.control.direction.load(Ordering::Relaxed);
+        if direction != 0 {
+            let [x, z] = direction.to_le_bytes().map(|v| (v as f32 - 128.) / 126.);
+            for (a, b) in self.axis.iter_mut().zip([x, z]) {
+                *a += (b - *a) * 0.004;
+            }
+            let [x, z] = self.axis;
+            let delay = self.reflections.as_mut_slice();
+            let [l, r] = mix;
+            let [back_l, back_r] = delay[self.cursor];
+            delay[self.cursor] = mix;
+            self.cursor = (self.cursor + 1) % delay.len();
+            let mid = 0.41 * (l + r) + 0.09 * (back_l + back_r);
+            let side = 0.34 * x * (r - l) - 0.23 * z * (r + l)
+                + 0.09 * (x * (back_r - back_l) + z * (back_r + back_l));
+            mix = [mid - side, mid + side];
+            self.energy += 0.002 * ((l.abs() + r.abs()) * self.master - self.energy);
+            if self.cursor.is_multiple_of(128) {
+                self.control
+                    .envelope
+                    .store((self.energy * 130000.) as u16, Ordering::Relaxed);
             }
         }
         mix.map(|v| (v * self.master).clamp(-0.52, 0.52))
@@ -469,6 +532,55 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[test]
+    fn vr_music_tracks_head_turns_and_clears_on_mute() {
+        let control = Control::default();
+        let mut stream = Stream::new(control.clone());
+        control.set(Theme::Nova, 100);
+        for (direction, louder) in [(glam::Vec3::Z, 0), (-glam::Vec3::Z, 1)] {
+            control.spatialize(direction);
+            for _ in 0..RATE / 2 {
+                stream.frame();
+            }
+            let mut power = [0., 0.];
+            for _ in 0..RATE / 4 {
+                let frame = stream.frame();
+                for i in 0..2 {
+                    power[i] += frame[i] * frame[i];
+                }
+            }
+            assert!(power[louder] > power[1 - louder]);
+            assert!(control.spatialize(direction) > 0.);
+        }
+        control.set(Theme::Nova, 0);
+        for _ in 0..RATE / 4 {
+            stream.frame();
+        }
+        assert_eq!(stream.frame(), [0., 0.]);
+        assert_eq!(control.spatialize(glam::Vec3::X), 0.);
+        control.stereo();
+        assert_eq!(control.direction.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn new_screen_does_not_restore_the_faded_track() {
+        let control = Control::default();
+        let mut stream = Stream::new(control.clone());
+        for (theme, volume, frames) in [
+            (Theme::Launcher, 70, RATE / 2),
+            (Theme::Launcher, 0, RATE / 8),
+            (Theme::Nova, 70, RATE / 8),
+        ] {
+            control.set(theme, volume);
+            for _ in 0..frames {
+                stream.frame();
+            }
+        }
+        assert_eq!(stream.gains[Theme::Launcher as usize], 0.);
+        assert!(stream.gains[Theme::Nova as usize] > 0.);
     }
 
     #[test]

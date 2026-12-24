@@ -7,16 +7,38 @@ use glam::Vec2;
 use std::f32::consts::TAU;
 
 pub fn disk(s: &mut Scene, p: Vec2, r: f32, z: f32, col: u32) {
+    spot(s, p, r, z, 0., col);
+}
+
+pub fn spot(s: &mut Scene, p: Vec2, r: f32, z: f32, height: f32, col: u32) {
     let mut a = p + Vec2::X * r;
     for i in 1..=16 {
         let b = p + Vec2::from_angle(i as f32 * TAU / 16.) * r;
-        s.triangle([p, a, b].map(|u| u.extend(z)), color(col, 1.));
+        s.relief_triangle(
+            [p, a, b].map(|u| u.extend(z)),
+            [color(col, 1.); 3],
+            [height; 3],
+        );
         a = b;
     }
 }
 
 pub fn facet(s: &mut Scene, points: [Vec2; 3], z: f32, col: u32) {
     s.triangle(points.map(|p| p.extend(z)), color(col, 1.));
+}
+
+// Keep the neon outline on the board and bring the centre of the hull forward.
+pub fn hull(s: &mut Scene, rim: &[Vec2], center: Vec2, height: f32, z: f32, rgb: u32) {
+    for edge in rim.windows(2) {
+        let normal = (edge[1] - edge[0]).normalize_or_zero().perp();
+        let light = 0.68 + 0.31 * normal.dot(Vec2::new(0.6, 0.8));
+        let shade = crate::model::tint(rgb, light, 0.);
+        s.relief_triangle(
+            [center, edge[0], edge[1]].map(|p| p.extend(z)),
+            [crate::model::tint(rgb, light, 0.12), shade, shade],
+            [height, 0., 0.],
+        );
+    }
 }
 
 pub fn trace(s: &mut Scene, points: &[Vec2], width: f32, z: f32, col: u32) {

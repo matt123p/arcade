@@ -62,6 +62,8 @@ enum View {
     },
 }
 
+pub const PANEL: [f32; 4] = [292., 74., 616., 652.];
+
 #[derive(Default)]
 pub struct Board {
     rows: Vec<Row>,
@@ -113,6 +115,12 @@ impl Board {
         if let Err(e) = storage::save(file, &self.encode()) {
             eprintln!("Could not save {file}: {e}");
         }
+    }
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub(crate) fn standings(&self) -> impl Iterator<Item = (&str, u32, u32, Option<u32>)> {
+        self.rows
+            .iter()
+            .map(|r| (r.name(), r.points, r.stage, r.seconds))
     }
     #[cfg(test)]
     pub fn best_seconds(&self) -> Option<u32> {

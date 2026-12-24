@@ -221,7 +221,7 @@ fn buttons(p: &Play) -> Vec<Control> {
     b
 }
 
-fn home_visible(p: &Play) -> bool {
+pub(super) fn home_visible(p: &Play) -> bool {
     matches!(p.modal, None | Some(Modal::Won | Modal::Paused))
 }
 
@@ -602,16 +602,20 @@ fn high_scores(c: &mut Canvas, p: &Play, f: &Fonts, draw_three: bool) {
     );
 }
 
-fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal, prompts: crate::prompts::Prompts) {
-    c.fill(&rounded(0., 0., 1200., 800., 0.), 0x010e1b, 165);
-    let (w, h) = match m {
+pub(super) fn modal_size(p: &Play, m: Modal) -> (f32, f32) {
+    match m {
         Modal::Settings(_) if p.modes_open => (780., 720.),
         Modal::Settings(_) => (710., 600.),
         Modal::Help => (610., 494.),
         Modal::Won => (510., 298.),
         Modal::Scores(_) | Modal::Paused => (690., 680.),
         _ => (484., 224.),
-    };
+    }
+}
+
+fn modal(c: &mut Canvas, p: &Play, f: &Fonts, m: Modal, prompts: crate::prompts::Prompts) {
+    c.fill(&rounded(0., 0., 1200., 800., 0.), 0x010e1b, 165);
+    let (w, h) = modal_size(p, m);
     let top = 400. - h * 0.5;
     let r = rounded(600. - w * 0.5, top, w, h, 24.);
     c.gradient(&r, top, top + h, &[(0., 0x174651), (1., 0x081f30)]);

@@ -126,6 +126,10 @@ impl Reef {
         r
     }
 
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub(crate) fn standings(&self) -> (&'static str, &crate::leaderboard::Board) {
+        (LEVELS[self.level], &self.scores[self.level])
+    }
     pub fn scores(&mut self) -> &mut crate::leaderboard::Board {
         &mut self.scores[self.level]
     }
@@ -470,6 +474,7 @@ impl Reef {
                 self.dirty = false;
             }
             let mut scene = Scene::arcade(w, h, true);
+            scene.layers.popup = Some(crate::leaderboard::PANEL);
             scene.controls(true);
             return scene;
         }

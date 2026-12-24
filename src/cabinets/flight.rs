@@ -141,7 +141,7 @@ impl Pilot {
 pub fn ship(s: &mut Scene, p: Vec2, angle: f32, t: f32, flame: bool, ferry: bool, k: f32) {
     let rot = Vec2::from_angle(angle + FRAC_PI_2);
     let at = |x, y| p + rot.rotate(vec2(x, y)) * k;
-    let hull = if ferry { 0xffba48 } else { 0x64faff };
+    let outline = if ferry { 0xffba48 } else { 0x64faff };
     if flame {
         let tip = at(0., 30. + (t * 46.).sin() * 5.);
         trace(
@@ -167,7 +167,8 @@ pub fn ship(s: &mut Scene, p: Vec2, angle: f32, t: f32, flame: bool, ferry: bool
             (-7., -13.),
         ]
         .map(|(x, y)| at(x, y));
-        trace(s, &cabin, 2.1 * k, 118., hull);
+        hull(s, &cabin, p, 11. * k, 117., 0xbd562c);
+        trace(s, &cabin, 2.1 * k, 118., outline);
         let glass =
             [(-9., -2.), (-5., -7.), (5., -7.), (9., -2.), (-9., -2.)].map(|(x, y)| at(x, y));
         trace(s, &glass, 1.5 * k, 119., 0x71faff);
@@ -181,7 +182,7 @@ pub fn ship(s: &mut Scene, p: Vec2, angle: f32, t: f32, flame: bool, ferry: bool
             );
             s.beam(at(11. * d, 16.), at(16. * d, 16.), 1.9 * k, 120., 0xffedbc);
         }
-        s.beam(at(0., -13.), at(0., -18.), 1.3 * k, 121., hull);
+        s.beam(at(0., -13.), at(0., -18.), 1.3 * k, 121., outline);
         let lamp = if (t * 6.).cos() > 0. {
             0xfff5a0
         } else {
@@ -196,7 +197,8 @@ pub fn ship(s: &mut Scene, p: Vec2, angle: f32, t: f32, flame: bool, ferry: bool
             at(-17., 15.),
             at(0., -22.),
         ];
-        trace(s, &wing, 2.1 * k, 118., hull);
+        hull(s, &wing, p, 11. * k, 117., 0x287bb7);
+        trace(s, &wing, 2.1 * k, 118., outline);
         trace(
             s,
             &[at(-5., 4.), at(0., -6.), at(5., 4.)],

@@ -6,7 +6,44 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
     (result.status.success() && !value.is_empty()).then_some(value)
 }
 
+fn stage_openxr_loader() {
+    if !cfg!(windows) || std::env::var("CARGO_CFG_TARGET_OS").unwrap() != "windows" {
+        return;
+    }
+    let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        "x86_64" => "x64",
+        "x86" => "win32",
+        "aarch64" => "arm64",
+        _ => return,
+    };
+    // Cargo puts OUT_DIR at <profile>/build/<package-hash>/out.
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let dll = out.ancestors().nth(3).unwrap().join("openxr_loader.dll");
+    println!("cargo:rerun-if-changed=build-openxr.ps1");
+    println!("cargo:rerun-if-changed={}", dll.display());
+    let status = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            include_str!("build-openxr.ps1"),
+        ])
+        .env("OPENXR_ARCH", arch)
+        .status()
+        .expect("Failed to start Windows PowerShell for the OpenXR loader");
+    assert!(
+        status.success(),
+        "Failed to prepare the Windows OpenXR loader"
+    );
+    let loader = std::fs::read(out.join("openxr_loader.dll")).unwrap();
+    if std::fs::read(&dll).ok().as_ref() != Some(&loader) {
+        std::fs::write(&dll, loader)
+            .expect("Failed to install openxr_loader.dll beside Tiny Arcade");
+    }
+}
+
 fn main() {
+    stage_openxr_loader();
     println!("cargo:rerun-if-env-changed=TINYARCADE_VERSION");
     println!("cargo:rerun-if-env-changed=PATH");
     println!("cargo:rerun-if-changed=build.rs");

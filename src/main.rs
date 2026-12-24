@@ -23,6 +23,9 @@ mod shooter;
 mod solitaire;
 mod stage_ui;
 mod storage;
+mod transition;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod vr;
 
 #[cfg(not(target_arch = "wasm32"))]
 use futures_lite::future::block_on;
@@ -32,6 +35,7 @@ use solitaire::play::Play;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 use std::{sync::Arc, time::Duration};
+use transition::Transition;
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;
 use winit::{
@@ -56,11 +60,19 @@ enum Screen {
 }
 
 struct Arcade {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    vr: Option<vr::Vr>,
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    vr_detection: vr::Detection,
+    vr_change: bool,
+    vr_pressed: bool,
     window: Arc<Window>,
     gpu: Gpu,
     fps: Option<fps::Counter>,
     surface: wgpu::Surface<'static>,
     screen: Screen,
+    transition: Option<Transition>,
+    last_scene: Option<render::Scene>,
     cards: Option<Play>,
     patrol: shooter::Patrol,
     climb: climb::Climb,
@@ -104,21 +116,37 @@ impl Arcade {
         });
         let surface = instance.create_surface(window.clone()).unwrap();
         let size = window.inner_size();
-        let mut gpu = Gpu::new(
+        let gpu = Gpu::new(
             &instance,
             Some(&surface),
             size.width.max(1),
             size.height.max(1),
         )
         .await;
-        let size = window.inner_size();
-        gpu.configure(&surface, size.width.max(1), size.height.max(1));
+        let mut app = Self::assemble(window, screen, gpu, surface);
+        app.configure();
+        app
+    }
+    fn assemble(
+        window: Arc<Window>,
+        screen: Screen,
+        gpu: Gpu,
+        surface: wgpu::Surface<'static>,
+    ) -> Self {
         let mut app = Self {
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            vr: None,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            vr_detection: vr::Detection::default(),
+            vr_change: false,
+            vr_pressed: false,
             window,
             gpu,
             fps: None,
             surface,
             screen: Screen::Launcher,
+            transition: None,
+            last_scene: None,
             cards: None,
             patrol: shooter::Patrol::load(),
             climb: climb::Climb::load(),
@@ -155,10 +183,85 @@ impl Arcade {
             title: "Tiny Arcade",
             title_timer: 0.,
         };
-        app.switch(screen);
+        app.activate(screen);
         app
     }
 
+    fn in_vr(&self) -> bool {
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        {
+            self.vr.is_some()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        {
+            false
+        }
+    }
+    fn vr_button_state(&self) -> Option<bool> {
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        if self.in_vr() || self.vr_detection.available {
+            return Some(self.in_vr());
+        }
+        None
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    fn update_vr(&mut self, now: Instant) {
+        if !self.in_vr()
+            && (!self.vr_detection.ready()
+                || (!self.vr_change
+                    && self.screen == Screen::Launcher
+                    && self.focus
+                    && !self.attract.active()))
+        {
+            self.dirty |= self.vr_detection.poll(now);
+        }
+        if !self.vr_change || !self.vr_detection.ready() {
+            return;
+        }
+        self.vr_change = false;
+        if self.vr.take().is_some() {
+            // The mirror device can keep presenting after the XR session closes.
+            if let Some(audio) = &self.audio {
+                audio.music.stereo();
+            }
+            self.vr_detection = vr::Detection::default();
+        } else {
+            if self.screen != Screen::Launcher || !self.vr_detection.available {
+                return;
+            }
+            match vr::start(self.window.clone()) {
+                Ok((gpu, surface, vr)) => {
+                    // Release the old window swapchain before configuring the mirror.
+                    self.gpu.device.poll(wgpu::Maintain::Wait);
+                    self.surface = surface;
+                    self.gpu = gpu;
+                    self.vr = Some(vr);
+                }
+                Err(e) => {
+                    eprintln!("Could not enter VR: {e}");
+                    self.vr_detection.available = false;
+                    self.window.set_title("Tiny Arcade — VR unavailable");
+                    self.title_timer = 4.;
+                    self.dirty = true;
+                    return;
+                }
+            }
+        }
+        self.configure();
+        self.activate(self.screen);
+        self.last = Instant::now();
+    }
+
+    fn configure(&mut self) {
+        let size = self.window.inner_size();
+        self.gpu.configure(
+            &self.surface,
+            size.width.max(1),
+            size.height.max(1),
+            self.in_vr(),
+        );
+    }
     fn paused(&self) -> bool {
         match self.screen {
             Screen::Solitaire => self.cards.as_ref().is_some_and(|g| g.paused()),
@@ -174,6 +277,14 @@ impl Arcade {
 
     fn sync_music(&self) {
         if let Some(audio) = &self.audio {
+            if let Some(t) = &self.transition
+                && self.screen != t.destination
+                && let Some((theme, level)) = t.outgoing
+            {
+                let gain = if self.focus { t.volume() } else { 0. };
+                audio.music.set(theme, (level as f32 * gain).round() as u8);
+                return;
+            }
             let quiet = self.paused();
             let mut level = self.music.volume();
             let finishing = self.screen == Screen::Solitaire
@@ -209,8 +320,18 @@ impl Arcade {
         }
     }
     fn switch(&mut self, screen: Screen) {
+        if self.transition.is_none() && self.screen != screen {
+            let mut transition = Transition::new(screen);
+            transition.outgoing = self.audio.as_ref().map(|a| a.music.selection());
+            self.transition = Some(transition);
+            self.window.request_redraw();
+        }
+    }
+    fn activate(&mut self, screen: Screen) {
+        self.last_scene = None;
         self.attract.reset();
         self.pause_quit = false;
+        self.vr_pressed = false;
         self.clicked = None;
         self.dirty = true;
         self.screen = screen;
@@ -347,6 +468,9 @@ impl Arcade {
     }
 
     fn mouse(&mut self, down: bool, right: bool) {
+        if self.transition.is_some() {
+            return;
+        }
         self.pause_quit = false;
         match self.screen {
             Screen::Launcher if !right => {
@@ -357,6 +481,13 @@ impl Arcade {
                     return;
                 }
                 if self.about.open {
+                    return;
+                }
+                let vr = self.vr_button_state().is_some() && launcher::vr_button(self.mouse);
+                if down {
+                    self.vr_pressed = vr;
+                } else if std::mem::take(&mut self.vr_pressed) && vr {
+                    self.vr_change = true;
                     return;
                 }
                 let fullscreen =
@@ -375,12 +506,7 @@ impl Arcade {
                 {
                     self.adjust_music(change);
                 }
-                let over = launcher::choice(self.mouse);
-                if down {
-                    self.clicked = over;
-                } else if let Some(i) = self.clicked.take()
-                    && Some(i) == over
-                {
+                if let Some(i) = launcher::tile_click(&mut self.clicked, self.mouse, down) {
                     self.choice = i;
                     self.launch();
                 }
@@ -414,12 +540,23 @@ impl Arcade {
         }
     }
     fn key(&mut self, mut code: KeyCode, mut logical: Key, down: bool) {
+        if self.transition.is_some() {
+            return;
+        }
         use KeyCode::*;
         #[cfg(not(target_arch = "wasm32"))]
         if code == F11 {
             if down {
                 self.toggle_fullscreen();
             }
+            return;
+        }
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        if code == F8
+            && down
+            && let Some(vr) = &mut self.vr
+        {
+            vr.recenter();
             return;
         }
         if code == F3 {
@@ -581,7 +718,7 @@ impl Arcade {
         let frame = match self.surface.get_current_texture() {
             Ok(frame) => frame,
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                self.gpu.configure(&self.surface, w, h);
+                self.configure();
                 self.window.request_redraw();
                 return;
             }
@@ -590,6 +727,51 @@ impl Arcade {
                 return;
             }
         };
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        let (w, h) = if self.in_vr() {
+            (vr::BOARD[0], vr::BOARD[1])
+        } else {
+            (w, h)
+        };
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        self.refresh_vr_scores();
+        // Quit actions may reset a run immediately. Keep its last visible
+        // geometry and textures until the fade to black completes.
+        if self.transition.is_none() || self.last_scene.is_none() {
+            self.last_scene = Some(self.build_scene(w, h));
+        }
+        let effect = self
+            .transition
+            .as_ref()
+            .map_or([0.; 2], |t| t.effect(self.in_vr()));
+        let scene = self.last_scene.as_mut().unwrap();
+        scene.layers.transition = effect;
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        if let Some(vr) = &mut self.vr {
+            match vr.draw(
+                &self.gpu,
+                scene,
+                &frame.texture,
+                self.screen,
+                self.audio.as_ref(),
+                self.mouse,
+            ) {
+                Ok(active) => self.vr_change |= !active,
+                Err(e) => {
+                    eprintln!("OpenXR frame failed: {e}");
+                    self.vr_change = true;
+                }
+            }
+            self.window.pre_present_notify();
+            frame.present();
+            return;
+        }
+        self.gpu
+            .render(scene, &frame.texture.create_view(&Default::default()));
+        self.window.pre_present_notify();
+        frame.present();
+    }
+    fn build_scene(&mut self, w: u32, h: u32) -> render::Scene {
         let (mut scene, interactive) = match self.screen {
             Screen::Launcher if self.attract.active() => {
                 (self.attract.render(&mut self.gpu, w, h), false)
@@ -600,7 +782,7 @@ impl Arcade {
                         .overlay(&self.about.draw(&self.gpu.fonts, self.gpu.prompts));
                 }
                 (
-                    render::Scene::arcade(w, h, false),
+                    render::Scene::about(w, h),
                     self.about.target(self.mouse).is_some(),
                 )
             }
@@ -609,12 +791,13 @@ impl Arcade {
                 let fullscreen = self.fullscreen_state();
                 if std::mem::take(&mut self.dirty) || self.fullscreen != fullscreen {
                     self.fullscreen = fullscreen;
-                    launcher::draw(&self.gpu, self.music, fullscreen);
+                    launcher::draw(&self.gpu, self.music, fullscreen, self.vr_button_state());
                 }
                 (
                     launcher::scene(w, h, self.time, self.choice),
                     launcher::choice(self.mouse).is_some()
                         || launcher::music_button(self.mouse).is_some()
+                        || (self.vr_button_state().is_some() && launcher::vr_button(self.mouse))
                         || (fullscreen.is_some() && launcher::fullscreen_button(self.mouse))
                         || self.about.target(self.mouse).is_some(),
                 )
@@ -647,7 +830,10 @@ impl Arcade {
         };
         self.draw_pause_focus(&mut scene);
         #[cfg(not(target_arch = "wasm32"))]
-        if self.controller.cursor && self.screen == Screen::Solitaire {
+        if !self.in_vr()
+            && self.controller.cursor
+            && (self.screen == Screen::Solitaire || self.layout() == "launcher")
+        {
             for axis in [Vec2::X, Vec2::Y] {
                 let (a, b) = (self.mouse - axis * 10., self.mouse + axis * 10.);
                 scene.beam(a, b, 6., 1000., 0x101f37);
@@ -665,17 +851,14 @@ impl Arcade {
             }
             scene.fps();
         }
-        self.gpu
-            .render(scene, &frame.texture.create_view(&Default::default()));
-        self.window.pre_present_notify();
-        frame.present();
+        scene
     }
     fn tick(&mut self, dt: f32) -> u64 {
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_controller(dt);
         #[cfg(not(target_arch = "wasm32"))]
         let prompts = prompts::Prompts::detect(
-            self.controller.connected,
+            self.controller.connected || self.in_vr(),
             cfg!(any(target_os = "android", target_os = "ios")),
         );
         #[cfg(target_arch = "wasm32")]
@@ -687,6 +870,17 @@ impl Arcade {
                 cards.dirty = true;
             }
             self.window.request_redraw();
+        }
+        if let Some(t) = &mut self.transition {
+            if t.advance(dt.min(0.08)) {
+                let destination = t.destination;
+                self.activate(destination);
+            } else if t.finished() {
+                self.transition = None;
+            }
+            self.sync_music();
+            self.window.request_redraw();
+            return 12;
         }
         if self.title_timer > 0. {
             self.title_timer -= dt;
@@ -702,6 +896,7 @@ impl Arcade {
                     && self.clicked.is_none()
                     && self.music_click.is_none()
                     && !self.fullscreen_pressed
+                    && !self.vr_pressed
                 {
                     self.attract.tick(dt);
                 }
@@ -770,6 +965,19 @@ impl ApplicationHandler<Ready> for App {
                 .with_inner_size(LogicalSize::new(1152., 768.))
                 .with_min_inner_size(LogicalSize::new(780., 520.));
             let window = Arc::new(el.create_window(attrs).unwrap());
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            if std::env::args().any(|a| a == "--vr") {
+                match vr::start(window.clone()) {
+                    Ok((gpu, surface, vr)) => {
+                        let mut arcade = Arcade::assemble(window, self.screen, gpu, surface);
+                        arcade.vr = Some(vr);
+                        arcade.configure();
+                        self.arcade = Some(arcade);
+                        return;
+                    }
+                    Err(e) => eprintln!("VR unavailable ({e}). Starting in desktop mode."),
+                }
+            }
             self.arcade = Some(block_on(Arcade::start(window, self.screen)));
         }
     }
@@ -887,9 +1095,7 @@ impl ApplicationHandler<Ready> for App {
                     t.patrol.focus_lost();
                 }
             }
-            WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
-                t.gpu.configure(&t.surface, size.width, size.height)
-            }
+            WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => t.configure(),
             WindowEvent::CursorMoved { position, .. } => {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
@@ -993,6 +1199,16 @@ impl ApplicationHandler<Ready> for App {
                 game.persist();
             }
         }
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        t.update_vr(now);
+        if t.in_vr() {
+            if t.focus {
+                t.tick(dt.min(0.25));
+            }
+            t.window.request_redraw();
+            el.set_control_flow(ControlFlow::WaitUntil(now + Duration::from_millis(5)));
+            return;
+        }
         el.set_control_flow(if t.focus || self.smoke.is_some() {
             let delay = t.tick(dt.min(0.25));
             // The launcher always requests a redraw. On web that already
@@ -1011,12 +1227,27 @@ impl ApplicationHandler<Ready> for App {
 #[cfg(not(target_arch = "wasm32"))]
 fn preview(file: &str, args: &[String]) {
     let mut gpu = block_on(Gpu::new(&wgpu::Instance::default(), None, 1200, 800));
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let (eye, args) = match args.split_first() {
+        Some((flag, rest)) if matches!(flag.as_str(), "--vr" | "--vr-left" | "--vr-right") => {
+            gpu.resize_targets(vr::BOARD[0], vr::BOARD[1]);
+            (
+                Some(match flag.as_str() {
+                    "--vr-left" => -0.032,
+                    "--vr-right" => 0.032,
+                    _ => 0.,
+                }),
+                rest,
+            )
+        }
+        _ => (None, args),
+    };
     let scene = match args.first().map(String::as_str) {
         Some("about") => {
             let mut reader = about::About::default();
             reader.apply(about::Action::Open, &gpu.fonts);
             gpu.overlay(&reader.draw(&gpu.fonts, gpu.prompts));
-            render::Scene::arcade(1200, 800, false)
+            render::Scene::about(1200, 800)
         }
         Some("reef") => {
             let level = args
@@ -1028,7 +1259,12 @@ fn preview(file: &str, args: &[String]) {
             reef::Reef::preview(level).render(&gpu, 1200, 800)
         }
         Some("launcher") => {
-            launcher::draw(&gpu, music::Settings::default(), Some(false));
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            let vr =
+                (eye.is_some() || args.get(1).is_some_and(|a| a == "vr")).then_some(eye.is_some());
+            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+            let vr = None;
+            launcher::draw(&gpu, music::Settings::default(), Some(false), vr);
             launcher::scene(1200, 800, 1., 0)
         }
         Some(mode @ ("volt" | "quarry" | "ferry" | "cargo" | "coil")) => {
@@ -1076,6 +1312,13 @@ fn preview(file: &str, args: &[String]) {
             p.scene(1200, 800)
         }
     };
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    if let Some(eye) = eye {
+        vr::preview(&gpu, scene, args.first().map_or("", String::as_str), eye)
+            .save_png(file)
+            .unwrap();
+        return;
+    }
     gpu.screenshot(scene, 1200, 800).save_png(file).unwrap();
 }
 

@@ -45,7 +45,20 @@ struct Vertex {
 
 const VERTEX_BUFFER_BYTES: u64 = 12_000_000;
 
+#[derive(Default)]
+pub struct Layers {
+    pub has_relief: bool,
+    pub transition: [f32; 2],
+    // Draw ranges are contiguous in submission order.
+    overlay: Option<usize>,
+    pub popup: Option<[f32; 4]>,
+    pub ascent: Option<usize>,
+    pub hide_home: bool,
+    pub about: bool,
+}
+
 pub struct Scene {
+    pub layers: Layers,
     vertices: Vec<Vertex>,
     extent: Vec2,
     theme: Theme,
@@ -62,6 +75,7 @@ impl Scene {
         let sky = theme.palette().sky;
         let channel = |shift: u32| ((sky >> shift) & 255) as f32 / 255.;
         let mut s = Self {
+            layers: Default::default(),
             vertices: Vec::with_capacity(32000),
             extent: extent(w, h),
             theme,
@@ -126,6 +140,7 @@ impl Scene {
 
     pub fn arcade(w: u32, h: u32, circuit: bool) -> Self {
         let mut s = Self {
+            layers: Default::default(),
             vertices: Vec::with_capacity(64000),
             extent: extent(w, h),
             theme: Theme::Night,
@@ -156,6 +171,13 @@ impl Scene {
         s
     }
 
+    pub fn about(w: u32, h: u32) -> Self {
+        let mut scene = Self::arcade(w, h, false);
+        // The about page is a single, opaque control texture.
+        scene.layers.about = true;
+        scene
+    }
+
     pub fn neon(w: u32, h: u32, min: Vec2, max: Vec2, index: u32, palette: u32, time: f32) -> Self {
         let mut s = Self::arcade(w, h, true);
         // Screen-space layers behind the playfield, independent of table tilt.
@@ -182,13 +204,20 @@ impl Scene {
 
     // Orthographic mesh vertices. XY is in screen units, Z is distance toward the camera.
     pub fn triangle(&mut self, points: [Vec3; 3], rgba: [f32; 4]) {
-        let verts = points.map(|v| {
+        self.relief_triangle(points, [rgba; 3], [0.; 3]);
+    }
+
+    // Solid triangles use the spare UV channel for height above the board.
+    pub fn relief_triangle(&mut self, points: [Vec3; 3], colors: [[f32; 4]; 3], heights: [f32; 3]) {
+        self.layers.has_relief |= heights.iter().any(|&h| h > 0.);
+        let verts = [0, 1, 2].map(|i| {
+            let v = points[i];
             let p = (v.truncate() - vec2(600., 400.)) * vec2(2., -2.) / self.extent;
             Vertex {
                 position: [p.x, p.y, 0.5 - v.z / 3000.],
-                uv: [0.; 2],
-                tint: rgba,
-                kind: -1,
+                uv: [heights[i], 0.],
+                tint: colors[i],
+                kind: -35,
             }
         });
         self.vertices.extend(verts);
@@ -224,6 +253,9 @@ impl Scene {
         let origin = (vec2(center.x, 380.) - vec2(600., 400.)) * shift;
         let dest = (center - vec2(600., 400.)) * shift;
         for v in &mut self.vertices[first..] {
+            if v.kind == -35 {
+                v.uv[0] *= scale;
+            }
             v.position[0] = dest.x + (v.position[0] - origin.x) * scale;
             v.position[1] = dest.y + (v.position[1] - origin.y) * scale;
         }
@@ -278,6 +310,9 @@ impl Scene {
     }
 
     pub fn controls(&mut self, front: bool) {
+        if front {
+            self.layers.overlay = Some(self.vertices.len());
+        }
         self.flat(
             vec2(600., 400.),
             vec2(1200., 800.),
@@ -455,6 +490,7 @@ pub struct Gpu {
     pub device: gpu::Device,
     pub queue: gpu::Queue,
     pipe: gpu::RenderPipeline,
+    relief: gpu::Buffer,
     bindings: gpu::BindGroup,
     controls: gpu::Texture,
     circuit: gpu::Texture,
@@ -470,7 +506,7 @@ pub struct Gpu {
     pub prompts: crate::prompts::Prompts,
 }
 
-fn texture(
+pub(crate) fn texture(
     size: [u32; 3],
     format: gpu::TextureFormat,
     usage: gpu::TextureUsages,
@@ -540,6 +576,18 @@ impl Gpu {
             )
             .await
             .expect("Could not open GPU");
+        Self::from_device(adapter, device, queue, surface, w, h)
+    }
+
+    pub fn from_device(
+        adapter: gpu::Adapter,
+        device: gpu::Device,
+        queue: gpu::Queue,
+        surface: Option<&gpu::Surface<'_>>,
+        w: u32,
+        h: u32,
+    ) -> Self {
+        use gpu::*;
         let format = surface
             .map(|s| {
                 s.get_capabilities(&adapter)
@@ -626,10 +674,19 @@ impl Gpu {
             multisample:MultisampleState {count:SAMPLE_COUNT,..Default::default()},
             multiview:None,cache:None,
         });
+        let relief = device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Board relief"),
+            contents: &[0; 16],
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+        });
         let bindings = device.create_bind_group(&BindGroupDescriptor {
             label: None,
             layout: &pipe.get_bind_group_layout(0),
             entries: &[
+                BindGroupEntry {
+                    binding: 7,
+                    resource: relief.as_entire_binding(),
+                },
                 BindGroupEntry {
                     binding: 0,
                     resource: BindingResource::TextureView(&atlas.create_view(&Default::default())),
@@ -675,6 +732,7 @@ impl Gpu {
             device,
             queue,
             pipe,
+            relief,
             bindings,
             controls,
             circuit,
@@ -691,7 +749,7 @@ impl Gpu {
         }
     }
 
-    pub fn configure(&mut self, surface: &gpu::Surface, w: u32, h: u32) {
+    pub fn configure(&mut self, surface: &gpu::Surface, w: u32, h: u32, vr: bool) {
         surface.configure(
             &self.device,
             &gpu::SurfaceConfiguration {
@@ -699,12 +757,21 @@ impl Gpu {
                 format: self.format,
                 width: w,
                 height: h,
-                present_mode: gpu::PresentMode::Fifo,
+                present_mode: if vr {
+                    gpu::PresentMode::AutoNoVsync
+                } else {
+                    gpu::PresentMode::Fifo
+                },
                 desired_maximum_frame_latency: 2,
                 alpha_mode: gpu::CompositeAlphaMode::Auto,
                 view_formats: vec![],
             },
         );
+        if !vr {
+            self.resize_targets(w, h);
+        }
+    }
+    pub fn resize_targets(&mut self, w: u32, h: u32) {
         (self.color, self.depth) = targets(&self.device, w, h, self.format);
     }
 
@@ -780,7 +847,7 @@ impl Gpu {
     pub fn fps(&self, img: &tiny_skia::Pixmap) {
         self.upload(&self.fps, img);
     }
-    fn upload(&self, target: &gpu::Texture, img: &tiny_skia::Pixmap) {
+    pub(crate) fn upload(&self, target: &gpu::Texture, img: &tiny_skia::Pixmap) {
         self.queue.write_texture(
             target.as_image_copy(),
             img.data(),
@@ -797,17 +864,54 @@ impl Gpu {
         );
     }
 
-    pub fn render(&self, scene: Scene, view: &gpu::TextureView) {
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+    pub fn render(&self, scene: &mut Scene, view: &gpu::TextureView) {
+        let count = scene.vertices.len();
+        let [_, black] = scene.layers.transition;
+        if black > 0. {
+            scene.quad([Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|f| Vertex {
+                position: [f.x * 2. - 1., 1. - f.y * 2., 0.],
+                uv: [0.; 2],
+                tint: [0., 0., 0., black],
+                kind: -1,
+            }));
+        }
+        self.upload_vertices(scene);
+        self.draw_range(view, 0..scene.vertices.len() as u32, gpu::Color::BLACK);
+        scene.vertices.truncate(count);
+    }
+
+    fn upload_vertices(&self, scene: &Scene) {
+        self.queue.write_buffer(&self.relief, 0, &[0; 16]);
         self.queue
             .write_buffer(&self.buffer, 0, bytemuck::cast_slice(&scene.vertices));
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub fn vr_layers(&self, scene: &Scene, board: &gpu::TextureView, overlay: &gpu::TextureView) {
+        self.upload_vertices(scene);
+        let end = scene.vertices.len() as u32;
+        let split = scene.layers.overlay.map_or(end, |v| v as u32);
+        self.draw_range(overlay, split..end, gpu::Color::TRANSPARENT);
+        self.draw_range(board, 0..split, gpu::Color::BLACK);
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    pub fn vr_relief(&self, scene: &Scene, board: &gpu::TextureView, view: [f32; 4]) {
+        self.queue
+            .write_buffer(&self.relief, 0, bytemuck::cast_slice(&view));
+        let end = scene.layers.overlay.unwrap_or(scene.vertices.len());
+        self.draw_range(board, 0..end as u32, gpu::Color::BLACK);
+    }
+
+    fn draw_range(&self, view: &gpu::TextureView, range: std::ops::Range<u32>, clear: gpu::Color) {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
                 color_attachments: &[Some(gpu::RenderPassColorAttachment {
                     view: &self.color,
                     resolve_target: Some(view),
                     ops: gpu::Operations {
-                        load: gpu::LoadOp::Clear(gpu::Color::BLACK),
+                        load: gpu::LoadOp::Clear(clear),
                         store: gpu::StoreOp::Discard,
                     },
                 })],
@@ -824,20 +928,27 @@ impl Gpu {
             pass.set_pipeline(&self.pipe);
             pass.set_bind_group(0, &self.bindings, &[]);
             pass.set_vertex_buffer(0, self.buffer.slice(..));
-            pass.draw(0..scene.vertices.len() as u32, 0..1);
+            pass.draw(range, 0..1);
         }
         self.queue.submit([encoder.finish()]);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn screenshot(&self, scene: Scene, w: u32, h: u32) -> tiny_skia::Pixmap {
+    pub fn screenshot(&self, mut scene: Scene, w: u32, h: u32) -> tiny_skia::Pixmap {
         use gpu::*;
         let tex = self.device.create_texture(&texture(
             [w, h, 1],
             self.format,
             TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
         ));
-        self.render(scene, &tex.create_view(&Default::default()));
+        self.render(&mut scene, &tex.create_view(&Default::default()));
+        self.read_pixels(&tex)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn read_pixels(&self, tex: &gpu::Texture) -> tiny_skia::Pixmap {
+        use gpu::*;
+        let (w, h) = (tex.width(), tex.height());
         let stride = (w * 4).next_multiple_of(256);
         let dst = self.device.create_buffer(&BufferDescriptor {
             label: None,
