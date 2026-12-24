@@ -197,7 +197,9 @@ impl Vr {
         for (i, &view) in views.iter().enumerate() {
             let p = seat.inverse_yaw * (position(view.pose) - seat.center);
             let f = view.fov;
-            gpu.vr_eye(scene, &self.renderer.board, layout.projection(p));
+            if scene.layers.has_relief && screen != Screen::Launcher {
+                gpu.vr_relief(scene, &self.renderer.board, layout.relief(p));
+            }
             let camera = Camera {
                 layout,
                 rotation: (seat.inverse_yaw * rotation(view.pose)).to_array(),
@@ -393,7 +395,9 @@ pub fn preview(gpu: &Gpu, scene: Scene, game: &str, eye: f32) -> tiny_skia::Pixm
     let renderer = Renderer::new(gpu, gpu.format);
     let layout = Layout::new(screen, &scene.layers, Vec2::splat(-500.));
     gpu.vr_layers(&scene, &renderer.board, &renderer.overlay);
-    gpu.vr_eye(&scene, &renderer.board, layout.projection(Vec3::X * eye));
+    if scene.layers.has_relief && screen != Screen::Launcher {
+        gpu.vr_relief(&scene, &renderer.board, layout.relief(Vec3::X * eye));
+    }
     let target = gpu.device.create_texture(&texture(
         [1200, 800, 1],
         gpu.format,
@@ -460,9 +464,7 @@ mod tests {
 
     #[test]
     #[ignore = "needs a graphics adapter"]
-    fn taller_mesh_has_more_stereo_disparity_inside_the_board() {
-        // Inspect the eye textures before room projection. A flat monitor
-        // shifted as a whole cannot pass this check.
+    fn only_local_height_changes_stereo_disparity() {
         let gpu = futures_lite::future::block_on(Gpu::new(
             &g::Instance::default(),
             None,
@@ -470,14 +472,15 @@ mod tests {
             BOARD[1],
         ));
         let mut scene = Scene::arcade(BOARD[0], BOARD[1], false);
-        for (y, z) in [(250., 0.), (550., 100.)] {
-            scene.triangle(
+        for (y, z, height) in [(200., 0., 0.), (400., 180., 0.), (600., 0., 15.)] {
+            scene.relief_triangle(
                 [
                     Vec3::new(550., y - 50., z),
                     Vec3::new(650., y - 50., z),
-                    Vec3::new(600., y + 50., z),
+                    Vec3::new(550., y + 50., z),
                 ],
-                [1., 0., 0., 1.],
+                [[1., 0., 0., 1.]; 3],
+                [height; 3],
             );
         }
         let layout = Layout::new(Screen::Shooter, &scene.layers, Vec2::ZERO);
@@ -487,23 +490,21 @@ mod tests {
             g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
         ));
         let view = target.create_view(&Default::default());
-        let overlay = gpu.device.create_texture(&texture(
-            [BOARD[0], BOARD[1], 1],
-            gpu.format,
-            g::TextureUsages::RENDER_ATTACHMENT,
-        ));
-        gpu.vr_layers(&scene, &view, &overlay.create_view(&Default::default()));
-        let [left, right] = [-0.032, 0.032].map(|x| {
-            gpu.vr_eye(&scene, &view, layout.projection(Vec3::X * x));
-            let image = gpu.read_pixels(&target);
-            [320, 704].map(|y| {
-                (0..BOARD[0])
-                    .find(|&x| image.pixel(x, y).unwrap().red() > 150)
-                    .unwrap() as i32
+        let renderer = Renderer::new(&gpu, gpu.format);
+        gpu.vr_layers(&scene, &view, &renderer.overlay);
+        // Exaggerate the eye separation so even shallow relief spans several pixels.
+        let [left, right] = [-0.24, 0.24].map(|x| {
+            gpu.vr_relief(&scene, &view, layout.relief(Vec3::X * x));
+            let img = gpu.read_pixels(&target);
+            [256, 512, 768].map(|y| {
+                (650..770)
+                    .find(|&u| img.pixel(u, y).unwrap().red() > 150)
+                    .unwrap()
             })
         });
-        assert!(left[0] > right[0]);
-        assert!(left[1] - right[1] > left[0] - right[0]);
+        assert_eq!(left[..2], right[..2]);
+        assert_eq!(left[0], left[1]);
+        assert!(left[2] > right[2]);
     }
 
     #[test]
@@ -517,7 +518,17 @@ mod tests {
         ));
         let format = g::TextureFormat::Rgba8UnormSrgb;
         let renderer = Renderer::new(&gpu, format);
-        let scene = Scene::arcade(BOARD[0], BOARD[1], false);
+        let mut scene = Scene::arcade(BOARD[0], BOARD[1], false);
+        for (y, z) in [(250., 0.), (550., 100.)] {
+            scene.triangle(
+                [
+                    Vec3::new(540., y - 60., z),
+                    Vec3::new(660., y - 60., z),
+                    Vec3::new(600., y + 60., z),
+                ],
+                [1., 0., 0., 1.],
+            );
+        }
         let layout = Layout::new(Screen::Climb, &scene.layers, Vec2::splat(-500.));
         gpu.vr_layers(&scene, &renderer.board, &renderer.overlay);
         let target = gpu.device.create_texture(&texture(
@@ -526,6 +537,11 @@ mod tests {
             g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
         ));
         let render_eye = |id: u8, x: f32, seconds: f32, pitch: f32| {
+            let layout = if id == Room::Desk as u8 || id == Room::Reef as u8 {
+                Layout::new(Screen::Reef, &scene.layers, Vec2::splat(-500.))
+            } else {
+                layout
+            };
             renderer.draw(
                 &gpu,
                 &target.create_view(&Default::default()),
@@ -545,6 +561,20 @@ mod tests {
             let eyes = [-0.032, 0.032].map(|x| render_eye(id, x, 4., -0.25));
             assert_ne!(eyes[0].data(), eyes[1].data(), "room {id}");
         }
+        // Different draw depths must have identical horizontal disparity.
+        for x in [-0.032, 0.032] {
+            let eye = render_eye(Room::Nova as u8, x, 4., 0.);
+            let edges = [73, 102].map(|y| {
+                (92..132)
+                    .find(|&u| eye.pixel(u, y).unwrap().red() > 150)
+                    .unwrap()
+            });
+            assert!(edges[0].abs_diff(edges[1]) <= 1);
+        }
+        let [clear, later, rain] =
+            [4., 12., 1170.].map(|t| render_eye(Room::Desk as u8, 0., t, 0.));
+        assert_ne!(rows(&clear, 85, 94), rows(&later, 85, 94), "lake ripples");
+        assert_ne!(rows(&clear, 48, 70), rows(&rain, 48, 70), "shower");
 
         // With the same board and head pose, only the surroundings move.
         let [early, late] = [4., 12.].map(|t| render_eye(Room::Garden as u8, 0., t, 0.));

@@ -371,6 +371,7 @@ fn pod(s: &mut Scene, p: Vec2, t: f32, k: f32) {
         (-9., -12.),
     ]
     .map(|(x, y)| at(x, y));
+    hull(s, &shell, p, 10. * k, 74., 0x187f74);
     trace(s, &shell, 2.1 * k, 75., mint);
     for side in [-1., 1.] {
         let eye = at(side * 5., -2.);

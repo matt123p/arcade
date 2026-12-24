@@ -1,6 +1,6 @@
 use super::{ARRIVAL, BREAK_TIME, FULL, Flight, GUN_TIME, Power};
 use crate::{
-    cabinets::art::{disk, facet, trace},
+    cabinets::art::{disk, facet, spot, trace},
     canvas::{Canvas, Fonts, rounded},
     model::{color, ring, streak},
     render::Scene,
@@ -76,22 +76,23 @@ fn jet(s: &mut Scene, p: Vec2, dir: f32, k: f32, t: f32) {
             160.,
             0xff9aa8,
         );
-        facet(
-            s,
-            [at(-24., 0.), at(-8., d * 15.), at(36., 0.)],
+        let mut panel = |xy: [(f32, f32); 3], z, rgb| {
+            s.relief_triangle(
+                xy.map(|(x, y)| at(x, d * y).extend(z)),
+                [color(rgb, 1.); 3],
+                xy.map(|(_, y)| (15. - y) * k),
+            );
+        };
+        panel(
+            [(-24., 0.), (-8., 15.), (36., 0.)],
             161.,
             if d < 0. { WHITE } else { 0xff752a },
         );
-        facet(
-            s,
-            [at(-21., d * 3.), at(28., 0.), at(-9., d * 10.)],
-            162.,
-            0xe63653,
-        );
-        facet(s, [at(-5., d * 9.), at(18., 0.), at(-12., 0.)], 163., INK);
+        panel([(-21., 3.), (28., 0.), (-9., 10.)], 162., 0xe63653);
+        panel([(-5., 9.), (18., 0.), (-12., 0.)], 163., INK);
         s.beam(at(2., d * 5.), at(10., d * 2.), 2.3 * k, 164., ICE);
     }
-    disk(s, p, 4. * k, 165., WHITE);
+    spot(s, p, 4. * k, 165., 15. * k, WHITE);
 }
 
 // Local hull coordinates keep the wings and armour mirrored as they animate.

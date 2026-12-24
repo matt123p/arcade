@@ -183,7 +183,8 @@ export function installControls(canvas, setInputDevices) {
     });
   });
 
-  function directions(x, y, deadZone = .32) {
+  const stickThreshold = .10;
+  function directions(x, y, deadZone = stickThreshold) {
     if (mode === 'cards' || Math.hypot(x,y) < deadZone) return [];
     const keys = [];
     const cardinal = ['launcher','about','scores','reef','coil','crossing','paused','board-paused'].includes(mode);
@@ -208,7 +209,7 @@ export function installControls(canvas, setInputDevices) {
     stickY = dy / distance;
     knob.style.transform = 'translate(' + stickX * radius + 'px,' + stickY * radius + 'px)';
     // Start at 10% of travel, then allow a little jitter before stopping.
-    const deadZone = sources.has('stick') ? .06 : .10;
+    const deadZone = sources.has('stick') ? .06 : stickThreshold;
     setInput('stick', directions(stickX, stickY, deadZone));
   }
   stick.addEventListener('pointerdown', e => {
@@ -267,11 +268,11 @@ export function installControls(canvas, setInputDevices) {
       x = Number(pressed(15)) - Number(pressed(14)) || device.axes[0] || 0;
       y = Number(pressed(13)) - Number(pressed(12)) || device.axes[1] || 0;
       if (waitForRelease) {
-        if (!device.buttons.some(b => b.pressed) && Math.hypot(x,y) <= .32) waitForRelease = false;
+        if (!device.buttons.some(b => b.pressed) && Math.hypot(x,y) <= stickThreshold) waitForRelease = false;
         else x = y = 0;
       }
       if (mode === 'demo') {
-        const wake = !waitForRelease && (device.buttons.some(b => b.pressed) || Math.hypot(x,y) > .32);
+        const wake = !waitForRelease && (device.buttons.some(b => b.pressed) || Math.hypot(x,y) > stickThreshold);
         setInput('gamepad', wake ? ['Enter'] : []);
         return;
       }
@@ -279,7 +280,7 @@ export function installControls(canvas, setInputDevices) {
       mapping.forEach((code, n) => { if (!waitForRelease && code && pressed(n)) keys.push(code); });
       if (keys.length || sources.has('gamepad')) setInput('gamepad',keys);
     }
-    if (mode === 'cards' && Math.hypot(x+stickX,y+stickY) > .25) {
+    if (mode === 'cards' && Math.hypot(x+stickX,y+stickY) > stickThreshold) {
       cursorX = clamp(cursorX + (x+stickX)*dt*.65, 0, 1);
       cursorY = clamp(cursorY + (y+stickY)*dt*.975, 0, 1);
       point();

@@ -750,7 +750,6 @@ impl Play {
         if self.modal.is_none() {
             s.controls(false);
         }
-        s.begin_actors();
         let poses = self.positions();
         let held = self.drag.filter(|d| d.moved);
         let target = held.and_then(|d| self.drop_target(d.from));

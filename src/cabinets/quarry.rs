@@ -227,12 +227,21 @@ fn rock(s: &mut Scene, p: Vec2, r: f32, a: f32, ore: usize) {
         p + Vec2::from_angle(angle) * r * profile[j]
     });
     let phosphor = [0xa3ffec, 0xffdfa2, 0xe9bbff][ore];
+    hull(
+        s,
+        &rim,
+        p,
+        (r * 0.55).min(14.),
+        62.,
+        [0x225363, 0x694051, 0x503775][ore],
+    );
     trace(s, &rim, 2., 63., phosphor);
 }
 
 fn gem(s: &mut Scene, p: Vec2, r: f32, z: f32, col: u32) {
     let outline = [(0., -1.2), (0.85, 0.), (0., 1.2), (-0.85, 0.), (0., -1.2)]
         .map(|(x, y)| p + vec2(x, y) * r);
+    hull(s, &outline, p, r, z - 1., col);
     trace(s, &outline, 2.2, z, col);
     s.beam(p - Vec2::Y * 3., p + Vec2::Y * 3., 2.6, z + 1., col);
 }

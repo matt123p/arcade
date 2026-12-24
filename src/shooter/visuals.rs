@@ -134,8 +134,7 @@ fn ship(scene: &mut Scene, p: Vec2, k: f32, t: f32, bank: f32) {
             vec3(0., 12., 3.),
         ]
         .map(|pt| m.origin + m.matrix * pt);
-        m.scene
-            .triangle(wing, tint(0xbcbcff, if d > 0. { 0.86 } else { 1. }, 0.));
+        m.triangle(wing, tint(0xbcbcff, if d > 0. { 0.86 } else { 1. }, 0.));
         m.body([d * 21., 9., 1.], [9., 25., 10.], 4., 0x5568d7);
         m.body([d * 21., 4., 6.], [6., 14., 3.], 2., PINK);
         let h = 11. + 4. * (t * 33. + d).sin();

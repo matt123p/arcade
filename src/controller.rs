@@ -4,6 +4,8 @@ use gilrs::{Axis, Button, Gilrs};
 use glam::{Vec2, vec2};
 use winit::keyboard::{NamedKey, NativeKey};
 
+pub(crate) const STICK_DEAD_ZONE: f32 = 0.10;
+
 // Solitaire uses logical keys so its commands follow the keyboard layout.
 fn logical_key(code: KeyCode) -> Key {
     match code {
@@ -30,7 +32,7 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
     use Button::*;
     use KeyCode::*;
     let mut input = Input::default();
-    if stick.length() > 0.32 {
+    if stick.length() > STICK_DEAD_ZONE {
         if mode == "cards" {
             input.motion = stick;
         } else {
@@ -122,7 +124,7 @@ fn hand_bindings(mode: &str, h: crate::vr::Hands, stick_mode: &mut bool, old: &I
             "launcher" | "about" | "paused" | "board-paused" | "scores" | "cards" | "reef"
         );
     // Let the stick navigate without the resting hand stealing selection.
-    if h.stick.length() > 0.32 {
+    if h.stick.length() > STICK_DEAD_ZONE {
         *stick_mode = true;
     } else if h.pointer.is_none() || h.trigger {
         *stick_mode = false;
@@ -163,7 +165,10 @@ fn gamepad_bindings(
     cursor: bool,
     pressed: impl Fn(Button) -> bool,
 ) -> Input {
-    if mode == "launcher" && left.length() <= 0.32 && (cursor || right.length() > 0.32) {
+    if mode == "launcher"
+        && left.length() <= STICK_DEAD_ZONE
+        && (cursor || right.length() > STICK_DEAD_ZONE)
+    {
         let select = |b| {
             matches!(
                 b,
@@ -174,7 +179,7 @@ fn gamepad_bindings(
         input.click = pressed(Button::South)
             || pressed(Button::RightTrigger)
             || pressed(Button::RightTrigger2);
-        if right.length() > 0.32 {
+        if right.length() > STICK_DEAD_ZONE {
             input.motion = right;
         }
         return input;
@@ -239,8 +244,8 @@ impl Controller {
             } else {
                 Vec2::ZERO
             };
-            if right.length() <= 0.32
-                && stick.length() <= 0.32
+            if right.length() <= STICK_DEAD_ZONE
+                && stick.length() <= STICK_DEAD_ZONE
                 && !pad.state().buttons().any(|(_, b)| b.is_pressed())
             {
                 continue;
@@ -255,7 +260,7 @@ impl Controller {
                 };
             }
             // Unmapped joystick triggers may only have a raw button code.
-            if mode == "launcher" && stick.length() > 0.32 {
+            if mode == "launcher" && stick.length() > STICK_DEAD_ZONE {
                 self.cursor = false;
             }
             return gamepad_bindings(mode, stick, right, self.cursor, |b| {
@@ -507,7 +512,11 @@ mod tests {
             [ArrowRight, ArrowUp]
         );
         assert_eq!(bindings("launcher", stick, |_| false).keys, [ArrowRight]);
-        assert_eq!(bindings("volt", stick * 0.1, |_| false), Input::default());
+        assert_eq!(bindings("volt", stick * 0.05, |_| false), Input::default());
+        assert_eq!(
+            bindings("launcher", Vec2::X * 0.11, |_| false).keys,
+            [ArrowRight]
+        );
         let cards = bindings("cards", stick, |b| b == South);
         assert!(cards.click && cards.keys.is_empty());
         assert_eq!(cards.motion, stick);

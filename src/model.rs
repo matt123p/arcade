@@ -24,9 +24,12 @@ impl Model<'_> {
         let shine = 0.34 * normal.dot((sun + Vec3::Z).normalize()).max(0.).powi(22);
         let rgba = tint(color, light, shine);
         for i in 2..points.len() {
-            self.scene
-                .triangle([points[0], points[i - 1], points[i]], rgba);
+            self.triangle([points[0], points[i - 1], points[i]], rgba);
         }
+    }
+    pub fn triangle(&mut self, points: [Vec3; 3], rgba: [f32; 4]) {
+        let heights = points.map(|v| (v.z - self.origin.z).max(0.));
+        self.scene.relief_triangle(points, [rgba; 3], heights);
     }
     pub fn body(&mut self, center: [f32; 3], size: [f32; 3], bevel: f32, color: u32) {
         let [x, y, z] = center;

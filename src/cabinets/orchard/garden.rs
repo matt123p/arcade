@@ -1,12 +1,12 @@
 use super::{CELL, COLS, GOAL, Garden, ROWS, pos};
 use crate::{
-    cabinets::art::{disk, facet},
+    cabinets::art::{disk, facet, spot},
     canvas::{Canvas, rounded},
     impact::Impact,
-    model::{color, streak},
+    model::{Model, color, streak, tint},
     render::Scene,
 };
-use glam::{IVec2, Vec2, ivec2, vec2};
+use glam::{IVec2, Mat3, Vec2, ivec2, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
 fn leaf(c: &mut Canvas, p: Vec2, d: Vec2, ink: u32) {
@@ -262,13 +262,6 @@ impl Garden {
         c.fill(&frame(13.), 0xc27439, 255);
         c.stroke(&frame(11.), 3., 0xffcb68, 255);
         c.fill(&frame(5.), 0x573323, 255);
-        for i in 0..=8 {
-            for y in [min.y - 9., min.y + size.y + 9.] {
-                let x = min.x - 9. + (size.x + 18.) * i as f32 / 8.;
-                c.dot(x, y, 5., 0x823e24, 255);
-                c.dot(x, y - 1., 3., 0xffdf91, 255);
-            }
-        }
         let colors = [
             [0x226050, 0x286d54],
             [0x205568, 0x26636d],
@@ -295,26 +288,44 @@ impl Garden {
                 }
             }
         }
+    }
+
+    fn walls(&self, s: &mut Scene) {
+        let size = vec2(COLS as f32, ROWS as f32) * CELL + Vec2::splat(18.);
+        let mut fence = Model {
+            scene: s,
+            origin: pos(IVec2::ZERO)
+                .lerp(pos(ivec2(COLS - 1, ROWS - 1)), 0.5)
+                .extend(8.),
+            matrix: Mat3::IDENTITY,
+        };
+        for side in [-0.5, 0.5] {
+            let y = size.y * side;
+            fence.body([size.x * side, 0., 4.], [10., size.y, 8.], 3., 0xb46936);
+            fence.body([0., y, 4.], [size.x + 10., 10., 8.], 3., 0xc27439);
+            for i in 0..=8 {
+                let x = size.x * (i as f32 / 8. - 0.5);
+                fence.drum([x, y, 9.], 4.5, 2., glam::Vec3::Z, 0x884119);
+                fence.drum([x, y - 0.7, 10.5], 3., 1., glam::Vec3::Z, 0xffd578);
+            }
+        }
         for &cell in &self.stones {
             let p = pos(cell);
-            for (dy, r, col) in [
-                (1., 13., 0x172c36),
-                (0., 12., 0x605e78),
-                (-2., 11., 0x999bb2),
-                (-4., 9., 0xc1c6ce),
-            ] {
-                c.fill(
-                    &rounded(p.x - r, p.y - r + dy, r * 2., r * 2., 6.),
-                    col,
-                    255,
-                );
-            }
-            c.dot(p.x - 4., p.y - 6., 2.5, 0xfff0d5, 255);
-            c.dot(p.x + 5., p.y, 3., 0x8789a5, 255);
+            let mut block = Model {
+                scene: s,
+                origin: p.extend(25.),
+                matrix: Mat3::IDENTITY,
+            };
+            block.body([0., 1., 2.], [26., 26., 4.], 5., 0x31304a);
+            block.body([0., -0.5, 6.], [25., 25., 12.], 7., 0x9399ac);
+            block.body([-1., -2., 12.], [18., 17., 2.], 4., 0xb9bfcb);
+            block.drum([-4., -5., 13.], 2., 0.5, glam::Vec3::Z, 0xeae3d8);
+            block.drum([4., 1., 13.], 2.6, 0.5, glam::Vec3::Z, 0x80879b);
         }
     }
 
     pub fn draw(&self, s: &mut Scene, t: f32, hit: Option<Impact<Vec2>>, ready: bool) {
+        self.walls(s);
         wildlife(s, t);
         if ready {
             mascot(s, 600., 234., t);
@@ -420,6 +431,39 @@ fn butterfly(s: &mut Scene, p: Vec2, t: f32, k: f32) {
     );
 }
 
+// A lit hemisphere, with the rim on the board. Keep the painter's layer
+// constant so the eyes and markings can be drawn on the curved surface.
+fn dome(s: &mut Scene, p: Vec2, r: f32, z: f32, rgb: u32) {
+    let sun = vec3(-0.42, -0.56, 0.71).normalize();
+    let half = (sun + glam::Vec3::Z).normalize();
+    let vertex = |v: Vec2, h: f32| {
+        let normal = (v * (1. - h * h).sqrt()).extend(h);
+        let light = 0.43 + 0.56 * normal.dot(sun).max(0.) + 0.16 * h;
+        let shine = 0.61 * normal.dot(half).max(0.).powi(32);
+        (
+            (p + normal.truncate() * r).extend(z),
+            tint(rgb, light, shine),
+            h * r,
+        )
+    };
+    let directions: [Vec2; 16] = std::array::from_fn(|i| Vec2::from_angle(TAU * i as f32 / 16.));
+    let mut ring = directions.map(|d| vertex(d, 0.));
+    for h in [0.45, 0.76, 0.92, 1.] {
+        let next = directions.map(|d| vertex(d, h));
+        for i in 0..16 {
+            let j = (i + 1) % 16;
+            let mut draw = |v: [(glam::Vec3, [f32; 4], f32); 3]| {
+                s.relief_triangle(v.map(|a| a.0), v.map(|a| a.1), v.map(|a| a.2));
+            };
+            draw([ring[i], ring[j], next[i]]);
+            if h < 1. {
+                draw([next[i], ring[j], next[j]]);
+            }
+        }
+        ring = next;
+    }
+}
+
 fn segment(s: &mut Scene, p: Vec2, d: Vec2, i: usize, t: f32, k: f32) {
     for side in [-1., 1.] {
         let a = t * 17. - i as f32 * 1.25 + side * PI * 0.5;
@@ -432,11 +476,10 @@ fn segment(s: &mut Scene, p: Vec2, d: Vec2, i: usize, t: f32, k: f32) {
         disk(s, foot, 2.7 * k, 67., 0xffbc42);
     }
     disk(s, p + vec2(0., 2. * k), 16. * k, 70., 0x102e34);
-    disk(s, p, 15. * k, 71., 0x528b24);
-    disk(
+    dome(
         s,
-        p - vec2(1., 2.) * k,
-        13.5 * k,
+        p,
+        15. * k,
         72.,
         if i.is_multiple_of(2) {
             0xa5e63e
@@ -444,8 +487,7 @@ fn segment(s: &mut Scene, p: Vec2, d: Vec2, i: usize, t: f32, k: f32) {
             0xd2f655
         },
     );
-    disk(s, p - vec2(5., 7.) * k, 4. * k, 73., 0xf4ffb0);
-    disk(s, p + vec2(4., 2.) * k, 3. * k, 73., 0x77bd30);
+    spot(s, p + vec2(4., 2.) * k, 2.6 * k, 73., 14. * k, 0x7ab52b);
 }
 
 fn head(s: &mut Scene, p: Vec2, d: Vec2, t: f32, k: f32, hurt: bool) {
@@ -459,19 +501,25 @@ fn head(s: &mut Scene, p: Vec2, d: Vec2, t: f32, k: f32, hurt: bool) {
         disk(s, end, 3.4 * k, 77., 0xffd250);
     }
     disk(s, p, 18. * k, 80., 0x482539);
-    disk(s, p, 16. * k, 81., 0xef533e);
-    disk(s, at(3., 0.), 13. * k, 82., 0xff9136);
+    dome(s, p, 16. * k, 82., 0xff7932);
     for side in [-1., 1.] {
         let eye = at(4., side * 8.);
-        disk(s, eye, 6.6 * k, 83., 0xfffcec);
+        spot(s, eye, 6.6 * k, 83., 13. * k, 0xfffcec);
         if hurt {
             for h in [-1., 1.] {
                 let v = vec2(3., h * 3.) * k;
                 streak(s, eye - v, eye + v, 2. * k, 85., color(0x16253a, 1.));
             }
         } else {
-            disk(s, eye + d * 2. * k, 4. * k, 84., 0x193244);
-            disk(s, eye + d * k - vec2(0., 1.) * k, 1.5 * k, 85., 0xffffff);
+            spot(s, eye + d * 2. * k, 4. * k, 84., 13. * k, 0x193244);
+            spot(
+                s,
+                eye + d * k - vec2(0., 1.) * k,
+                1.5 * k,
+                85.,
+                13. * k,
+                0xffffff,
+            );
         }
     }
 }
@@ -486,7 +534,7 @@ fn fruit(s: &mut Scene, p: Vec2, kind: usize, t: f32, k: f32) {
     ][kind];
     disk(s, at(0., 3.), 15. * k, 57., 0x183e38);
     disk(s, p, 14. * k, 58., base);
-    disk(s, at(-1., -2.), 12. * k, 59., lit);
+    dome(s, p, 13.5 * k, 59., lit);
     if kind == 3 {
         disk(s, at(0., -8.), 9. * k, 59., lit);
     }
@@ -504,7 +552,7 @@ fn fruit(s: &mut Scene, p: Vec2, kind: usize, t: f32, k: f32) {
         61.,
         0x75ee5b,
     );
-    disk(s, at(-5., -6.), 3.4 * k, 62., 0xfff2c5);
+    spot(s, at(-5., -6.), 2.4 * k, 62., 11. * k, 0xfff2c5);
 }
 
 fn mascot(s: &mut Scene, x: f32, y: f32, t: f32) {

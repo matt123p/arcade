@@ -13,34 +13,16 @@ struct Varying {
     @location(2) @interpolate(flat) kind: i32,
 };
 
-// eye.xyz is in board-local metres, eye.w is the distance to the
-// reference plane. A zero distance keeps the desktop projection unchanged.
-struct Projection {
-    eye: vec4f,
-    // Board width, reference centre Y, geometry type, first actor vertex.
-    field: vec4f,
-}
-@group(0) @binding(7) var<uniform> projection: Projection;
-@vertex fn vs(@builtin(vertex_index) index:u32, @location(0) pos:vec3f, @location(1) uv:vec2f,
+// XY and Z encode eye displacement in board coordinates, W the viewing distance.
+@group(0) @binding(7) var<uniform> relief: vec4f;
+@vertex fn vs(@location(0) pos:vec3f, @location(1) uv:vec2f,
               @location(2) tint:vec4f, @location(3) kind:i32) -> Varying {
-    let e=projection.eye;
-    let f=projection.field;
     var xy=pos.xy;
-    if e.w>0. && f32(index)>=f.w {
-        // Reproject the mesh at its authored Z onto the playfield for
-        // this eye. At the reference seat the logical XY stays unchanged.
-        var z=(.5-pos.z)*3000.;
-        var lift=.047+clamp(z*.00064,-.031,.068);
-        if f.z==1. {
-            // Undo the original table tilt to recover the stack height.
-            z=z*cos(.405)+pos.y*400.*sin(.405);
-            lift=.003+clamp(z*.00055,0.,.034);
-        } else if f.z==2. {
-            lift=.009;
-        }
-        let halfSize=vec2f(.5,1./3.)*f.x;
-        let local=pos.xy*halfSize+vec2f(0.,f.y);
-        xy+=(e.z*local/e.w-e.xy)*lift/max(.1,e.w-e.z-lift)/halfSize;
+    if kind == -35 && relief.w>0. {
+        // Only local surface height contributes to stereo. The footprint
+        // stays fixed at height zero regardless of the model's draw order.
+        let h=min(uv.x,16.)*.001;
+        xy+=(relief.xy+pos.xy*relief.z)*h/max(.1,relief.w-h);
     }
     return Varying(vec4f(xy,pos.z,1.),uv,tint,kind);
 }
@@ -174,7 +156,7 @@ fn card_back(i:Varying,dx:vec2f,dy:vec2f) -> vec4f {
     let dx=dpdx(i.uv);
     let dy=dpdy(i.uv);
     // Most launcher fragments are solid mesh colors or cached artwork.
-    if i.kind == -1 { return i.tint; }
+    if i.kind == -1 || i.kind == -35 { return i.tint; }
     if i.kind == -3 { return textureSampleLevel(controls,filtered,i.uv,0.) * i.tint; }
     if i.kind == -7 { return textureSampleLevel(circuit,filtered,i.uv,0.) * i.tint; }
     if i.kind == -34 { return textureSampleLevel(demo,filtered,i.uv,0.); }

@@ -1,14 +1,25 @@
 # Tiny Arcade
 
-**[Play Tiny Arcade in your browser](https://matt123p.github.io/tiny-arcade/)** · [Build and run locally](#build-and-run)
+**10 games · Windows, Linux & macOS · Web browsers · Seated VR on Windows & Linux**
+
+Blast through asteroid belts in [Comet Quarry](#comet-quarry), dodge trains in [Puddle Dash](#puddle-dash) or settle in for a hand of [Solitaire](#tiny-arcade-solitaire). Tiny Arcade brings eight arcade games, a reef full of mines and a deck of animated cards together in one free, open-source collection.
+
+**[Play now in your browser](https://matt123p.github.io/tiny-arcade/)** · [Build the desktop app](#build-and-run) · [Set up VR](#seated-vr-on-windows-and-linux)
+
+![Tiny Arcade launcher](docs/Launcher.png)
+
+- **Play anywhere.** Jump straight in on a phone, tablet or computer with no install. The desktop app works offline, soundtrack included.
+- **Step inside the arcade.** In VR, play Solitaire at a desk overlooking the water or climb through eight changing landscapes in Acorn Ascent. Use motion controllers or stick with your gamepad.
+- **Make the top ten.** Chase a new personal best across eight arcade games, then put your three initials on the local high-score table.
+- **Play your way.** Grab a controller, use a keyboard and mouse or tap the on-screen joystick. Switch games mid-deal and Solitaire will keep your place.
+
+## Getting started
 
 Click or tap a game to play. On a keyboard, use the arrow keys and press **Enter**. With a controller, choose a game and press **A**.
 
 Leave the launcher idle for 30 seconds to watch a demo. Each game plays for 10 seconds, then shows its high scores for 6 seconds before the next game starts. Any input returns you to the launcher. Demos leave your saves and scores untouched.
 
 When you launch a game or return home, the screen fades to black and the music fades out. In VR, a puff of smoke clears the board before the fade. The next track starts while the view is black. Play resumes when the new screen has faded in.
-
-![Tiny Arcade launcher](docs/Launcher.png)
 
 Choose **Fullscreen** beside **About** on the launcher, then **Exit fullscreen** to return to a window. In the desktop app, **F11** also toggles fullscreen during a game. The browser version shows the button when the browser allows fullscreen.
 
@@ -26,6 +37,14 @@ The build number below the GitHub icon comes from GitVersion on GitHub Pages. Lo
 
 ## Seated VR on Windows and Linux
 
+Watch the stars drift past in Nova Patrol or settle in for a game of Solitaire by the lake. These single-eye previews come straight from the VR renderer. Select a picture to see it at full size.
+
+| Nova Patrol · In orbit | Solitaire · Lakeside desk |
+|:---:|:---:|
+| [![Nova Patrol’s floating playfield beside a blue ringed planet](docs/VRNovaPatrol.png)](docs/VRNovaPatrol.png) | [![A tilted Solitaire board and a coffee cup on a wooden desk overlooking the lake](docs/VRSolitaire.png)](docs/VRSolitaire.png) |
+| **Orchard Coil · Summer garden** | **Acorn Ascent · Moonlit forest** |
+| [![Orchard Coil’s fenced grid between apple trees, flowers and a rabbit](docs/VROrchardCoil.png)](docs/VROrchardCoil.png) | [![Acorn Ascent surrounded by pine trees and mountains under a crescent moon](docs/VRAcornAscent.png)](docs/VRAcornAscent.png) |
+
 Start your headset and choose its headphones as the default audio output. You need a Vulkan GPU, an active OpenXR runtime with `XR_KHR_vulkan_enable2`, and the OpenXR loader (`openxr_loader.dll` on Windows or `libopenxr_loader.so.1` on Linux). The home screen checks for a compatible headset in the background. Select **Enter VR** when it appears. If you connect your headset later, allow up to 15 seconds on the active home screen for detection.
 
 To return to desktop mode, go home and point at **Exit VR** with either controller, then squeeze the trigger. You can also click it in the desktop mirror. If the runtime ends the session, play continues on the desktop.
@@ -39,11 +58,11 @@ cargo run --release --locked -- --vr
 Sit facing forward. Press **F8** to recenter at any time. Keep the desktop mirror in focus. You can use motion controllers, a mouse, a keyboard or a gamepad. If OpenXR setup fails, the console explains why and the game opens in desktop mode.
 
 - **Nova Patrol, Volt Vixen, Prism Break, Comet Quarry and Ember Ferry** float in themed environments. The music pans as you turn your head, and its volume drives the glow around the playfield.
-- **Solitaire and Reef Sweep** sit on a tilted board on a wooden desk overlooking the water.
+- **Solitaire and Reef Sweep** sit on a tilted board on a wooden desk overlooking a lake. Watch clouds drift and birds fly past the windows as the water ripples below. A brief shower passes through about every 20 minutes.
 - **Orchard Coil** floats in a summer garden. Only the fenced playing grid appears on the board, with the trees and flowers around you.
 - **Acorn Ascent** changes the surrounding landscape with each of its eight levels, from Pine Switchbacks to Canopy Crown.
 
-The headset renders the game pieces separately for each eye. Menus open in front of the playfield. Point at the floating controls and squeeze the right trigger to select one. Look for the four gold squares to return to the launcher. Prism Break keeps them on its separate right panel. The desktop mirror keeps the original mouse layout.
+Game pieces and obstacles sit on the same plane. In Orchard Coil, the caterpillar’s rounded segments and the bevelled stones rise from the same grid, so you can judge collisions even when you lean to the side. Menus open in front of the playfield. Point at the floating controls and squeeze the right trigger to select one. Look for the four gold squares to return to the launcher. Prism Break keeps them on its separate right panel. The desktop mirror keeps the original mouse layout.
 
 Add a game flag such as `--vr --reef` to start directly. To inspect a single view without a headset, use `cargo run --locked -- --preview room.png --vr patrol`. Replace `patrol` with `volt`, `prism`, `quarry`, `ferry`, `solitaire`, `reef`, `climb` or `coil`.
 
@@ -102,7 +121,9 @@ Use the default MSVC Rust toolchain. If the installer prompts for Visual Studio 
 cargo run --release --locked
 ```
 
-To play again, double-click `target\release\tinyarcade.exe`.
+Native Windows builds use PowerShell to download the [OpenXR loader](https://www.nuget.org/packages/OpenXR/1.1.47) from NuGet, verify its SHA-512 checksum and place `openxr_loader.dll` beside the executable. The first build of each profile needs internet access. Cargo keeps the package in its build directory for reuse until you clean it.
+
+To play again, double-click `target\release\tinyarcade.exe`. When copying the game to another PC, include `openxr_loader.dll` from the same folder for VR. The player still needs an active OpenXR runtime and a compatible headset.
 
 ### macOS (Mac)
 

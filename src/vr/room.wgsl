@@ -247,6 +247,27 @@ fn garden(o:vec3f,d:vec3f)->vec3f {
     return c;
 }
 // The four colours come directly from the current Acorn Ascent landscape.
+// Project onto the nearest cube face. Unlike a cylinder, this has a
+// bounded scale even looking straight up or down.
+fn starlight(d:vec3f,t:f32)->f32 {
+    let a=abs(d);
+    var face=d.xy;
+    var axis=d.z;
+    var offset=0.;
+    if a.x>max(a.y,a.z) {
+        face=d.yz; axis=d.x; offset=59.;
+    } else if a.y>a.z {
+        face=d.xz; axis=d.y; offset=118.;
+    }
+    let grid=face*(24./abs(axis))+vec2f(offset,select(0.,59.,axis<0.));
+    let cell=floor(grid);
+    let seed=hash(cell);
+    if seed<.91+.06*smoothstep(.55,.95,a.y) {return 0.;}
+    let jitter=vec2f(hash(cell+3.),hash(cell+9.))-.5;
+    let r=length(fract(grid)-.5-jitter*.60);
+    return (1.-smoothstep(.018,.105,r))*(.72+.19*sin(t+seed*138.));
+}
+
 // Distant peaks, the tree line and near foliage occupy separate radii.
 fn ascent(o:vec3f,d:vec3f,stage:i32)->vec3f {
     let t=cam.params.y;
@@ -264,9 +285,7 @@ fn ascent(o:vec3f,d:vec3f,stage:i32)->vec3f {
     let dist=distance(d,sunDir);
     if d.y>0.0 {
         if night {
-            let stars=vec2f(angle*50.93,d.y*53.);
-            let spark=hash(floor(stars));
-            c+=vec3f(.85,.96,1)*disk(length(fract(stars)-.5),.07)*step(.86,spark)*(.72+.22*sin(t+spark*138.));
+            c+=vec3f(.85,.96,1)*starlight(d,t);
             let moon=disk(dist,.072)*(1.-disk(distance(d,sunDir+vec3f(.032,.023,.0)),.064));
             c+=vec3f(.42,.65,1.)*.25*exp(-9.*dist);
             c=mix(c,vec3f(.90,.98,1.),moon);
@@ -382,16 +401,70 @@ fn ascent(o:vec3f,d:vec3f,stage:i32)->vec3f {
     return c;
 }
 
+// A minute-long shower every twenty minutes, shared by both desk games.
+fn lakeside(o:vec3f,d:vec3f,wall:vec2f,t:f32)->vec3f {
+    let phase=fract(t/1200.)*1200.;
+    let rain=smoothstep(1140.,1152.,phase)*(1.-smoothstep(1188.,1200.,phase));
+    let sun=normalize(vec3f(-.58,.24,-1.));
+    let glow=distance(d,sun);
+    let hills=.085+.038*sin(wall.x*43.9823)+.045*noise(d.xz*18.);
+    var c=vec3f(.74,.86,.89);
+    if d.y>=0. {
+        let cloud=d.xz*2.1/(d.y+.19)-vec2f(.033*t,0.);
+        let billow=noise(cloud)+.36*noise(cloud*3.);
+        c=mix(vec3f(1.,.88,.69),vec3f(.22,.65,.92),smoothstep(.03,.44,d.y));
+        c=mix(c,vec3f(1.,.97,.92),smoothstep(.71,.97,billow));
+        c+=vec3f(1.,.72,.38)*(.47*exp(-7.*glow)+disk(glow,.045));
+        if d.y<hills {
+            c=mix(vec3f(.34,.54,.61),vec3f(.66,.76,.81),d.y/hills);
+        }
+        if d.y<.024+.046*noise(d.xz*37.) {
+            c=mix(vec3f(.08,.29,.32),vec3f(.27,.50,.43),noise(d.xz*115.));
+        }
+        if d.y>.14 {c=mix(c,vec3f(.14,.23,.32),birds(o,d,t));}
+        c=mix(c,vec3f(.32,.42,.55)+.15*billow,.78*rain);
+    } else {
+        // Intersect a world-space lake 1.6 m below the seat. Fade fine
+        // features before their spacing falls below a pixel at the horizon.
+        let p=o.xz+d.xz*((1.6+o.y)/max(.001,-d.y));
+        let nearWater=smoothstep(.036,.19,-d.y);
+        let swell=noise(p*vec2f(1.2,3.7)+vec2f(t*.37,-t*.59))-.5;
+        let chop=noise(p*vec2f(3.,9.)+vec2f(-t*.65,t*.88))-.5;
+        let wave=(swell+chop*.48*nearWater)*nearWater;
+        let reflection=-d.y+wave*.22;
+        let deep=mix(vec3f(.08,.31,.42),vec3f(.08,.61,.63),nearWater);
+        let sky=mix(vec3f(.12,.34,.37),vec3f(.70,.88,.97),smoothstep(hills-.035,hills+.03,reflection));
+        c=mix(deep,sky,.87-.53*nearWater)+wave*.23;
+        let sparkle=distance(vec3f(d.x+wave*.13,reflection,d.z),sun);
+        c+=vec3f(1.,.85,.54)*exp(-18.*sparkle)*(.55+smoothstep(.12,.29,wave));
+        c=mix(c,vec3f(.15,.31,.4)+wave*.38,rain*.8);
+        if rain>0. {
+            let cell=floor(p*1.6);
+            let age=fract(t*1.6+hash(cell));
+            let q=fract(p*1.6)-.5-.3*(vec2f(hash(cell+2.),hash(cell+7.))-.5);
+            c+=.32*rain*nearWater*(1.-age)*(1.-smoothstep(.015,.055,abs(length(q)-age*.32)));
+        }
+        c=mix(vec3f(.65,.78,.81)-rain*.26,c,smoothstep(.0,.037,-d.y));
+    }
+    if rain>0. {
+        // Short, wind-blown streaks outside the window frames.
+        let column=wall.x*420.+wall.y*5.;
+        let offset=hash(vec2f(floor(column),1.));
+        let drops=vec2f(column,wall.y*9.+t*(3.8+1.3*offset)+offset);
+        let seed=hash(floor(drops));
+        let q=fract(drops)-vec2f(.16+.68*fract(seed*57.),.5);
+        c+=vec3f(.64,.82,1.)*rain*step(.63,seed)*(1.-smoothstep(.04,.15,abs(q.x)))
+            *(1.-smoothstep(.06,.30,abs(q.y)))*.55;
+    }
+    return c;
+}
+
 fn study(o:vec3f,d:vec3f,reef:bool)->vec3f {
     let wall=cylinder(o,d,3.4);
     let pane=fract(wall.x*16.);
     var c=mix(vec3f(.17,.22,.26),vec3f(.62,.41,.26),smoothstep(-.55,.84,d.y));
     if abs(wall.y-.08)<.39 && pane>.038 {
-        c=mix(vec3f(1,.86,.64),vec3f(.31,.72,.85),smoothstep(0.,.5,d.y));
-        if wall.y<-.03 {
-            let ripple=noise(vec2f(wall.x*174.,wall.y*440.+cam.params.y*.48));
-            c=mix(vec3f(.03,.38,.47),vec3f(.51,.94,.89),ripple);
-        }
+        c=lakeside(o,d,wall,cam.params.y);
     }
     if d.y<0. {
         let p=o.xz+d.xz*((-.48-o.y)/d.y);
@@ -424,8 +497,7 @@ fn arcade(o:vec3f,d:vec3f,id:i32)->vec3f {
     let p=cylinder(o,d,18.);
     let nebula=noise(d.xy*4.+d.z)+.5*noise(d.yz*11.)+.23*noise(d.xz*34.);
     var c=vec3f(.024,.021,.085)+k*(.19*nebula*nebula+.24*exp(-abs(p.y)*5.));
-    let stars=vec2f(p.x*512.,p.y*82.);
-    c+=vec3f(.82,.96,1)*disk(length(fract(stars)-.5),.084)*step(.87,hash(floor(stars)));
+    c+=vec3f(.82,.96,1)*starlight(d,t);
     if id==0 || id==3 {
         let v=d-normalize(vec3f(-.89,.38,-1));
         let r=length(v);
@@ -434,16 +506,18 @@ fn arcade(o:vec3f,d:vec3f,id:i32)->vec3f {
         c+=k*.48*exp(-22.*abs(r-.19));
         if r<.19 {c=k*(.25+2.5*light-v.x+bands*.28)+.22*vec3f(.4,.13,.8);}
         if abs(v.y+.31*v.x)<.016 && r<.34 && (r>.19 || v.y+.31*v.x<0.) {c+=k*.62;}
-        if id==3 {
+        if id==3 && abs(d.y)<.85 {
             let rocks=vec2f(p.x*32.,p.y*5.)+vec2f(t*.026,0);
             let h=hash(floor(rocks));
             let q=fract(rocks)-.5;
-            if h>.64 && length(q)+noise(q*9.)*.09<h*.32 {c=k*(.29+q.y-q.x);}
+            if h>.64 && length(q)+noise(q*9.)*.09<h*.32 {
+                c=mix(c,k*(.29+q.y-q.x),1.-smoothstep(.65,.85,abs(d.y)));
+            }
         }
     } else if id==2 {
         let prism=fract(p.x*24.+p.y*.84);
         let hue=.5+.5*cos(vec3f(0,2,4)+p.x*37.699+t*.19);
-        c+=hue*(.09+beat*.12)*prism+hue*.38*exp(-80.*abs(prism-.5));
+        c+=hue*((.09+beat*.12)*prism+.38*exp(-80.*abs(prism-.5)))*(1.-smoothstep(.67,.9,abs(d.y)));
     } else if id==4 {
         let ridge=.17*noise(vec2f(p.x*56.,4.))+.08*sin(62.832*p.x);
         if p.y<ridge {c=vec3f(.12,.042,.09);}
@@ -579,7 +653,7 @@ fn scene(d:vec3f,cleared:bool)->vec3f {
         c+=k*exp(-.038*abs(edge))*(.35+.28*cam.params.z);
 
     }
-    if id==7 && abs(d.y)>.75 {return c;}
+    if abs(d.y)>.75 {return c;}
     let particles=cylinder(o,d,2.9);
     let drift=select(-.19,.16,id==7);
     let cells=vec2f(particles.x*64.,particles.y*10.+cam.params.y*drift);
@@ -587,7 +661,7 @@ fn scene(d:vec3f,cleared:bool)->vec3f {
     let q=fract(cells)-.5+.25*vec2f(sin(seed*42.+cam.params.y*.47),cos(seed*28.));
     if seed>select(.69,.94,id==7) {
         let r=length(q);
-        c+=(k+.3)*select(.68+cam.params.z,.29*(1.-smoothstep(.55,.75,abs(d.y))),id==7)*(disk(r,.051)+.49*exp(-10.*r));
+        c+=(k+.3)*select(.68+cam.params.z,.29,id==7)*(1.-smoothstep(.55,.75,abs(d.y)))*(disk(r,.051)+.49*exp(-10.*r));
     }
     return c;
 }

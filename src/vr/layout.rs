@@ -147,17 +147,15 @@ impl Layout {
         (center, n, Vec3::X.cross(n))
     }
 
-    pub fn projection(self, eye: Vec3) -> [f32; 8] {
-        let (center, n, down) = self.axes();
+    // Project raised surfaces back onto the upright board from each eye.
+    pub fn relief(self, eye: Vec3) -> [f32; 4] {
+        let [_, y, z, width] = self.center;
+        let scale = eye.z / z;
         [
-            eye.x,
-            -eye.dot(down),
-            eye.dot(n),
-            -center.dot(n),
-            self.center[3],
-            -center.dot(down),
-            self.cursor[2],
-            0.,
+            -2. * eye.x / width,
+            3. * (scale * y - eye.y) / width,
+            scale,
+            eye.z - z,
         ]
     }
 

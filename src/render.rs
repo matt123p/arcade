@@ -47,9 +47,9 @@ const VERTEX_BUFFER_BYTES: u64 = 12_000_000;
 
 #[derive(Default)]
 pub struct Layers {
+    pub has_relief: bool,
     pub transition: [f32; 2],
     // Draw ranges are contiguous in submission order.
-    actors: usize,
     overlay: Option<usize>,
     pub popup: Option<[f32; 4]>,
     pub ascent: Option<usize>,
@@ -98,7 +98,6 @@ impl Scene {
         if let Some(t) = back_time {
             s.forest_lights(t);
         }
-        s.begin_actors();
         s
     }
 
@@ -169,7 +168,6 @@ impl Scene {
         } else {
             s.controls(false);
         }
-        s.begin_actors();
         s
     }
 
@@ -196,7 +194,6 @@ impl Scene {
                 kind: -11 - index as i32,
             }
         }));
-        s.begin_actors();
         s
     }
 
@@ -207,13 +204,20 @@ impl Scene {
 
     // Orthographic mesh vertices. XY is in screen units, Z is distance toward the camera.
     pub fn triangle(&mut self, points: [Vec3; 3], rgba: [f32; 4]) {
-        let verts = points.map(|v| {
+        self.relief_triangle(points, [rgba; 3], [0.; 3]);
+    }
+
+    // Solid triangles use the spare UV channel for height above the board.
+    pub fn relief_triangle(&mut self, points: [Vec3; 3], colors: [[f32; 4]; 3], heights: [f32; 3]) {
+        self.layers.has_relief |= heights.iter().any(|&h| h > 0.);
+        let verts = [0, 1, 2].map(|i| {
+            let v = points[i];
             let p = (v.truncate() - vec2(600., 400.)) * vec2(2., -2.) / self.extent;
             Vertex {
                 position: [p.x, p.y, 0.5 - v.z / 3000.],
-                uv: [0.; 2],
-                tint: rgba,
-                kind: -1,
+                uv: [heights[i], 0.],
+                tint: colors[i],
+                kind: -35,
             }
         });
         self.vertices.extend(verts);
@@ -249,6 +253,9 @@ impl Scene {
         let origin = (vec2(center.x, 380.) - vec2(600., 400.)) * shift;
         let dest = (center - vec2(600., 400.)) * shift;
         for v in &mut self.vertices[first..] {
+            if v.kind == -35 {
+                v.uv[0] *= scale;
+            }
             v.position[0] = dest.x + (v.position[0] - origin.x) * scale;
             v.position[1] = dest.y + (v.position[1] - origin.y) * scale;
         }
@@ -300,10 +307,6 @@ impl Scene {
         for v in &mut self.vertices[first..] {
             v.position[2] = 0.;
         }
-    }
-
-    pub fn begin_actors(&mut self) {
-        self.layers.actors = self.vertices.len();
     }
 
     pub fn controls(&mut self, front: bool) {
@@ -487,7 +490,7 @@ pub struct Gpu {
     pub device: gpu::Device,
     pub queue: gpu::Queue,
     pipe: gpu::RenderPipeline,
-    projection: gpu::Buffer,
+    relief: gpu::Buffer,
     bindings: gpu::BindGroup,
     controls: gpu::Texture,
     circuit: gpu::Texture,
@@ -671,9 +674,9 @@ impl Gpu {
             multisample:MultisampleState {count:SAMPLE_COUNT,..Default::default()},
             multiview:None,cache:None,
         });
-        let projection = device.create_buffer_init(&util::BufferInitDescriptor {
-            label: Some("Playfield projection"),
-            contents: &[0; 32],
+        let relief = device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Board relief"),
+            contents: &[0; 16],
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
         });
         let bindings = device.create_bind_group(&BindGroupDescriptor {
@@ -682,7 +685,7 @@ impl Gpu {
             entries: &[
                 BindGroupEntry {
                     binding: 7,
-                    resource: projection.as_entire_binding(),
+                    resource: relief.as_entire_binding(),
                 },
                 BindGroupEntry {
                     binding: 0,
@@ -729,7 +732,7 @@ impl Gpu {
             device,
             queue,
             pipe,
-            projection,
+            relief,
             bindings,
             controls,
             circuit,
@@ -878,7 +881,7 @@ impl Gpu {
     }
 
     fn upload_vertices(&self, scene: &Scene) {
-        self.queue.write_buffer(&self.projection, 0, &[0; 32]);
+        self.queue.write_buffer(&self.relief, 0, &[0; 16]);
         self.queue
             .write_buffer(&self.buffer, 0, bytemuck::cast_slice(&scene.vertices));
     }
@@ -893,10 +896,9 @@ impl Gpu {
     }
 
     #[cfg(any(target_os = "windows", target_os = "linux"))]
-    pub fn vr_eye(&self, scene: &Scene, board: &gpu::TextureView, mut projection: [f32; 8]) {
-        projection[7] = scene.layers.actors as f32;
+    pub fn vr_relief(&self, scene: &Scene, board: &gpu::TextureView, view: [f32; 4]) {
         self.queue
-            .write_buffer(&self.projection, 0, bytemuck::cast_slice(&projection));
+            .write_buffer(&self.relief, 0, bytemuck::cast_slice(&view));
         let end = scene.layers.overlay.unwrap_or(scene.vertices.len());
         self.draw_range(board, 0..end as u32, gpu::Color::BLACK);
     }

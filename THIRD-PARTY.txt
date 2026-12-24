@@ -1,3 +1,6 @@
+Windows OpenXR loader 1.1.47  |  Apache-2.0  |  Khronos Group
+https://www.nuget.org/packages/OpenXR/1.1.47
+
 Rust dependencies of Tiny Arcade
 
 Includes platform-specific, transitive and build dependencies from Cargo.lock.

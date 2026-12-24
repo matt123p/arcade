@@ -21,7 +21,7 @@ pub(crate) struct Hands {
 
 impl Hands {
     pub fn active(self) -> bool {
-        self.stick.length() > 0.32
+        self.stick.length() > crate::controller::STICK_DEAD_ZONE
             || self.trigger
             || self.primary
             || self.secondary
@@ -60,7 +60,15 @@ impl MenuAim {
     }
 }
 
+fn screen_stick(value: xr::Vector2f, index: bool) -> Vec2 {
+    // Screen Y increases downwards. Correct the reversed Index stick only.
+    let screen = vec2(value.x, -value.y);
+    if index { -screen } else { screen }
+}
+
 pub(super) struct Actions {
+    left_hand: xr::Path,
+    index_profile: xr::Path,
     menu: MenuAim,
     left_aim: xr::Action<xr::Posef>,
     left_space: xr::Space,
@@ -143,6 +151,8 @@ impl Actions {
         let space = aim.create_space(session, xr::Path::NULL, xr::Posef::IDENTITY)?;
         let left_space = left_aim.create_space(session, xr::Path::NULL, xr::Posef::IDENTITY)?;
         Ok(Self {
+            left_hand: path("/user/hand/left")?,
+            index_profile: path("/interaction_profiles/valve/index_controller")?,
             menu: MenuAim::default(),
             left_aim,
             left_space,
@@ -179,7 +189,8 @@ impl Actions {
         };
         let movement = self.stick.state(session, null)?;
         let stick = if movement.is_active {
-            vec2(movement.current_state.x, -movement.current_state.y)
+            let profile = session.current_interaction_profile(self.left_hand)?;
+            screen_stick(movement.current_state, profile == self.index_profile)
         } else {
             Vec2::ZERO
         };
@@ -234,6 +245,15 @@ mod tests {
     use super::*;
     use crate::Screen;
     use glam::vec3;
+    #[test]
+    fn index_reverses_both_axes_without_changing_touch() {
+        for (x, y) in [(0., 1.), (0., -1.), (1., 0.), (-1., 0.)] {
+            let raw = xr::Vector2f { x, y };
+            assert_eq!(screen_stick(raw, true), vec2(-x, y));
+            assert_eq!(screen_stick(raw, false), vec2(x, -y));
+        }
+    }
+
     #[test]
     fn either_hand_can_point_and_click_every_launcher_tile() {
         use crate::launcher::tile_click;

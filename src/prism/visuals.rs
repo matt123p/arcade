@@ -67,8 +67,7 @@ fn brick(s: &mut Scene, b: &Brick, scale: f32) {
         let quad = [(x, -9.), (x + w, -9.), (x + w - 7., 6.), (x - 7., 6.)]
             .map(|(u, v)| m.origin + m.matrix * vec3(u, v, 5.1));
         for i in 2..4 {
-            m.scene
-                .triangle([quad[0], quad[i - 1], quad[i]], tint(color, 0.88, 0.22));
+            m.triangle([quad[0], quad[i - 1], quad[i]], tint(color, 0.88, 0.22));
         }
     }
     if b.armored {
