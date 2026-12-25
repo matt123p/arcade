@@ -38,7 +38,9 @@ if (!$runtime) { throw "Missing $Arch Visual C++ redistributable files" }
 $out = New-Item -ItemType Directory -Force target/packages
 $stage = New-Item -ItemType Directory "target/windows-$Arch-$([guid]::NewGuid())"
 $base = "tinyarcade-$version-windows-$Arch"
-Copy-Item "$release/tinyarcade.exe","$release/openxr_loader.dll",$runtime.FullName,LICENSE,CREDITS.md,THIRD-PARTY.txt,assets/*OFL.txt $stage.FullName
+Copy-Item "$release/tinyarcade.exe","$release/openxr_loader.dll",$runtime.FullName,LICENSE,COPYING,CREDITS.md,THIRD-PARTY.txt,assets/*OFL.txt $stage.FullName
+New-Item -ItemType Directory "$stage/store" | Out-Null
+Copy-Item store/COPYRIGHT.txt "$stage/store/"
 
 if ($msix) {
     Add-Type -AssemblyName System.Drawing

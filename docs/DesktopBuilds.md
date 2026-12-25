@@ -52,6 +52,38 @@ Remove-Item Env:TINYARCADE_PRODUCTION
 
 Use both `-store.msix` files for the same submission. The packages are unsigned for Store ingestion. The MSIX version appends a reserved zero to the configured release version, so `1.0.0` becomes `1.0.0.0`. Increase the configured version before submitting an update.
 
+#### Generate Microsoft Store artwork
+
+The [licence and brand policy](../LICENSE) covers the generators and the [separate Store copyright notice](../store/COPYRIGHT.txt) covers the official media. Each generator copies the notice into its output folder and embeds copyright information in the exported files. Include `COPYRIGHT.txt` when archiving the assets. Upload only the requested media files to Partner Center.
+
+Run `cargo run --locked --release --example store-art` from the repository root. The generator writes nine PNGs to [store/windows](../store/windows). Re-running replaces the matching files. To try a design in a separate folder, append `-- target/art-preview`. On Windows you can also run `.\target\release\examples\store-art.exe target/art-preview` directly after building.
+
+| Partner Center slot | PNG sizes in pixels |
+| --- | --- |
+| Windows and Xbox super hero art (title-free) | 3840 × 2160 or 1920 × 1080 |
+| Poster art | 1440 × 2160 or 720 × 1080 |
+| Box art | 2160 × 2160 or 1080 × 1080 |
+| Store display images | 300 × 300, 150 × 150 and 71 × 71 |
+
+Upload one resolution per cover slot and all three tiles. The poster uses the pixel dimensions listed by Partner Center despite its 9:16 label. Edit [the generator](../examples/store-art.rs) to change the background, sprites and layout. [The cabinet, palette and marquee](../src/brand.rs) are shared with the launcher. Rebuild after editing Rust code.
+
+#### Generate Microsoft Store trailers
+
+Run `.\packaging\generate-trailers.ps1` from PowerShell. This builds the Windows generator, restores the standard GUI game executable and exports both trailers to `target/packages/trailers`. Double-click `target/TinyARCADE-Trailers.exe` to repeat the export without recompiling. Keep it in this checkout so it can locate the music. Subsequent runs replace files with matching names.
+
+The generator needs a graphics adapter and FFmpeg with libx264 and AAC. No headset or running VR session is needed. Set `FFMPEG` to the full encoder path, place a portable build under `target/ffmpeg/<version>/bin/ffmpeg.exe`, or put FFmpeg on PATH. For a single run you can pass `-FFmpegPath` to the script.
+
+For a quick layout check, use `.\packaging\generate-trailers.ps1 -Proof`. This saves one frame per shot to `target/trailer-proof` without running FFmpeg. On Linux, use `cargo run --locked --release --features trailers -- --trailers` and optionally append `--proof`.
+
+| Suggested Store title | Files | Duration | Local soundtrack |
+| --- | --- | --- | --- |
+| TinyARCADE – Ten games in action | `TinyARCADE-Gameplay.*` | 36 seconds | Darkness Road by MintoDog |
+| TinyARCADE – Seated VR | `TinyARCADE-VR.*` | 40 seconds | Vintage Menu by iamoneabe |
+
+For each [Partner Center trailer](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images#trailers), upload the MP4, its matching 1920 × 1080 PNG thumbnail and the English WebVTT closed captions. Both videos include on-screen text and stereo music. Both use excerpts with fades from the [credited CC0 recordings](../CREDITS.md).
+
+Edit the shot lists, text, timing, music and camera moves in [src/trailers.rs](../src/trailers.rs), then rerun the script. The exporter advances [the launcher demos](../src/demo.rs) at 120 simulation steps per second and records 30 frames per second. VR uses the headset renderer with a scripted single-eye view. The Solitaire shot accelerates the weather cycle to show rain.
+
 #### Test the MSIX locally
 
 Use the same Partner Center values and production Cargo build as above. Set `TEST_APPX_THUMBPRINT` in `.env.local` to the thumbprint of a trusted test code-signing certificate in `Cert:\CurrentUser\My` with a private key and a subject matching `APPX_PUBLISHER`. TinyCAD's local test certificate works when both apps share the publisher.

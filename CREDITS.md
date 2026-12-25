@@ -2,6 +2,12 @@
 Copyright © 2026 Matt Pyne. Arcade code licensed under the GNU GPL version 3 or later.
 The recordings, fonts and libraries retain their own licences and copyrights.
 
+## Branding and Store assets
+Matt Pyne reserves the TinyARCADE name, wordmark and smiling cabinet logo.
+Original Store artwork, trailers, thumbnails and captions are separately copyrighted.
+Copyright © 2026 Matt Pyne. All rights reserved. The software GPL excludes this media.
+See LICENSE and store/COPYRIGHT.txt for the full terms.
+
 ## Music
 All recordings were level-adjusted, given short edge fades and encoded as stereo Ogg Vorbis.
 Quiet padding was trimmed where needed. The credited artists retain their rights
@@ -87,7 +93,7 @@ Libre Baskerville © 2012 The Libre Baskerville Project Authors
 Both use the SIL Open Font License 1.1. See DMSans-OFL.txt and LibreBaskerville-OFL.txt.
 
 ## Software
-See LICENSE for the GPL and THIRD-PARTY.txt for dependency notices.
+See COPYING for the GPL and THIRD-PARTY.txt for dependency notices.
 Tiny Arcade is provided without warranty.
 
 ## GitHub icon

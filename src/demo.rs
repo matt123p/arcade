@@ -90,7 +90,7 @@ const ROTATION: &[(&str, u32, fn() -> Game)] = &[
     }),
 ];
 
-struct Demo {
+pub(crate) struct Demo {
     title: &'static str,
     game: Game,
     tick: u32,
@@ -101,6 +101,14 @@ struct Demo {
 }
 
 impl Demo {
+    #[cfg(all(feature = "trailers", any(windows, target_os = "linux")))]
+    pub(crate) fn named(title: &str) -> Self {
+        let index = ROTATION
+            .iter()
+            .position(|shot| shot.0 == title)
+            .unwrap_or_else(|| panic!("Unknown demo: {title}"));
+        Self::new(index)
+    }
     fn new(index: usize) -> Self {
         let (title, seconds, start) = ROTATION[index];
         let mut demo = Self {
@@ -117,7 +125,7 @@ impl Demo {
         }
         demo
     }
-    fn play(&mut self) {
+    pub(crate) fn play(&mut self) {
         match &mut self.game {
             Game::Prism(g) => g.demo_step(),
             Game::Reef(g) => g.demo_step(self.tick),
@@ -179,8 +187,8 @@ impl Demo {
         }
         false
     }
-    fn render(&mut self, gpu: &mut Gpu, w: u32, h: u32) -> Scene {
-        let mut scene = match &mut self.game {
+    pub(crate) fn gameplay(&mut self, gpu: &mut Gpu, w: u32, h: u32) -> Scene {
+        match &mut self.game {
             Game::Prism(g) => g.render(gpu, w, h),
             Game::Reef(g) => g.render(gpu, w, h),
             Game::Shooter(g) => g.render(gpu, w, h),
@@ -196,7 +204,10 @@ impl Demo {
                 }
                 g.scene(w, h)
             }
-        };
+        }
+    }
+    fn render(&mut self, gpu: &mut Gpu, w: u32, h: u32) -> Scene {
+        let mut scene = self.gameplay(gpu, w, h);
         if self.banner_prompts != Some(gpu.prompts) {
             self.banner_prompts = Some(gpu.prompts);
             let mut c = Canvas::new(WIDTH, HEIGHT, 2);

@@ -392,36 +392,71 @@ pub fn preview(gpu: &Gpu, scene: Scene, game: &str, eye: f32) -> tiny_skia::Pixm
         "patrol" | "battle" | "initials" | "patrol-scores" => Screen::Shooter,
         _ => Screen::Solitaire,
     };
-    let renderer = Renderer::new(gpu, gpu.format);
-    let layout = Layout::new(screen, &scene.layers, Vec2::splat(-500.));
-    gpu.vr_layers(&scene, &renderer.board, &renderer.overlay);
-    if scene.layers.has_relief && screen != Screen::Launcher {
-        gpu.vr_relief(&scene, &renderer.board, layout.relief(Vec3::X * eye));
-    }
-    let target = gpu.device.create_texture(&texture(
-        [1200, 800, 1],
-        gpu.format,
-        g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
-    ));
     let pitch = if matches!(screen, Screen::Solitaire | Screen::Reef) {
         -0.56
     } else {
         -0.08
     };
-    renderer.draw(
+    Preview::new(gpu, 1200, 800).frame(
         gpu,
-        &target.create_view(&Default::default()),
-        Camera {
-            layout,
-            rotation: Quat::from_rotation_x(pitch).to_array(),
-            eye: [eye, 0., 0., 0.],
-            slopes: [-1.17, 1.17, 0.78, -0.78],
-            scores: Default::default(),
-            params: [room(screen) as u8 as f32, 4., 0.4, 0.],
+        scene,
+        screen,
+        View {
+            eye: Vec3::X * eye,
+            rotation: Quat::from_rotation_x(pitch),
+            half_height: 0.78,
+            time: 4.,
+            level: 0.4,
         },
-        false,
-    );
-    gpu.read_pixels(&target)
+    )
+}
+
+// A reusable single-eye view of the same scene and room as the headset.
+pub(crate) struct Preview {
+    renderer: Renderer,
+    target: g::Texture,
+}
+pub(crate) struct View {
+    pub eye: Vec3,
+    pub rotation: Quat,
+    pub half_height: f32,
+    pub time: f32,
+    pub level: f32,
+}
+impl Preview {
+    pub fn new(gpu: &Gpu, w: u32, h: u32) -> Self {
+        Self {
+            renderer: Renderer::new(gpu, gpu.format),
+            target: gpu.device.create_texture(&texture(
+                [w, h, 1],
+                gpu.format,
+                g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
+            )),
+        }
+    }
+    pub fn frame(&self, gpu: &Gpu, scene: Scene, screen: Screen, view: View) -> tiny_skia::Pixmap {
+        let layout = Layout::new(screen, &scene.layers, Vec2::splat(-500.));
+        gpu.vr_layers(&scene, &self.renderer.board, &self.renderer.overlay);
+        if scene.layers.has_relief && screen != Screen::Launcher {
+            gpu.vr_relief(&scene, &self.renderer.board, layout.relief(view.eye));
+        }
+        let h = view.half_height;
+        let w = h * self.target.width() as f32 / self.target.height() as f32;
+        self.renderer.draw(
+            gpu,
+            &self.target.create_view(&Default::default()),
+            Camera {
+                layout,
+                rotation: view.rotation.to_array(),
+                eye: view.eye.extend(0.).to_array(),
+                slopes: [-w, w, h, -h],
+                scores: Default::default(),
+                params: [room(screen) as u8 as f32, view.time, view.level, 0.],
+            },
+            false,
+        );
+        gpu.read_pixels(&self.target)
+    }
 }
 
 #[cfg(test)]

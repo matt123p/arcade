@@ -15,7 +15,16 @@ const SECTIONS: [(&str, &str); 4] = [
             include_str!("../assets/LibreBaskerville-OFL.txt")
         ),
     ),
-    ("GPL", include_str!("../LICENSE")),
+    (
+        "Licences",
+        concat!(
+            include_str!("../LICENSE"),
+            "\n\n",
+            include_str!("../store/COPYRIGHT.txt"),
+            "\n\n",
+            include_str!("../COPYING")
+        ),
+    ),
 ];
 const ROWS: usize = 17;
 const SIZE: f32 = 17.;
@@ -211,7 +220,7 @@ impl About {
         c.label(&f.serif, "Tiny Arcade", 164., 108., 33., PAPER);
         c.label(
             &f.sans,
-            "© 2026 Matt Pyne    ·    GNU GPL version 3 or later    ·    No warranty",
+            "© 2026 Matt Pyne    ·    Code under GPL v3 or later    ·    No warranty",
             166.,
             151.,
             17.,

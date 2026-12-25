@@ -2184,6 +2184,7 @@ version = "1.0.0"
 dependencies = [
  "ash",
  "bytemuck",
+ "crc32fast",
  "fastrand",
  "futures-lite",
  "gilrs",

@@ -3,8 +3,16 @@ name = "tinyarcade"
 version = "1.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
+exclude = ["/store/windows/", "/docs/*.png", "/docs/*.jpg", "/docs/*.gif"]
+
+[features]
+trailers = ["dep:crc32fast"]
+
+[dev-dependencies]
+crc32fast = "1"
 
 [dependencies]
+crc32fast = { version = "1", optional = true }
 winit = "0.30"
 glam = "0.29"
 bytemuck = { version = "1", features = ["derive"] }

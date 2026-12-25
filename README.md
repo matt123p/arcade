@@ -177,7 +177,12 @@ full soundtrack. No external asset server is required.
 
 ## About and credits
 
-Copyright © 2026 Matt Pyne. The arcade code is licensed under the [GNU GPL version 3 or later](LICENSE).
+Copyright © 2026 Matt Pyne. The game and generator code are licensed under the [GNU GPL version 3 or later](COPYING).
+
+**The TinyARCADE name, wordmark and smiling cabinet logo are reserved.** Use your own branding for independent releases. See the [licence and brand policy](LICENSE) for permitted uses and the terms for artwork and promotional screenshots.
+
+**Store assets are separately copyrighted © 2026 Matt Pyne. All rights reserved.** The software licence excludes official posters, box art, tiles, trailers, thumbnails and captions. See the [Store copyright notice](store/COPYRIGHT.txt). Third-party material retains its own terms.
+
 Open **About** on the home screen for the [recording credits](CREDITS.md),
 [third-party software notices](THIRD-PARTY.txt), font licences and GPL. Use Tab to change
 sections, the arrow keys to turn pages, Page Up or Page Down to skip ten pages and Esc to return.

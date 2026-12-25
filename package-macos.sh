@@ -12,7 +12,9 @@ icons=target/tinyarcade.iconset
 mkdir -p "$app/MacOS" "$app/Resources" "$icons"
 cp target/release/tinyarcade "$app/MacOS/tinyarcade"
 cp assets/*OFL.txt "$app/Resources/"
-cp CREDITS.md LICENSE THIRD-PARTY.txt "$app/Resources/"
+cp CREDITS.md LICENSE COPYING THIRD-PARTY.txt "$app/Resources/"
+mkdir -p "$app/Resources/store"
+cp store/COPYRIGHT.txt "$app/Resources/store/"
 target/release/tinyarcade --icon target/tinyarcade.png
 for size in 16 32 128 256 512
 do
@@ -26,7 +28,7 @@ cat > "$app/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>NSHumanReadableCopyright</key><string>© 2026 Matt Pyne. GNU GPL v3 or later.</string>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Matt Pyne. Code under GPL v3 or later. Branding reserved.</string>
   <key>CFBundleExecutable</key><string>tinyarcade</string>
   <key>CFBundleName</key><string>Tiny Arcade</string>
   <key>CFBundleIdentifier</key><string>${MAS_APP_ID:-local.tinyarcade}</string>
