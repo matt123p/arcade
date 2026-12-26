@@ -57,7 +57,7 @@ Priority: optional
 Homepage: https://github.com/matt123p/tiny-arcade
 Depends: libc6 (>= 2.39), libgcc-s1, libasound2t64, libudev1, libx11-6, libxcursor1, libxi6, libxrandr2, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libvulkan1, libegl1
 Recommends: libopenxr-loader1
-Description: Tiny Arcade collection of ten games
+Description: Tiny Arcade collection of eleven games
  Play arcade games, Reef Sweep and Solitaire offline with optional seated VR.
 EOF
 deb="$out/tinyarcade_${version}_${arch}.deb"

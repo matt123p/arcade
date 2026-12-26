@@ -33,12 +33,15 @@ pub(super) struct Layout {
     center: [f32; 4], // xyz, width in metres
     normal: [f32; 4], // xyz, Acorn stage (zero for other games)
     body: [f32; 4],
-    cursor: [f32; 4], // logical x/y, geometry type, unused
-    transition: [f32; 4],
+    cursor: [f32; 4], // logical x/y, geometry type, on-course input
+    pub(super) transition: [f32; 4],
     palette: [[f32; 4]; 4],
     panels: [Panel; 4], // popup, home, header or side panel, footer
 }
 impl Layout {
+    pub fn on_course(&self) -> bool {
+        self.cursor[3] > 0.
+    }
     pub fn new(screen: Screen, layers: &Layers, mouse: Vec2) -> Self {
         let desk = matches!(screen, Screen::Solitaire | Screen::Reef);
         let mut l = Self {
@@ -60,7 +63,7 @@ impl Layout {
                     Screen::Reef => 2.,
                     _ => 0.,
                 },
-                0.,
+                f32::from(layers.golf.is_some()),
             ],
             transition: [layers.transition[0], layers.transition[1], 0., 0.],
             body: [0., 0., 1200., 800.],

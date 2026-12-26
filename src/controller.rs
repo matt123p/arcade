@@ -39,6 +39,7 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
             let threshold = if matches!(
                 mode,
                 "launcher"
+                    | "golf-menu"
                     | "about"
                     | "scores"
                     | "reef"
@@ -69,6 +70,7 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
         "paused" | "board-paused" | "scores" => (Enter, None),
         "cards" => (Space, Some(Space)),
         "volt" => (Space, Some(KeyZ)),
+        "golf" => (Space, Some(KeyX)),
         "reef" => (Space, Some(KeyF)),
         _ => (Space, None),
     };
@@ -88,6 +90,7 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
     if pressed(North) {
         match mode {
             "about" => input.keys.push(KeyP),
+            "golf" => input.keys.push(KeyY),
             "volt" => input.keys.push(KeyC),
             "cards" => input.keys.push(KeyZ),
             _ => {}
@@ -119,7 +122,8 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 fn hand_bindings(mode: &str, h: crate::vr::Hands, stick_mode: &mut bool, old: &Input) -> Input {
     use Button::*;
-    let pointable = h.over_control
+    let pointable = (h.over_control && mode != "golf")
+        || mode == "golf-menu"
         || matches!(
             mode,
             "launcher" | "about" | "paused" | "board-paused" | "scores" | "cards" | "reef"
@@ -282,6 +286,14 @@ impl Controller {
 impl Arcade {
     pub fn poll_controller(&mut self, dt: f32) {
         let mode = self.layout();
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        if mode == "golf"
+            && self.focus
+            && self.transition.is_none()
+            && let Some(vr) = &self.vr
+        {
+            self.golf.teleport(vr.hands.teleport, vr.hands.destination);
+        }
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         let (hands, active) = self.vr.as_ref().map_or_else(Default::default, |vr| {
             let h = vr.hands;

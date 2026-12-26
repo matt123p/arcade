@@ -1,8 +1,8 @@
 # Tiny Arcade
 
-**10 games · Windows, Linux & macOS · Web browsers · Seated VR on Windows & Linux**
+**11 games · Windows, Linux & macOS · Web browsers · Seated VR on Windows & Linux**
 
-Blast through asteroid belts in [Comet Quarry](#comet-quarry), dodge trains in [Puddle Dash](#puddle-dash) or settle in for a hand of [Solitaire](#tiny-arcade-solitaire). Tiny Arcade brings eight arcade games, a reef full of mines and a deck of animated cards together in one free, open-source collection.
+Blast through asteroid belts in [Comet Quarry](#comet-quarry), dodge trains in [Puddle Dash](#puddle-dash) or settle in for a hand of [Solitaire](#tiny-arcade-solitaire). Tiny Arcade brings [90 mini-golf holes](#mini-golf), eight arcade games, a reef full of mines and a deck of animated cards together in one free, open-source collection.
 
 **[Play now in your browser](https://matt123p.github.io/tiny-arcade/)** · [Build the desktop app](#build-and-run) · [Set up VR](#seated-vr-on-windows-and-linux)
 
@@ -17,7 +17,7 @@ Blast through asteroid belts in [Comet Quarry](#comet-quarry), dodge trains in [
 
 Click or tap a game to play. On a keyboard, use the arrow keys and press **Enter**. With a controller, choose a game and press **A**.
 
-Leave the launcher idle for 30 seconds to watch a demo. Each game plays for 10 seconds, then shows its high scores for 6 seconds before the next game starts. Any input returns you to the launcher. Demos leave your saves and scores untouched.
+Leave the launcher idle for 30 seconds to watch a demo. Each featured game plays for 10 seconds, then shows its high scores for 6 seconds before the next game starts. Any input returns you to the launcher. Demos leave your saves and scores untouched.
 
 When you launch a game or return home, the screen fades to black and the music fades out. In VR, a puff of smoke clears the board before the fade. The next track starts while the view is black. Play resumes when the new screen has faded in.
 
@@ -27,7 +27,7 @@ Click the GitHub icon on the home screen to open the [source repository](https:/
 
 Scores, initials and saved games stay on your device. Read the [privacy policy](https://matt123p.github.io/tiny-arcade/privacy.html) for details and instructions on clearing your data.
 
-Press **Esc** during play to pause and see the game’s high scores. Choose **Resume** to keep playing or **Quit Game** to end the run or deal and return to the launcher. High scores and settings are kept.
+Press **Esc** during play to pause and see the game’s high scores or your Mini-Golf scorecard. Choose **Resume** to keep playing or **Quit Game** to end the run or deal and return to the launcher. High scores and settings are kept.
 
 Click the **four gold squares** to return to the launcher. Look at the top left, or at the bottom of the side panel in Prism Break.
 
@@ -59,12 +59,13 @@ cargo run --release --locked -- --vr
 
 Sit facing forward. Press **F8** to recenter at any time. Keep the desktop mirror in focus. You can use motion controllers, a mouse, a keyboard or a gamepad. If OpenXR setup fails, the console explains why and the game opens in desktop mode.
 
+- **Mini-Golf** puts you on a full nine-hole course. Follow the paths between numbered tees, scout a bank shot or teleport back to the ball. The desktop mirror shows the current hole from above.
 - **Nova Patrol, Volt Vixen, Prism Break, Comet Quarry and Ember Ferry** float in themed environments. The music pans as you turn your head, and its volume drives the glow around the playfield.
 - **Solitaire and Reef Sweep** sit on a tilted board on a wooden desk overlooking a lake. Watch clouds drift and birds fly past the windows as the water ripples below. A brief shower passes through about every 20 minutes.
 - **Orchard Coil** floats in a summer garden. Only the fenced playing grid appears on the board, with the trees and flowers around you.
 - **Acorn Ascent** changes the surrounding landscape with each of its eight levels, from Pine Switchbacks to Canopy Crown.
 
-Game pieces and obstacles sit on the same plane. In Orchard Coil, the caterpillar’s rounded segments and the bevelled stones rise from the same grid, so you can judge collisions even when you lean to the side. Menus open in front of the playfield. Point at the floating controls and squeeze the right trigger to select one. Look for the four gold squares to return to the launcher. Prism Break keeps them on its separate right panel. The desktop mirror keeps the original mouse layout.
+In the board games, pieces and obstacles sit on the same plane. In Orchard Coil, the caterpillar’s rounded segments and the bevelled stones rise from the same grid, so you can judge collisions even when you lean to the side. Menus open in front of the playfield. Point at the floating controls and squeeze the right trigger to select one. Look for the four gold squares to return to the launcher. Prism Break keeps them on its separate right panel. The desktop mirror keeps the original mouse layout.
 
 Add a game flag such as `--vr --reef` to start directly. To inspect a single view without a headset, use `cargo run --locked -- --preview room.png --vr patrol`. Replace `patrol` with `volt`, `prism`, `quarry`, `ferry`, `solitaire`, `reef`, `climb` or `coil`.
 
@@ -72,7 +73,7 @@ To preview a specific Acorn Ascent level, run `cargo run --locked -- --preview f
 
 ### VR high scores
 
-Turn around in any VR room to see ten local score tables in two rows of five, in launcher order. Point either controller at a table and squeeze and release its trigger. The table moves closer and the others dim. Click it again to put it back, or select another visible table. Solitaire shows the current draw mode once opened, and Reef Sweep shows the selected difficulty. Looking at scores does not pause play.
+Turn around in the launcher to see ten local score tables in two rows of five. Mini-Golf keeps a separate record on each course card. Point either controller at a table and squeeze and release its trigger. The table moves closer and the others dim. Click it again to put it back, or select another visible table. Solitaire shows the current draw mode once opened, and Reef Sweep shows the selected difficulty. Looking at scores does not pause play.
 
 ### VR motion controllers
 
@@ -199,6 +200,40 @@ In **Volt Vixen**, **Comet Quarry**, **Ember Ferry** and **Orchard Coil**, click
 Each game credits its music at the bottom of its start screen. Solitaire, Prism Break and Reef Sweep show the credit for five seconds the first time you open them in a session. Open **About** on the launcher to see all the credits and licences at any time.
 
 The [soundtrack guide](docs/music.md) links to the recordings and explains the music for each game, lap and wave.
+
+## Mini-Golf
+
+Choose **Mini-Golf** on the launcher, pick a course and select **Tee off**. Each round takes you through nine holes in order. Try to finish in as few strokes as possible. The scorecard shows par and strokes for each hole, and each course card shows your best completed round. Desktop records are stored in `golf-best.txt`.
+
+To start directly from a source checkout, run `cargo run --release --locked -- --golf`. For [seated VR](#seated-vr-on-windows-and-linux), use `cargo run --release --locked -- --vr --golf`.
+
+| Pine Hollow · desktop | Frost Fjord · VR |
+|---|---|
+| [![A putt approaching the spinning windmill on the first green](docs/MiniGolf.png)](docs/MiniGolf.png) | [![Two penguins crossing the green in the snow](docs/VRMiniGolf.png)](docs/VRMiniGolf.png) |
+
+Try **Pine Hollow** for a tour of the obstacles. Time a shot through the spinning windmill on hole 1, putt under a hopping rabbit on 2 and aim through the cottage on 3. On 4, a strong shot up the striped ramp clears the water. On 5, aim between the red bumpers and use full power to carry the loop. A weak shot rolls back toward you. On 6, the [curved tunnel](docs/GolfTunnel.png) carries the ball across the green. The last three holes add moving animals to the landing zone.
+
+### Putting and movement
+
+- **Mouse or touch** — Drag from the ball toward your target. Drag farther for more power. Release to putt, or drag back to the ball to cancel.
+- **Keyboard or gamepad** — Choose a course with left or right and press Enter or A. Aim with left and right, adjust power with up and down, then press Space or A to putt. The yellow dots and power bar grow with shot strength.
+- **VR** — Use the left stick to aim and adjust power. Squeeze the right trigger to putt. Hold the left trigger, point at the ground and release to teleport to the cyan marker. Hold X and use the stick to walk. Press Y to return to the ball. On Index, use left A and left B for walking and returning. The red flag marks your current hole.
+- **Scorecard** — Press Esc, Start or right B to pause. Choose Resume, restart the round with R, or return to the course picker with C. M toggles effects.
+
+### Course guide
+
+| Course | Shot to try |
+|---|---|
+| Pine Hollow | Wait for a clear path through the [windmill](docs/VRWindmill.png). |
+| Coral Keys | Putt between the ducks. A splash costs the stroke and returns the ball to its previous position. |
+| Copper Canyon | Launch over the pool and bank off the red spring bumper. |
+| Frost Fjord | Watch the penguins cross before judging the speed of the ice. |
+| Clockwork Pier | Time the rotating sails and sliding gates. |
+| Rocket Ridge | Try a [full loop](docs/GolfLoop.png) on the first tee or bank around the outside. |
+| Moonlit Ruins | Use the glowing tunnel to switch lanes. |
+| Cyclone Bay | Bend the ball through a whirlpool. |
+| Cinder Keep | Jump the lava with a firm putt up the ramp. |
+| Star Carnival | Clear the loop and dodge the rabbits on the final green. |
 
 ## Reef Sweep
 
@@ -464,7 +499,11 @@ cargo run --release --locked -- --shooter
 cargo run --release --locked -- --climb
 cargo run --release --locked -- --crossing
 cargo run --release --locked -- --volt
+cargo run --release --locked -- --golf
+cargo run --release --locked -- --vr --golf
 cargo run --release --locked -- --reef
+cargo run --release --locked -- --preview target/golf.png golf 1 1 0.4
+cargo run --release --locked -- --preview target/course.png --vr golf 4 1
 cargo run --release --locked -- --preview target/reef.png reef 1
 cargo run --release --locked -- --prism
 cargo run --release --locked -- --quarry
@@ -488,6 +527,7 @@ The [Tiny Arcade skill](skills/tinyarcade/SKILL.md) covers controls, menus, anim
 - `src/main.rs` manages the window, input and game switching. `src/launcher.rs` draws the game chooser.
 - `src/cabinets/` contains Volt Vixen, Comet Quarry, Ember Ferry and Orchard Coil. They share stage controls, the music picker, scoring and life-loss timing.
 - `src/neon.rs` and `src/neon.wgsl` animate the backgrounds for Nova Patrol and Prism Break.
+- `src/golf/` contains course layouts, shot simulation and the geometry shared by desktop and VR. `src/vr/golf.rs` renders the course for each eye.
 - `src/reef/` contains Reef Sweep board generation, clue logic, controls and underwater artwork.
 - `src/prism/` contains Prism Break physics, court layouts, paddle controls and graphics.
 - `src/music/` contains the soundtrack cues, streaming Vorbis decoder and playback controls.

@@ -15,6 +15,8 @@ const layouts = {
   prism: [['Serve', 'Space']],
   flight: [['Fire', 'Space']],
   coil: [['Boost', 'Space']],
+  golf: [['Putt', 'Space']],
+  'golf-menu': [['Select', 'Space']],
   reef: [['Reveal', 'Space'], ['Flag', 'KeyF']],
 };
 const preference = 'tinyarcade:joystick';

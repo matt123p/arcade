@@ -1,5 +1,6 @@
 //! Seated OpenXR presentation. The simulation and UI run once per frame.
 mod backend;
+mod golf;
 mod input;
 mod layout;
 mod scores;
@@ -38,6 +39,7 @@ fn room(screen: Screen) -> Room {
         Screen::Cabinet(Kind::Quarry) => Room::Quarry,
         Screen::Cabinet(Kind::Ferry) => Room::Ember,
         Screen::Solitaire => Room::Desk,
+        Screen::Golf => Room::Garden,
         Screen::Reef => Room::Reef,
         Screen::Climb | Screen::Cabinet(Kind::Coil) | Screen::Crossing => Room::Garden,
     }
@@ -213,8 +215,17 @@ impl Vr {
                 scores: self.wall.display(),
                 params: [room(screen) as u8 as f32, elapsed, level, 1.],
             };
-            self.renderer
-                .draw(gpu, &self.images[index][i], camera, false);
+            self.renderer.eye(
+                gpu,
+                &self.images[index][i],
+                camera,
+                scene.layers.golf.as_ref(),
+                [
+                    self.rect.extent.width as u32,
+                    self.rect.extent.height as u32,
+                ],
+                i == 0,
+            );
         }
         self.chain.release_image()?;
         let layers = [0, 1].map(|i| {
@@ -254,6 +265,8 @@ struct Camera {
     scores: scores::Display,
 }
 struct Renderer {
+    golf: std::cell::OnceCell<golf::CourseRenderer>,
+    eye_format: g::TextureFormat,
     scores: g::Texture,
     score_view: g::TextureView,
     board: g::TextureView,
@@ -314,6 +327,8 @@ impl Renderer {
             g::TextureUsages::COPY_DST | g::TextureUsages::TEXTURE_BINDING,
         ));
         Self {
+            golf: Default::default(),
+            eye_format: format,
             score_view: scores.create_view(&Default::default()),
             scores,
             board: layer(),
@@ -384,6 +399,7 @@ pub fn preview(gpu: &Gpu, scene: Scene, game: &str, eye: f32) -> tiny_skia::Pixm
         "quarry" => Screen::Cabinet(Kind::Quarry),
         "ferry" => Screen::Cabinet(Kind::Ferry),
         "prism" | "breakout" | "shield" => Screen::Prism,
+        "golf" => Screen::Golf,
         "reef" => Screen::Reef,
         "climb" | "ascent" => Screen::Climb,
         "coil" | "cargo" => Screen::Cabinet(Kind::Coil),
@@ -392,7 +408,9 @@ pub fn preview(gpu: &Gpu, scene: Scene, game: &str, eye: f32) -> tiny_skia::Pixm
         "patrol" | "battle" | "initials" | "patrol-scores" => Screen::Shooter,
         _ => Screen::Solitaire,
     };
-    let pitch = if matches!(screen, Screen::Solitaire | Screen::Reef) {
+    let pitch = if scene.layers.golf.is_some() {
+        -0.35
+    } else if matches!(screen, Screen::Solitaire | Screen::Reef) {
         -0.56
     } else {
         -0.08
@@ -442,7 +460,7 @@ impl Preview {
         }
         let h = view.half_height;
         let w = h * self.target.width() as f32 / self.target.height() as f32;
-        self.renderer.draw(
+        self.renderer.eye(
             gpu,
             &self.target.create_view(&Default::default()),
             Camera {
@@ -453,7 +471,9 @@ impl Preview {
                 scores: Default::default(),
                 params: [room(screen) as u8 as f32, view.time, view.level, 0.],
             },
-            false,
+            scene.layers.golf.as_ref(),
+            [self.target.width(), self.target.height()],
+            true,
         );
         gpu.read_pixels(&self.target)
     }

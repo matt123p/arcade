@@ -1,5 +1,15 @@
 # Tiny Arcade changelog
 
+## Unreleased
+
+### Mini-Golf
+
+- Pick any of ten themed nine-hole courses from the new Mini-Golf cabinet. The scorecard shows par and strokes for each hole, and your best round on each course stays on your device.
+- Time a putt through spinning windmill sails, dodge penguins or slip a shot under a hopping rabbit. Take a shortcut through a cottage or a curved tunnel, jump a moat or build enough speed to complete a loop-the-loop.
+- Play from above with a mouse, touch, keyboard or gamepad. In seated VR on Windows and Linux, explore all nine holes together, teleport to scout a shot and return to your ball with one button.
+
+See the [Mini-Golf guide](README.md#mini-golf) for controls, screenshots and course tips.
+
 ## v1.0.0
 
 [Play in your browser](https://matt123p.github.io/tiny-arcade/) or download the desktop app below to play offline. Tiny Arcade’s first release brings together eight arcade games, a minesweeping puzzle and Klondike Solitaire. All ten games and their soundtracks are included in every desktop download.
