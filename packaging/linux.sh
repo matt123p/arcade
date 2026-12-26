@@ -22,14 +22,14 @@ desktop="$payload/usr/share/applications/tinyarcade.desktop"
 install -Dm644 packaging/tinyarcade.desktop "$desktop"
 desktop-file-validate "$desktop"
 if [[ "${1:-}" == --snap ]]; then
-    [[ $arch == amd64 ]] || { echo "Snap requires amd64" >&2; exit 1; }
+    [[ $arch == amd64 || $arch == arm64 ]] || { echo "Unsupported Snap architecture: $arch" >&2; exit 1; }
     version="v${version}"
     mkdir -p "$root/snap/gui"
     cp "$icon" "$root/snap/gui/tiny-arcade.png"
     sed -e 's|^Exec=.*|Exec=tiny-arcade|' -e 's|^Icon=.*|Icon=${SNAP}/meta/gui/tiny-arcade.png|' "$desktop" > "$root/snap/gui/tiny-arcade.desktop"
     sed "s/@VERSION@/$version/" packaging/snapcraft.yaml > "$root/snap/snapcraft.yaml"
     cd "$root"
-    snap_file="tiny-arcade_${version}_amd64.snap"
+    snap_file="tiny-arcade_${version}_${arch}.snap"
     sudo /snap/bin/snapcraft pack --destructive-mode --output "$snap_file"
     mv "$snap_file" "$out/"
     exit 0

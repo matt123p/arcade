@@ -7,6 +7,10 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
+      snap_only:
+        description: Build only the amd64 and arm64 Snaps using the Cargo version
+        type: boolean
+        default: false
       notarize_mac:
         description: Sign the standalone app and submit it to Apple for notarization
         type: boolean
@@ -16,7 +20,7 @@ permissions:
   contents: read
 
 env:
-  TINYARCADE_PRODUCTION: ${{ github.event_name == 'release' && '1' || '0' }}
+  TINYARCADE_PRODUCTION: ${{ (github.event_name == 'release' || inputs.snap_only) && '1' || '0' }}
 
 jobs:
   route:
@@ -34,16 +38,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install GitVersion
-        if: github.event_name != 'release'
+        if: env.TINYARCADE_PRODUCTION != '1'
         uses: gittools/actions/gitversion/setup@v4.7.0
         with:
           versionSpec: '6.8.0'
       - name: Calculate main build version
-        if: github.event_name != 'release'
+        if: env.TINYARCADE_PRODUCTION != '1'
         id: gitversion
         uses: gittools/actions/gitversion/execute@v4.7.0
       - name: Check main build version
-        if: github.event_name != 'release'
+        if: env.TINYARCADE_PRODUCTION != '1'
         env:
           BUILD_VERSION: ${{ steps.gitversion.outputs.fullSemVer }}
         run: test -n "$BUILD_VERSION"
@@ -52,6 +56,7 @@ jobs:
         run: git merge-base --is-ancestor HEAD refs/remotes/origin/production
 
   windows:
+    if: ${{ !inputs.snap_only }}
     needs: route
     env:
       TINYARCADE_VERSION: ${{ needs.route.outputs.version }}
@@ -111,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(github.event_name == 'release' && '["amd64"]' || '["amd64","arm64"]') }}
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -125,21 +130,22 @@ jobs:
           cargo test --locked --release
           cargo build --locked --release
       - name: Install Snapcraft for core24
-        if: github.event_name == 'release'
+        if: env.TINYARCADE_PRODUCTION == '1'
         run: sudo snap install snapcraft --classic
       - name: Package Debian
-        if: github.event_name != 'release'
+        if: env.TINYARCADE_PRODUCTION != '1'
         run: bash packaging/linux.sh
       - name: Package Snap
-        if: github.event_name == 'release'
+        if: env.TINYARCADE_PRODUCTION == '1'
         run: bash packaging/linux.sh --snap
       - uses: actions/upload-artifact@v6
         with:
           name: tinyarcade-linux-${{ matrix.arch }}
-          path: target/packages/*.${{ github.event_name == 'release' && 'snap' || 'deb' }}
+          path: target/packages/*_${{ matrix.arch }}.${{ env.TINYARCADE_PRODUCTION == '1' && 'snap' || 'deb' }}
           if-no-files-found: error
 
   macos:
+    if: ${{ !inputs.snap_only }}
     needs: route
     name: macOS arm64
     runs-on: macos-latest
