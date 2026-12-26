@@ -5,7 +5,8 @@
 | Event | Windows | Linux | macOS |
 | --- | --- | --- | --- |
 | Push to `main` or manual run on `main` | Setup EXE for x64 and ARM64 | Debian package for amd64 and arm64 | Apple silicon app ZIP |
-| Published release targeting `production` | Microsoft Store MSIX for x64 and ARM64 | Snap for amd64 | Signed Mac App Store PKG for Apple silicon |
+| Manual run on `main` with `snap_only` selected | Skipped | Snap for amd64 and arm64 | Skipped |
+| Published release targeting `production` | Microsoft Store MSIX for x64 and ARM64 | Snap for amd64 and arm64 | Signed Mac App Store PKG for Apple silicon |
 
 Pushes to `production` automatically publish [GitHub Pages](../.github/workflows/pages.yml). To publish manually, select **Actions → Publish Tiny Arcade to GitHub Pages → Run workflow** and choose `main` or `production`. A branch push alone does not build store packages.
 
@@ -110,4 +111,6 @@ The standalone app is ad hoc signed by default. For a manual run on `main`, enab
 
 ### Snap Store
 
-The Linux release job builds the amd64 Snap. The package uses the name `tinyarcade`. Check that name against your Snap Store registration before upload. No Snap Store credentials are used during the build.
+The Linux jobs build each Snap on a native Ubuntu 24.04 runner. To build both packages without publishing a release, run **Desktop Build** on `main` with `snap_only` selected. Both Snaps use the version from `Cargo.toml`. Download `tinyarcade-linux-amd64` and `tinyarcade-linux-arm64` from the workflow artifacts.
+
+Both packages use the name `tinyarcade`. Check that name against your Snap Store registration before upload. No Snap Store credentials are used during the build.
