@@ -49,7 +49,9 @@ Each store runs independently. Check each job before retrying and select only th
 
 ### Snap Store publishing
 
-Set repository secret `SNAPCRAFT_STORE_CREDENTIALS` to the complete exported login for `tiny-arcade`. On a trusted workstation, run the following with a future expiry date and keep the output outside the repository.
+From the repository root in WSL or Linux, run `bash packaging/setup-snap-login.sh`. Sign in to Ubuntu One when prompted. The helper requires Snapcraft and a signed-in GitHub CLI with access to repository secrets. It creates a one-year stable-channel login for `tiny-arcade`, checks it with `snapcraft whoami`, replaces `SNAPCRAFT_STORE_CREDENTIALS` in `matt123p/tiny-arcade` and removes the temporary file. Start a fresh publish run after changing the secret. Build-only runs skip authentication.
+
+For manual setup, use a future expiry date and keep the export outside the repository. The secret must contain the complete file exactly as exported, without quotes, log messages or another layer of Base64 encoding.
 
 ```sh
 snapcraft export-login --snaps=tiny-arcade --channels=stable \

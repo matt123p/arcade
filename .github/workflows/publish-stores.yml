@@ -69,9 +69,33 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Building $TAG from $sha" >> "$GITHUB_STEP_SUMMARY"
 
-  build-snap:
+  snap-login:
+    name: Check Snap Store credentials before building
     if: inputs.snap
     needs: release
+    runs-on: ubuntu-24.04
+    steps:
+      - if: inputs.build_only
+        run: echo "Build-only mode does not require store credentials."
+      - if: ${{ !inputs.build_only }}
+        run: sudo snap install snapcraft --classic
+      - name: Authenticate with the Snap Store
+        if: ${{ !inputs.build_only }}
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          if [[ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]]; then
+            echo "::error::Missing SNAPCRAFT_STORE_CREDENTIALS. Run bash packaging/setup-snap-login.sh locally."
+            exit 1
+          fi
+          if ! /snap/bin/snapcraft whoami >/dev/null; then
+            echo "::error::Snap Store authentication failed. Check the error above. For invalid credentials run bash packaging/setup-snap-login.sh locally, then start a new workflow run."
+            exit 1
+          fi
+
+  build-snap:
+    if: inputs.snap
+    needs: [release, snap-login]
     uses: ./.github/workflows/packages.yml
     with:
       store_target: snap
