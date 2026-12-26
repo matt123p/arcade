@@ -1,4 +1,4 @@
-name: tinyarcade
+name: tiny-arcade
 title: Tiny Arcade
 website: https://matt123p.github.io/tiny-arcade/
 source-code: https://github.com/matt123p/tiny-arcade
@@ -13,10 +13,10 @@ description: |
 grade: stable
 confinement: strict
 license: GPL-3.0-or-later
-icon: snap/gui/tinyarcade.png
+icon: snap/gui/tiny-arcade.png
 
 apps:
-  tinyarcade:
+  tiny-arcade:
     command: usr/bin/tinyarcade
     extensions: [gnome]
     plugs: [audio-playback, joystick]

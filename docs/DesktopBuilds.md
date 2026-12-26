@@ -110,4 +110,4 @@ The standalone app is ad hoc signed by default. For a manual run on `main`, enab
 
 ### Snap Store
 
-The Linux release job builds the amd64 Snap. The package uses the name `tinyarcade`. Check that name against your Snap Store registration before upload. No Snap Store credentials are used during the build.
+The Linux release job builds the amd64 Snap. The Snap Store name and launch command are both `tiny-arcade`. The Snap version uses the Cargo version prefixed with `v`. No Snap Store credentials are used during the build.
