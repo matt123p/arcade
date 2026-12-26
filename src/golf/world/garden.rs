@@ -31,7 +31,8 @@ impl World {
         }
     }
 
-    pub(super) fn plant(&mut self, p: Vec2, r: f32, accent: u32) {
+    pub(super) fn plant(&mut self, p: Vec2, r: f32, accent: u32, time: f32) {
+        let start = self.vertices.len();
         let seed = p.y * 31. + p.x;
         for i in 0..9 {
             let a = seed + i as f32 * 2.4;
@@ -53,6 +54,23 @@ impl World {
             let q = p + Vec2::from_angle(seed + i as f32 * 2.1) * r * 0.44;
             self.tower(q, r * 0.66, 0.08, [0.012, 0.068], accent, 5);
         }
+        self.sway(start, p, time, r + 0.04, r * 0.12);
+    }
+
+    // Taper a curved reflection at both ends. Keep it below the bridge decks.
+    pub(super) fn ripple(&mut self, p: Vec2, radius: f32, phase: f32, color: u32) {
+        let point = |u: f32| {
+            let bend = 0.22 * (1. - u * u) + 0.09 * (phase + 4. * u).sin();
+            let center = (p + vec2(bend, u) * radius).extend(0.031);
+            let width = Vec3::X * (0.017 * (1. - u * u));
+            [center - width, center + width]
+        };
+        let mut edge = point(-1.);
+        for i in 1..=6 {
+            let next = point(i as f32 / 3. - 1.);
+            self.quad([edge[0], edge[1], next[1], next[0]], color, 1.);
+            edge = next;
+        }
     }
 
     fn river(&mut self, c: Crossing, g: &Golf, vr: bool, detail: bool) {
@@ -64,19 +82,47 @@ impl World {
         };
         let end = 3.49;
         let at = |x: f32, t: f32| vec2(x, c.channel(x) + t * c.span);
+        // Two crossing wave trains. Fade the displacement out at the banks
+        // so the visible edge always matches the water hazard.
+        let wave = |x: f32, t: f32| {
+            if lava {
+                return 0.;
+            }
+            (x * 6. + 1.8 * t - g.time * 2.3).sin() + 0.4 * (x * 11. - 3. * t - g.time * 3.1).sin()
+        };
+        let surface = |x: f32, t: f32| {
+            let swell = wave(x, t) * (1. - t * t);
+            at(x, t + 0.08 * swell).extend(0.021 + 0.005 * swell)
+        };
         for i in 0..40 {
             let x = -end + i as f32 * end / 20.;
             let b = x + end / 20.;
-            for (start, stop, color) in
-                [(-1., -0.87, light), (-0.87, 0.79, deep), (0.79, 1., light)]
-            {
-                self.quad(
-                    [at(x, start), at(b, start), at(b, stop), at(x, stop)].map(|p| p.extend(0.021)),
-                    color,
-                    1.,
-                );
+            let mut edge = [surface(x, -1.), surface(b, -1.)];
+            for (t, color) in [
+                (-0.87, light),
+                (-0.3, deep),
+                (0.24, deep),
+                (0.79, deep),
+                (1., light),
+            ] {
+                let next = [surface(x, t), surface(b, t)];
+                let shade = 1. + 0.055 * wave(x, t);
+                self.quad([edge[0], edge[1], next[1], next[0]], color, shade);
+                edge = next;
             }
-            if detail {
+            if detail && !lava {
+                let seed = i as f32 * 2.4;
+                let phase = g.time * 2.3 + seed;
+                let x = x * 0.93 + 0.14 * phase.sin();
+                let across = 0.52 * (seed + 0.18 * phase.cos()).sin();
+                let radius = c.span * (0.22 + 0.095 * phase.cos());
+                self.ripple(
+                    at(x, across),
+                    radius,
+                    phase,
+                    if i % 3 == 0 { foam } else { light },
+                );
+            } else if detail {
                 let u = (i as f32 * 0.377 + g.time * 0.045).fract();
                 let t = 0.78 * (i as f32 * 35.).sin();
                 let x = (2. * u - 1.) * (end - 0.24);
@@ -291,7 +337,9 @@ impl World {
                         0xf5bd68,
                         0.96 + 0.04 * (i % 2) as f32,
                     );
-                    self.strip(l, r, 0.045, 0.02, 0xffedbd);
+                    if lane[0] < lane[1] {
+                        self.strip(l, r, 0.045, 0.02, 0xffedbd);
+                    }
                     if detail {
                         let mut dots = fastrand::Rng::with_seed((i * 47 + side) as u64);
                         for _ in 0..6 {
@@ -367,13 +415,20 @@ impl World {
                             q,
                             0.17 + 0.12 * rng.f32(),
                             [0xff6d7c, 0xffdc74, 0xfff4df][i % 3],
+                            g.time,
                         );
                     }
                 }
                 if dark && i % 6 == 1 {
                     let q = p + normal * 0.25;
                     self.tower(q, 0., 0.31, [0.038; 2], 0x372445, 5);
+                    let lamp = self.vertices.len();
                     self.tower(q, 0.31, 0.09, [0.079; 2], 0xffec96, 6);
+                    let warmth = 0.95 + 0.05 * (g.time * 1.6 + q.y * 2.3 + q.x).sin();
+                    for v in &mut self.vertices[lamp..] {
+                        v.color[1] *= warmth;
+                        v.color[2] *= warmth * warmth;
+                    }
                 }
             }
         }
@@ -388,7 +443,7 @@ impl World {
                     let d = Vec2::from_angle(TAU * i as f32 / 7.);
                     self.rock(p + d * 0.54, 0.24, 0.25 + 0.24 * rng.f32(), stone);
                     if i % 2 == 0 {
-                        self.plant(p + d * 0.33, 0.32, trim)
+                        self.plant(p + d * 0.33, 0.32, trim, g.time)
                     }
                 }
                 self.rock(p, 0.36, 0.72, stone);

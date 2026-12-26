@@ -1,5 +1,6 @@
 mod art;
 mod course;
+mod physics;
 mod stunts;
 mod terrain;
 use stunts::{Feature, Motion, Stunt};
@@ -7,11 +8,12 @@ use terrain::Terrain;
 pub(crate) mod world;
 use crate::{audio::Audio, launcher, pause, storage};
 use course::*;
-use glam::{Vec2, vec2};
+use glam::{Vec2, Vec3, vec2};
 use winit::keyboard::KeyCode;
 
 const SAVE: &str = "golf-best.txt";
 const STEP: f32 = 1. / 240.;
+const ROLLING_GRAVITY: f32 = 7.;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
     Choose,
@@ -31,6 +33,7 @@ pub struct Golf {
     ball: Vec2,
     motion: Motion,
     velocity: Vec2,
+    spin: Vec3,
     start: Vec2,
     aim: f32,
     power: f32,
@@ -38,6 +41,7 @@ pub struct Golf {
     rest: f32,
     delay: f32,
     rolling: f32,
+    rebounds: fastrand::Rng,
     inside: u32,
     mouse: Vec2,
     drag: bool,
@@ -69,6 +73,7 @@ impl Golf {
             ball: Vec2::ZERO,
             motion: Motion::default(),
             velocity: Vec2::ZERO,
+            spin: Vec3::ZERO,
             start: Vec2::ZERO,
             aim: 0.,
             power: 0.72,
@@ -76,6 +81,7 @@ impl Golf {
             rest: 0.,
             delay: 0.,
             rolling: 0.,
+            rebounds: fastrand::Rng::new(),
             inside: 0,
             mouse: Vec2::ZERO,
             drag: false,
@@ -130,6 +136,7 @@ impl Golf {
         self.ball = self.hole.tee;
         self.motion = Motion::default();
         self.velocity = Vec2::ZERO;
+        self.spin = Vec3::ZERO;
         self.delay = 0.;
         self.reset_aim();
         self.recall();
@@ -171,10 +178,22 @@ impl Golf {
     fn direction(&self) -> Vec2 {
         vec2(self.aim.sin(), self.aim.cos())
     }
+    fn in_tunnel(&self) -> bool {
+        let f = self.hole.feature;
+        let d = self.ball - f.p;
+        self.motion.tunnel.is_some()
+            || (matches!(f.kind, Stunt::Mill | Stunt::Cottage)
+                && d.x.abs() < stunts::HALF
+                && d.y.abs() < stunts::FRONT)
+    }
     fn ready(&self) -> bool {
         self.phase == Phase::Play
             && self.motion.rail.is_none()
+            && self.motion.height == 0.
+            && self.motion.vertical.is_none()
+            && !self.in_tunnel()
             && self.velocity == Vec2::ZERO
+            && self.spin == Vec3::ZERO
             && self.delay <= 0.
     }
     fn shoot(&mut self) {
@@ -182,6 +201,7 @@ impl Golf {
             return;
         }
         self.velocity = self.direction() * self.power * 7.;
+        self.set_roll();
         self.start = self.ball;
         self.inside = 0;
         self.rolling = 0.;
@@ -214,9 +234,21 @@ impl Golf {
     fn splash(&mut self) {
         self.delay = 0.78;
         self.velocity = Vec2::ZERO;
+        self.spin = Vec3::ZERO;
         self.motion = Motion::default();
         self.dirty = true;
         self.sound = Some((420., 75., 0.32));
+    }
+    fn can_drop(&self) -> bool {
+        let to_cup = self.hole.cup - self.ball;
+        const RIM: f32 = 0.195;
+        if self.motion.height > 0. || to_cup.length_squared() >= RIM * RIM {
+            return false;
+        }
+        // A grazing putt spends less time over the opening. Scale the
+        // capture speed by the length of the chord across the cup.
+        let offset = to_cup.perp_dot(self.velocity.normalize_or_zero()) / RIM;
+        self.velocity.length_squared() < 1.8_f32.powi(2) * (1. - offset * offset)
     }
     fn step(&mut self) {
         self.time += STEP;
@@ -251,7 +283,7 @@ impl Golf {
             self.through(self.hole.feature, u, speed);
             return;
         }
-        if self.velocity == Vec2::ZERO && self.motion.rail.is_none() {
+        if self.ready() {
             return;
         }
         self.rolling += STEP;
@@ -261,7 +293,8 @@ impl Golf {
             return;
         }
         let old = self.ball;
-        self.ball += self.velocity * STEP;
+        let airborne = self.motion.vertical.is_some();
+        self.travel();
         self.feature_hit(feature, old);
         if self.motion.rail.is_some() || self.motion.tunnel.is_some() {
             return;
@@ -295,18 +328,23 @@ impl Golf {
                 _ => {}
             }
             let (_, slope) = self.hole.surface(self.ball);
-            self.velocity -= slope * 7. * STEP;
-            if self.hole.bunker(self.ball) && !self.hole.bunker(old) {
+            self.velocity -= slope * physics::GRAVITY * STEP;
+            if self.hole.bunker(self.ball) && (airborne || !self.hole.bunker(old)) {
                 // A ball plunging into deep sand loses momentum. A recovery
                 // putt starts inside, so it only fights rolling resistance.
                 self.velocity *= 0.31;
+                self.spin *= 0.31;
                 self.sound = Some((155., 62., 0.12));
             }
         }
-        let mut drag: f32 = 1.3;
+        let mut ground = if self.in_tunnel() {
+            physics::CHUTE
+        } else {
+            physics::TURF
+        };
         let mut mask = 0;
         for (i, o) in self.hole.objects.iter().enumerate() {
-            if self.motion.height > if o.kind.solid() { 0.34 } else { 0.01 } {
+            if self.motion.height > if o.kind.solid() { 0.34 } else { 0. } {
                 continue;
             }
             let delta = self.ball - o.at(self.time);
@@ -315,10 +353,22 @@ impl Golf {
                 if d < o.r + R {
                     let normal = delta.try_normalize().unwrap_or(Vec2::Y);
                     self.ball += normal * (o.r + R - d);
-                    let v = self.velocity.dot(normal);
+                    let surface = if o.kind == Kind::Slider {
+                        (o.at(self.time) - o.at(self.time - STEP)) / STEP
+                    } else {
+                        Vec2::ZERO
+                    };
+                    let v = (self.velocity - surface).dot(normal);
                     if v < 0. {
-                        self.velocity -=
-                            normal * v * if o.kind == Kind::Spring { 2.25 } else { 1.83 };
+                        let spring = o.kind == Kind::Spring;
+                        Self::impact(
+                            &mut self.velocity,
+                            &mut self.spin,
+                            normal,
+                            surface,
+                            if spring { 1.25 } else { 0.83 },
+                            if spring { 0.5 } else { 0.2 },
+                        );
                         self.sound = Some((320., 660., 0.06));
                     }
                 }
@@ -333,14 +383,15 @@ impl Golf {
                     self.splash();
                     return;
                 }
-                Kind::Sand => drag = 5.5,
-                Kind::Ice => drag = 0.17,
+                Kind::Sand => ground = physics::SAND,
+                Kind::Ice => ground = physics::ICE,
                 Kind::Boost if self.inside & (1 << i) == 0 => self.velocity *= 1.65,
                 Kind::Vortex => self.velocity = Vec2::from_angle(-STEP * 2.6).rotate(self.velocity),
                 Kind::Portal => {
                     if let Some(exit) = self.hole.objects.iter().find(|x| x.kind == Kind::Exit) {
                         self.ball = exit.center;
                         self.velocity *= 0.55;
+                        self.spin *= 0.55;
                         self.sound = Some((280., 1100., 0.18))
                     }
                 }
@@ -357,33 +408,49 @@ impl Golf {
                 self.ball = near + normal * R;
                 let speed = self.velocity.dot(normal);
                 if speed < 0. {
-                    self.velocity -= normal * speed * 1.84;
+                    // A hard bank can catch a lively or dead spot on the rail.
+                    // Leave soft banks and direct putts predictable.
+                    let variation = ((-speed - 3.) / 3.).clamp(0., 1.);
+                    let bounce = 0.84 + variation * (self.rebounds.f32() - 0.5) * 0.12;
+                    Self::impact(
+                        &mut self.velocity,
+                        &mut self.spin,
+                        normal,
+                        Vec2::ZERO,
+                        bounce,
+                        0.23,
+                    );
                     if speed < -0.5 {
                         self.sound = Some((230., 145., 0.05))
                     }
                 }
             }
         }
-        if self.motion.height <= 0.
-            && self.ball.distance(self.hole.cup) < 0.195
-            && self.velocity.length() < 4.8
-        {
+        if self.can_drop() {
             self.enter(Phase::Sunk);
             self.delay = 1.15;
             self.ball = self.hole.cup;
             self.velocity = Vec2::ZERO;
+            self.spin = Vec3::ZERO;
             self.sound = Some((580., 1160., 0.24));
             return;
         }
         if self.motion.height > 0. {
             return;
         }
-        if self.hole.bunker(self.ball) {
-            drag = drag.max(4.8);
+        if self.hole.bunker(self.ball) && ground.0 < physics::BUNKER.0 {
+            ground = physics::BUNKER;
         }
-        let speed = self.velocity.length().min(8.) - STEP * drag;
+        let (drag, grip) = ground;
+        self.ground_contact(drag, grip);
+        // A sliding ball may momentarily have no forward speed while its
+        // remaining spin is still enough to change direction.
+        if self.in_tunnel() || (self.spin.truncate().length() * R > 0.05 && self.rolling < 10.) {
+            return;
+        }
+        let speed = self.velocity.length();
         if speed < 0.045 && self.rolling < 10. {
-            let gravity = -7. * self.hole.surface(self.ball).1;
+            let gravity = -ROLLING_GRAVITY * self.hole.surface(self.ball).1;
             if gravity.length() > drag + 0.18 {
                 self.velocity = gravity.normalize() * 0.05;
                 return;
@@ -391,10 +458,9 @@ impl Golf {
         }
         if speed < 0.045 || self.rolling > 10. {
             self.velocity = Vec2::ZERO;
+            self.spin = Vec3::ZERO;
             self.reset_aim();
             self.dirty = true;
-        } else {
-            self.velocity = self.velocity.normalize_or_zero() * speed
         }
     }
     pub fn tick(&mut self, dt: f32, audio: Option<&Audio>) -> bool {
@@ -546,6 +612,7 @@ impl Golf {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn preview(args: &[String]) -> Self {
         let mut g = Self::new();
+        g.rebounds = fastrand::Rng::with_seed(0);
         g.save_records = false;
         let number = |i| {
             args.get(i)

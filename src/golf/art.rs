@@ -208,6 +208,14 @@ impl Golf {
             "Out of play   •   Returning to the last shot"
         } else if matches!(self.phase, Phase::Choose | Phase::Result) {
             course.tip
+        } else if self.ready() && self.ball.distance(self.hole.cup) < 2.5 {
+            "Putting   •   Ease off the power. A fast ball skips over the cup."
+        } else if self.ready()
+            && self.hole.feature.kind == Stunt::Jump
+            && self.hole.bunker(self.ball)
+            && self.ball.y > 6.
+        {
+            "Safe in the sand   •   Hit firmly to roll out onto the green."
         } else if matches!(self.hole.terrain, Terrain::Creek(c) if c.y < 4. && self.ball.y < c.y)
             || self.ball.y > self.hole.feature.p.y + 0.9
         {
@@ -308,10 +316,11 @@ impl Golf {
             }
             let pin = profile(self.hole.cup.y, self.hole.elevation(self.hole.cup.y).0);
             scene.beam(pin, pin - Vec2::Y * 16., 1.5, 403., 0xffffff);
+            let tip = world::pennant(1., self.time + self.n as f32 * 0.43);
             tri(
                 &mut scene,
                 pin + vec2(0., -16.),
-                pin + vec2(10., -12.),
+                pin + vec2(tip.x * 17., -12. - tip.z * 24.),
                 pin + vec2(0., -8.),
                 404.,
                 [1., 0.18, 0.35, 1.],
@@ -320,7 +329,9 @@ impl Golf {
                 self.ball.y,
                 self.hole.elevation(self.ball.y).0 + self.motion.height + 4.5 / scale,
             );
-            scene.beam(ball, ball, 7., 405., 0xffffff);
+            if !self.in_tunnel() {
+                scene.beam(ball, ball, 7., 405., 0xffffff);
+            }
         }
         if self.ready() {
             // The dotted line may be clipped by a nearby rail.

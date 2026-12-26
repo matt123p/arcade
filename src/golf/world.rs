@@ -30,7 +30,33 @@ pub struct World {
 fn rgb(c: u32) -> [f32; 3] {
     [c >> 16, (c >> 8) & 255, c & 255].map(|k| k as f32 / 255.)
 }
+
+// A travelling fold that starts at the pole and grows towards the free tip.
+// Components are reach, sideways deflection and lift in metres.
+pub(super) fn pennant(u: f32, time: f32) -> Vec3 {
+    let breeze = 0.78 + 0.22 * (time * 1.21).sin();
+    let phase = time * 3.25 - u * 6.2;
+    let fold = breeze * phase.sin();
+    vec3(
+        0.60 - 0.035 * fold.abs(),
+        0.075 * fold,
+        0.042 * breeze * (phase + 0.6).sin() + 0.015 * (time * 4.7 - u * 9.).sin(),
+    ) * u
+}
+
 impl World {
+    // The same slow gust reaches neighbouring plants at slightly different
+    // times. Flex the tops most and leave roots and trunks anchored.
+    fn sway(&mut self, start: usize, p: Vec2, time: f32, height: f32, reach: f32) {
+        let phase = time * 1.08 - (p + self.origin).dot(vec2(0.52, 0.31));
+        let bend = vec2(0.8 * phase.sin(), 0.42 * (phase * 1.53).sin()) * reach;
+        for v in &mut self.vertices[start..] {
+            let weight = ((v.p[2] - 0.01) / height).clamp(0., 1.).powi(2);
+            v.p[0] += bend.x * weight;
+            v.p[1] += bend.y * weight;
+        }
+    }
+
     fn tri(&mut self, points: [Vec3; 3], color: u32, light: f32) {
         let color = rgb(color).map(|x| x * light);
         self.vertices.extend(points.map(|v| Vertex {
@@ -79,6 +105,7 @@ impl World {
         self.dot(p, 0.005, 0.68, ground);
         match g.course {
             0 | 3 => {
+                let start = self.vertices.len();
                 self.tower(p, 0., 1., [0.16, 0.12], 0x995039, 7);
                 for j in 0..3 {
                     let t = j as f32;
@@ -95,6 +122,7 @@ impl World {
                         8,
                     )
                 }
+                self.sway(start, p, g.time, 1.8 + 1.43 * s, 0.065);
             }
             7 => {
                 // Staggered bands of wind rotate around a tapering waterspout.
@@ -113,21 +141,24 @@ impl World {
                 }
             }
             1 => {
+                let start = self.vertices.len();
                 self.tower(p, 0., 2., [0.19, 0.11], 0xab693a, 7);
                 for i in 0..7 {
                     let d = Vec2::from_angle(i as f32 * TAU / 7.);
-                    let tip = p + d * 0.91;
+                    let flutter = (g.time * 1.82 + i as f32 + p.y).sin();
+                    let tip = p + d * 0.91 + d.perp() * (0.024 * flutter);
                     self.quad(
                         [
                             p.extend(2.),
                             (p + d * 0.48 + d.perp() * 0.24).extend(2.26),
-                            tip.extend(1.66),
+                            tip.extend(1.66 + 0.035 * flutter),
                             (p + d * 0.48 - d.perp() * 0.24).extend(2.26),
                         ],
                         0x71dd60,
                         1. - 0.04 * i as f32,
                     )
                 }
+                self.sway(start, p, g.time, 2.26, 0.048);
             }
             8 => {
                 self.tower(p, 0., 1.84 * s, [0.69, 0.55], 0x624359, 8);
@@ -279,6 +310,13 @@ impl World {
                 for i in -1..=1 {
                     let q = p + Vec2::Y * r * 0.35 * i as f32;
                     match o.kind {
+                        Kind::Water if g.course != 8 => {
+                            let phase = 2.6 * g.time + p.x + 2.1 * i as f32;
+                            let center =
+                                p + vec2(0.39 * i as f32 + 0.075 * phase.sin(), 0.08 * phase.cos())
+                                    * r;
+                            self.ripple(center, r * (0.42 + 0.1 * phase.cos()), phase, 0xacf3ff);
+                        }
                         Kind::Boost => {
                             for s in [-1., 1.] {
                                 self.strip(
@@ -376,23 +414,32 @@ impl World {
                 );
             }
             self.tower(pole, 0., 1.68, [0.023; 2], 0xffffff, 6);
-            self.tri(
-                [
-                    pole.extend(1.68),
-                    pole.extend(1.31),
-                    (pole + vec2(0.6, 0.1 * (g.time * 3.).sin())).extend(1.51),
-                ],
-                flag,
-                1.,
-            );
         } else {
             let tip = pole - Vec2::X * 0.91;
             self.strip(pole, tip, 0.04, 0.22, 0xffffff);
-            self.tri(
-                [tip, tip + Vec2::X * 0.37, tip + vec2(0.17, 0.49)].map(|p| p.extend(0.24)),
-                flag,
-                1.,
-            );
+        }
+        let time = g.time + n as f32 * 0.43;
+        let cloth = |u: f32| {
+            let wave = pennant(u, time);
+            let half = 0.185 * (1. - u);
+            if vr {
+                let p = pole.extend(1.495) + wave;
+                [p + Vec3::Z * half, p - Vec3::Z * half]
+            } else {
+                let p = pole + vec2(-0.725 - wave.z, wave.x * 0.82);
+                [
+                    (p - Vec2::X * half).extend(0.24),
+                    (p + Vec2::X * half).extend(0.24),
+                ]
+            }
+        };
+        let mut edge = cloth(0.);
+        for i in 1..=10 {
+            let u = i as f32 / 10.;
+            let next = cloth(u);
+            let shade = 0.91 + 0.12 * (time * 3.25 - u * 6.2).cos();
+            self.quad([edge[0], edge[1], next[1], next[0]], flag, shade);
+            edge = next;
         }
         if !active {
             return;
@@ -460,7 +507,7 @@ impl World {
                 );
             }
         }
-        if g.phase != Phase::Sunk {
+        if g.phase != Phase::Sunk && (g.phase == Phase::Choose || !g.in_tunnel()) {
             let ball = if g.phase == Phase::Choose {
                 h.tee
             } else {
@@ -490,7 +537,7 @@ impl World {
             if !vr {
                 ball += Self::projection(h.feature.kind) * height
             }
-            // Keep a visible pin over a ball behind a facade on the overhead map.
+            // Draw the visible ball above the terrain on the overhead map.
             let base = 0.035 + if vr { height } else { 3.5 };
             self.tower(ball, base, r, [0., r], 0xc2daf1, 16);
             self.tower(ball, base + r, r * 0.74, [r, r * 0.72], 0xffffff, 16);
@@ -565,7 +612,7 @@ impl World {
                             for _ in 0..5 {
                                 let q = p + vec2(rng.f32() - 0.5, 0.91 * (rng.f32() - 0.5));
                                 m.rock(q, 0.14 + rng.f32() * 0.22, 0.34, 0x918975);
-                                m.plant(q + vec2(0.24, 0.17), 0.19, 0xffcf46);
+                                m.plant(q + vec2(0.24, 0.17), 0.19, 0xffcf46, g.time);
                             }
                             continue;
                         }
@@ -596,7 +643,7 @@ impl World {
                         }
                     } else {
                         m.rock(p, 0.42, 0.62, 0x998d77);
-                        m.plant(p - Vec2::Y * 0.48, 0.37, 0xffcc57);
+                        m.plant(p - Vec2::Y * 0.48, 0.37, 0xffcc57, g.time);
                     }
                 }
             }

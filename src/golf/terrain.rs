@@ -40,7 +40,7 @@ impl Terrain {
             Self::Creek(c) if c.gated => "Time the striped gate or take the wider bridge.",
             Self::Creek(c) if c.span > 0.8 => "Clear the stream. Sand guards the side bridges.",
             Self::Creek(_) => "Choose a bridge before you putt.",
-            Self::Garden(_) => "Bank around either side of the rock garden.",
+            Self::Garden(_) => "Bank around the rocks. Hard banks vary a little on the rebound.",
             Self::Ridge(_) => "A soft putt bends downhill on the ridge.",
         }
     }
@@ -60,6 +60,7 @@ pub fn shape_green(
     control: [f32; 7],
     course: usize,
     n: usize,
+    tee: Vec2,
     feature: Feature,
     objects: &mut Vec<Obstacle>,
     second: Option<Feature>,
@@ -68,6 +69,7 @@ pub fn shape_green(
     // Tee and pin pockets narrow into different approaches. Keep a
     // straight run to a jump or loop and room to either side of the props.
     let launch = matches!(feature.kind, Jump | Loop);
+    let loop_exit = (feature.kind == Loop).then(|| feature.track(std::f32::consts::TAU).0.x);
     let mirror = if (course + n).is_multiple_of(2) {
         1.
     } else {
@@ -81,6 +83,12 @@ pub fn shape_green(
         2.97
     } else {
         9.03
+    };
+    // Keep the entire pipe clear of the approach and exit mounds.
+    let station = if feature.kind == Tunnel {
+        if station < 6. { 2.45 } else { 9.55 }
+    } else {
+        station
     };
     let middle = |i: usize| control[i];
     let offset = |y: f32| {
@@ -132,21 +140,33 @@ pub fn shape_green(
         let side = if station < 6. { 1. } else { -1. } * mirror;
         let x = center.x;
         let first = course == 0 && n == 0;
-        let direct = if first { 0. } else { x - 0.48 * side };
+        // A loop releases the ball on a fixed rail. Give it a bridge
+        // straight ahead, with the bypass on the other side of the green.
+        let decks = if let Some(exit) = loop_exit {
+            [(exit, 0.46), (exit - 1.58, 0.62)]
+        } else if first {
+            [(0., 0.62), (-1.52, 0.62)]
+        } else {
+            [
+                (x - 0.48 * side, if n == 0 { 0.62 } else { 0.4 }),
+                (x + 1.05 * side, 0.62),
+            ]
+        };
         Terrain::Creek(Crossing {
             y: station,
             gated: n >= 3 && !launch,
             span: 0.48,
             bend: 0.18 * mirror,
-            decks: [
-                (direct, if n == 0 { 0.62 } else { 0.4 }),
-                (if first { -1.52 } else { x + 1.05 * side }, 0.62),
-            ],
+            decks,
         })
     } else if style < 7 && !launch && feature.kind != Tunnel {
         Terrain::Garden(center)
     } else {
         Terrain::Ridge(center + Vec2::X * 0.52 * mirror)
+    };
+    let approach = |y: f32| {
+        let entry = feature.entry();
+        tee.lerp(entry, (y - tee.y) / (entry.y - tee.y)).x
     };
     for row in &mut rows {
         let y = row[0].y;
@@ -158,6 +178,19 @@ pub fn shape_green(
         };
         row[0].x -= w * (row[0].x - (center.x - width).max(-3.12)).max(0.);
         row[1].x += w * ((center.x + width).min(3.12) - row[1].x).max(0.);
+        if feature.kind == Tunnel && (tee.y..=feature.entry().y).contains(&y) {
+            // Avoid a pinch point on the way to a diagonal entrance.
+            let x = approach(y);
+            row[0].x = row[0].x.min(x - 0.55);
+            row[1].x = row[1].x.max(x + 0.55);
+        }
+        if let Some(x) = loop_exit
+            && y > feature.p.y
+        {
+            // Let the ball clear the bridge before the first dogleg.
+            let t = ((10.75 - y) / 2.).clamp(0., 1.);
+            row[1].x += t * (x + 0.85 - row[1].x).max(0.);
+        }
         if let Terrain::Creek(c) = terrain {
             // Flare out the approaches so even the outer planks are playable.
             let weight = (1. + (c.half_length() + 0.25 - (y - c.y).abs()) / 0.84).clamp(0., 1.);
@@ -177,6 +210,28 @@ pub fn shape_green(
             return false;
         }
         o.center.x = o.center.x.clamp(lo, hi);
+        // Leave space for the ball between the far bank and the first bumper.
+        if let Some(x) = loop_exit
+            && o.kind == Kind::Spring
+            && o.center.y > feature.p.y
+            && (o.center.x - x).abs() < o.r + 0.32
+        {
+            o.center.x = (x + (o.r + 0.32) * (o.center.x - x).signum()).clamp(lo, hi);
+        }
+        // Preserve a line through each entrance and off the ramp or loop.
+        if o.kind == Kind::Water || (feature.kind == Tunnel && o.kind.solid()) {
+            let line = match feature.kind {
+                Jump => Some(feature.p.x),
+                Loop => loop_exit,
+                Tunnel | Mill | Cottage if o.center.y < feature.p.y => Some(approach(o.center.y)),
+                _ => None,
+            };
+            if let Some(x) = line
+                && (o.center.x - x).abs() < o.r + 0.22
+            {
+                o.center.x = if x - lo > hi - x { lo } else { hi };
+            }
+        }
         match terrain {
             Terrain::Garden(p) => o.center.distance(p) > o.r + 0.83,
             Terrain::Creek(c) => (o.center.y - c.y).abs() > o.r + c.span + 0.09,
@@ -233,15 +288,32 @@ impl Levels {
 impl Hole {
     pub fn elevation(&self, y: f32) -> (f32, f32) {
         let [tee, deck, pin] = self.levels.0;
-        let tunnel = self.feature.kind == Stunt::Tunnel;
+        // Join the approach and exit slopes to the two ends of the
+        // covered floor. Its grade stays constant, even at the midpoint.
+        let (half, grade) = match self.feature.kind {
+            Stunt::Tunnel => (2., 0.05),
+            Stunt::Mill | Stunt::Cottage => (stunts::FRONT, 0.08),
+            _ => (0., 0.),
+        };
+        // Keep the low end above the VR ground plane without changing
+        // the height differences between the tee, passage and pin.
+        let lift = (grade * half - deck).max(0.);
+        if half > 0. && (y - 6.).abs() <= half {
+            return (lift + deck + (6. - y) * grade, -grade);
+        }
         let (a, b, start, end) = if y < 6. {
-            (tee, deck, 1.25, if tunnel { 4. } else { 4.75 })
+            (tee, deck + grade * half, 1.25, (6. - half).min(4.75))
         } else {
-            (deck, pin, if tunnel { 8. } else { 7.25 }, 10.75)
+            // Leave a level landing beyond the moat before the hill starts.
+            let start = match self.feature.kind {
+                Stunt::Jump | Stunt::Tunnel => 8.,
+                _ => 7.25,
+            };
+            (deck - grade * half, pin, start, 10.75)
         };
         let u = ((y - start) / (end - start)).clamp(0., 1.);
         (
-            a + (b - a) * u * u * (3. - 2. * u),
+            lift + a + (b - a) * u * u * (3. - 2. * u),
             (b - a) * 6. * u * (1. - u) / (end - start),
         )
     }
@@ -261,6 +333,9 @@ impl Hole {
             Tunnel if d.abs() <= 1.25 => (f.bend((d + 2.) / 4.).x, 0.55),
             Loop if (0.0..0.75).contains(&d) => (f.p.x, 0.),
             Jump if (-1.25..0.).contains(&d) => (f.p.x, 0.68),
+            // A strip of sand catches short landings and balls rolling
+            // back down the hill. A well struck drive can carry it.
+            Jump if (6.25..7.).contains(&y) => (f.p.x, 0.),
             Rabbit | Duck | Penguin if d.abs() <= 1. => (f.p.x, 1.06),
             _ => return None,
         };

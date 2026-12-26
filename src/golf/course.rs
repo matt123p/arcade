@@ -239,7 +239,7 @@ impl Hole {
             control[..4].fill(0.);
             objects.retain(|o| o.center.y >= 7.);
             if feature.kind == Stunt::Loop {
-                tee.x = feature.track(0.).0.x;
+                tee.x = feature.entry().x;
                 // Frame the gold entry. An off-centre putt ricochets
                 // outward, while a wide bank can bypass the loop entirely.
                 for side in [-1., 1.] {
@@ -326,7 +326,7 @@ impl Hole {
             }
         }
         let (banks, terrain) =
-            super::terrain::shape_green(control, course, n, feature, &mut objects, second);
+            super::terrain::shape_green(control, course, n, tee, feature, &mut objects, second);
         Self {
             levels: super::terrain::Levels::new(course, n, feature),
             terrain,

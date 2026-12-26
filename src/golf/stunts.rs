@@ -42,7 +42,6 @@ pub const HUB: f32 = 1.59;
 pub const RADIUS: f32 = 0.78;
 pub const LIP: f32 = 0.52;
 pub const RUN: f32 = 1.28;
-const GRAVITY: f32 = 9.81;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Feature {
@@ -71,12 +70,19 @@ impl Feature {
             Duck => "Duck crossing   •   Play through the gap as the ducks waddle past.",
             Penguin => "Penguin patrol   •   Wait for a gap between the sand traps.",
             Rabbit => "Bunny hop   •   Sneak a putt under a jumping rabbit.",
-            Jump => "Jump the moat   •   Hit the striped ramp hard to skip the sand.",
-            Loop => "Loop the loop   •   Aim at the gold entry and use full power from the tee.",
+            Jump => "Jump the moat   •   Carry the water. A shorter landing stops in the sand.",
+            Loop => "Loop the loop   •   Hit hard. Aim left or right of centre to steer the exit.",
         }
     }
     pub fn bend(self, u: f32) -> Vec2 {
         self.p + vec2(0.82 * (u * TAU * 0.5).cos(), 4. * u - 2.)
+    }
+    pub fn entry(self) -> Vec2 {
+        match self.kind {
+            Loop => self.track(0.).0,
+            Tunnel => self.bend(0.),
+            _ => self.p,
+        }
     }
     pub fn animal(self) -> bool {
         matches!(self.kind, Duck | Rabbit | Penguin)
@@ -114,9 +120,10 @@ impl Feature {
 #[derive(Clone, Copy, Default)]
 pub struct Motion {
     pub height: f32,
-    pub vertical: f32,
+    pub vertical: Option<f32>,
     // Angle around the rail and signed speed along it.
     pub rail: Option<(f32, f32)>,
+    pub exit_angle: f32,
     pub tunnel: Option<(f32, f32)>,
 }
 impl Golf {
@@ -124,7 +131,7 @@ impl Golf {
         self.ball += n * push;
         let v = (self.velocity - surface).dot(n);
         if v < 0. {
-            self.velocity -= 1.79 * v * n;
+            Self::impact(&mut self.velocity, &mut self.spin, n, surface, 0.79, 0.21);
             self.sound = Some((368., 115., 0.1));
         }
     }
@@ -139,7 +146,7 @@ impl Golf {
     pub(super) fn ride(&mut self, f: Feature, mut a: f32, mut speed: f32) {
         let tangent = vec2(RADIUS * a.cos() + 0.78 / TAU, RADIUS * a.sin());
         let length = (tangent.length_squared() + (0.2 * (a * 0.5).sin()).powi(2)).sqrt();
-        speed -= STEP * (GRAVITY * tangent.y / length + 0.42 * speed.signum());
+        speed -= STEP * (ROLLING_GRAVITY * tangent.y / length + 0.42 * speed.signum());
         // A shot balanced at the crown must eventually leave the rail.
         if speed.abs() < 0.04 && tangent.y.abs() < 0.06 {
             speed = if a > TAU * 0.5 { 0.12 } else { -0.12 };
@@ -150,12 +157,13 @@ impl Golf {
         self.motion.height = h;
         self.velocity = Vec2::Y * speed;
         if a <= 0. || a >= TAU {
-            self.motion = Motion::default();
-            self.velocity.y = if a <= 0. {
-                -speed.abs().max(0.65)
+            self.velocity = if a <= 0. {
+                -Vec2::Y * speed.abs().max(0.65)
             } else {
-                speed.abs().max(3.)
+                let angle = self.motion.exit_angle;
+                vec2(angle.sin(), angle.cos()) * speed.abs().max(3.)
             };
+            self.motion = Motion::default();
             self.sound = Some(if a <= 0. {
                 (415., 95., 0.21)
             } else {
@@ -164,10 +172,15 @@ impl Golf {
         } else {
             self.motion.rail = Some((a, speed))
         }
+        self.set_roll();
     }
-    pub(super) fn through(&mut self, f: Feature, u: f32, speed: f32) {
+    pub(super) fn through(&mut self, f: Feature, u: f32, mut speed: f32) {
         let slope = -0.82 * TAU * 0.5 * (u * TAU * 0.5).sin();
         let tangent = vec2(slope, 4.);
+        let grade = self.hole.surface(f.bend(u)).1.dot(tangent.normalize());
+        speed -= ROLLING_GRAVITY * grade * STEP;
+        let (drag, _) = physics::CHUTE;
+        speed -= speed.clamp(-drag * STEP, drag * STEP);
         let next = u + STEP * speed / tangent.length();
         self.ball = f.bend(next.clamp(0., 1.));
         self.velocity = tangent.normalize() * speed;
@@ -178,6 +191,7 @@ impl Golf {
         } else {
             self.motion.tunnel = Some((next, speed))
         }
+        self.set_roll();
     }
     pub(super) fn feature_hit(&mut self, f: Feature, old: Vec2) {
         let d = self.ball - f.p;
@@ -189,7 +203,8 @@ impl Golf {
                         && (self.ball.y - end.y) * sign >= 0.
                         && (self.ball.x - end.x).abs() < 0.37
                     {
-                        let speed = sign * (self.velocity.length() * 0.9).clamp(2.8, 5.6);
+                        let speed = sign * self.velocity.length().min(5.6);
+                        self.motion = Motion::default();
                         self.motion.tunnel = Some((u, speed));
                         self.ball = end;
                         self.sound = Some((645., 215., 0.21));
@@ -233,49 +248,48 @@ impl Golf {
                                 && point.dot(dir.perp()).abs() < 0.17 + R
                             {
                                 let sign = if old.y < y { -1. } else { 1. };
-                                self.bounce(Vec2::Y * sign, R + 0.05 - plane.abs(), Vec2::ZERO);
-                                self.velocity.x += 0.64 * f.rate;
+                                let blade = Vec2::X * ((HUB - R) * f.rate);
+                                self.bounce(Vec2::Y * sign, R + 0.05 - plane.abs(), blade);
                                 break;
                             }
                         }
                     }
                 }
-                // A shallow chute carries slow shots all the way out of the tunnel.
-                if d.x.abs() < HALF && d.y.abs() < FRONT && self.velocity.y.abs() < 2.3 {
-                    self.velocity.y = if self.velocity.y < 0. { -2.3 } else { 2.3 };
-                }
             }
             Loop => {
-                let entry = f.track(0.).0;
+                let entry = f.entry();
                 if old.y < entry.y
                     && self.ball.y >= entry.y
                     && (self.ball.x - entry.x).abs() < 0.33
                     && self.velocity.y > 0.
                 {
+                    self.motion = Motion::default();
                     self.motion.rail = Some((0., self.velocity.y));
+                    // Carry the entry lane through the guided part of the loop.
+                    self.motion.exit_angle = (self.ball.x - entry.x) * 0.56;
                     self.ball = entry;
                     self.sound = Some((220., 760., 0.31));
                 }
             }
             Jump => {
-                if self.motion.height > 0. && self.motion.vertical != 0. {
-                    self.motion.vertical -= GRAVITY * STEP;
-                    self.motion.height += self.motion.vertical * STEP;
-                    if self.motion.height <= 0. {
-                        self.motion = Motion::default();
-                        self.velocity *= 0.91;
-                        self.sound = Some((194., 90., 0.07));
-                    }
-                } else if d.x.abs() < 0.68 && d.y >= -RUN && d.y < 0. && self.velocity.y > 0. {
+                if self.motion.vertical.is_some() {
+                    return;
+                }
+                if d.x.abs() < 0.68
+                    && (-RUN..0.).contains(&d.y)
+                    && (self.motion.height > 0. || self.velocity.y > 0.)
+                {
                     self.motion.height = LIP * (1. + d.y / RUN);
-                    self.velocity.y -= GRAVITY * (LIP / RUN) * STEP;
-                    if self.velocity.y <= 0.08 {
-                        self.motion = Motion::default();
-                        self.velocity.y = -1.4;
-                    }
+                    self.velocity.y -= ROLLING_GRAVITY * (LIP / RUN) * STEP;
+                    self.set_roll();
+                } else if d.y < -RUN {
+                    self.motion.height = 0.;
                 } else if self.motion.height > 0. {
-                    self.motion.vertical = (self.velocity.y * 0.47).max(0.15);
-                    self.velocity.y *= 0.9;
+                    // Resolve the speed along the ramp into a free-flight
+                    // tangent without adding energy at the lip.
+                    let tangent = vec2(RUN, LIP).normalize() * self.velocity.y;
+                    self.motion.vertical = Some(tangent.y);
+                    self.velocity.y = tangent.x;
                     self.sound = Some((270., 875., 0.15));
                 }
             }

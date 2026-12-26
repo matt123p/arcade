@@ -212,13 +212,19 @@ To start directly from a source checkout, run `cargo run --release --locked -- -
 |---|---|
 | [![A putt approaching the spinning windmill on the first green](docs/MiniGolf.png)](docs/MiniGolf.png) | [![Two penguins crossing the green in the snow](docs/VRMiniGolf.png)](docs/VRMiniGolf.png) |
 
-Try **Pine Hollow** for a tour of the obstacles. Time a shot through the spinning windmill on hole 1, putt under a hopping rabbit on 2 and aim through the cottage on 3. On 4, a strong shot up the striped ramp clears the water. On 5, aim between the red bumpers and use full power to carry the loop. A weak shot rolls back toward you. On 6, the [curved tunnel](docs/GolfTunnel.png) carries the ball across the green. The last three holes add moving animals to the landing zone.
+Try **Pine Hollow** for a tour of the obstacles. Time a shot through the spinning windmill on hole 1, putt under a hopping rabbit on 2 and aim through the cottage on 3. On 4, aim up the [striped ramp](docs/GolfJump.png). A shot just over the water can stop in the sand on the far bank. Add power to carry the sand and climb the hill. On 5, hit firmly between the red bumpers. Enter the loop a little left or right of centre to steer the exit. A weak shot rolls back toward you. On 6, the [curved tunnel](docs/GolfTunnel.png) carries the ball across the green. The last three holes add moving animals to the landing zone.
 
-The arrows point uphill. Check the side view in the bottom left to see where the next crest or drop lies. Hit firmly enough to clear a rise, then let gravity do the work on the descent. A weak putt can roll back. Deep sand on the outside of an obstacle can stop even a full-power drive and leave you a recovery shot.
+The ball disappears while it travels through a tunnel, cottage or windmill. The floor slopes down toward the far opening. A weak shot into the low end can roll back out the way it came in.
+
+The arrows point uphill. Check the side view in the bottom left to see where the next crest or drop lies. A fast ball can leave the ground at a sharp crest. Watch its shadow to judge the landing. A weak putt can roll back. Deep sand on the outside of an obstacle can stop even a full-power drive and leave you a recovery shot.
 
 Look for the dashed contours on a raised green. A gentle putt curves downhill, while a firmer shot holds its line longer. Bank around the rock gardens or cross the stream on a wooden bridge. On [Coral Keys hole 4](docs/GolfCrossing.png), watch for the green lights on the striped gate or aim for the wider bridge, which stays open.
 
 ### Putting and movement
+
+A glancing hit on a rail or bumper puts sidespin on the ball. That spin can change the angle of the next bank. Ice lets the ball skid, while sand slows both its motion and its spin.
+
+Ease off near the flag. A fast ball can roll straight over the cup, and a putt that catches the edge needs to arrive more slowly than one down the middle. Hard banks can come off the rail a little faster or slower each time. A soft bank gives you a more predictable rebound.
 
 - **Mouse or touch** — Drag from the ball toward your target. Drag farther for more power. Release to putt, or drag back to the ball to cancel.
 - **Keyboard or gamepad** — Choose a course with left or right and press Enter or A. Aim with left and right, adjust power with up and down, then press Space or A to putt. The yellow dots and power bar grow with shot strength.
