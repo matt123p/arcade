@@ -6,17 +6,40 @@ issues: https://github.com/matt123p/tiny-arcade/issues
 contact: https://github.com/matt123p/tiny-arcade/issues
 base: core24
 version: '@VERSION@'
-summary: Play ten games offline, from asteroid battles to Klondike Solitaire
+summary: Ten classic-inspired arcade and puzzle games, playable completely offline
 description: |
-  How far can you get on three lives? Dodge trains in Puddle Dash, weave through caverns in Ember Ferry or turn a field of asteroids into a shower of gems in Comet Quarry.
+  Bring the golden age of the arcade to your Linux desktop.
 
-  Tiny Arcade puts ten games on one screen. Pick a cabinet to start, or leave the menu open to see a game in action. Beat your best score and put your initials on the local top ten.
+  Tiny Arcade is a collection of ten lovingly crafted games, combining retro-inspired gameplay with colourful graphics, animated backgrounds and individual soundtracks. Chase a new high score, tackle a challenging puzzle or settle down for a relaxing game of Solitaire.
 
-  * Blast through waves of robots in Nova Patrol and fight on two fronts in Volt Vixen.
-  * Line up a bank shot in Prism Break, climb the treetops in Acorn Ascent and chase fruit in Orchard Coil.
-  * Slow down with Reef Sweep, a puzzle about finding hidden mines, or deal a hand of Klondike Solitaire.
+  **Ten games in one collection**
 
-  Play offline with a keyboard, mouse or game controller. The music is included. Scores, settings and saved games stay on your computer.
+  - Nova Patrol – Defend the galaxy against increasingly challenging waves of alien robots.
+  - Volt Vixen – Battle enemies in both directions above a neon city.
+  - Prism Break – Smash colourful bricks with carefully aimed rebounds.
+  - Comet Quarry – Navigate asteroid fields, destroy space rocks and collect precious gems.
+  - Ember Ferry – Pilot your craft through hazardous underground caverns.
+  - Orchard Coil – Collect fruit and grow longer while avoiding your own tail.
+  - Puddle Dash – Dodge traffic, avoid trains and cross rivers on moving logs.
+  - Acorn Ascent – Climb platforms, dodge rolling acorns and rescue your friend.
+  - Reef Sweep – Explore an underwater world of hidden mines and logical puzzles.
+  - Solitaire – Enjoy classic Klondike with configurable rules, beautiful scenery and animated card backs.
+
+  **Features**
+
+  - Ten complete games in a single application.
+  - Keyboard, mouse and game controller support.
+  - Individual soundtracks and sound effects.
+  - Local high-score tables.
+  - Automatic Solitaire progress saving.
+  - Animated arcade demonstrations.
+  - Fullscreen and windowed play.
+  - Completely offline gameplay.
+  - No adverts, subscriptions, accounts or in-app purchases.
+
+  Whether you have five minutes to spare or an entire evening to beat your personal best, there's always another game waiting.
+
+  Free to play. Open-source. Yours to enjoy.
 grade: stable
 confinement: strict
 license: GPL-3.0-or-later
