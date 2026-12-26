@@ -33,7 +33,7 @@ pub(super) struct Layout {
     center: [f32; 4], // xyz, width in metres
     normal: [f32; 4], // xyz, Acorn stage (zero for other games)
     body: [f32; 4],
-    cursor: [f32; 4], // logical x/y, geometry type, unused
+    cursor: [f32; 4], // logical x/y, geometry type, pinball cabinet flag
     transition: [f32; 4],
     palette: [[f32; 4]; 4],
     panels: [Panel; 4], // popup, home, header or side panel, footer
@@ -76,6 +76,15 @@ impl Layout {
                     1.,
                 ]
             });
+        }
+        if screen == Screen::Pinball {
+            if layers.pinball {
+                l.center = [0., -0.405, -0.88, 1.68];
+                l.normal = [0., 0.98544, 0.17, 0.];
+                l.cursor[3] = 1.;
+                l.body = [367., 8., 466., 784.];
+            }
+            return l;
         }
         if screen == Screen::Launcher {
             if layers.about {
@@ -150,6 +159,12 @@ impl Layout {
     // Project raised surfaces back onto the upright board from each eye.
     pub fn relief(self, eye: Vec3) -> [f32; 4] {
         let [_, y, z, width] = self.center;
+        if self.cursor[3] == 1. {
+            // Project raised meshes onto the inclined playfield along each eye ray.
+            let (center, n, down) = self.axes();
+            let v = eye - center;
+            return [-2. * v.x / width, 3. * v.dot(down) / width, 1., v.dot(n)];
+        }
         let scale = eye.z / z;
         [
             -2. * eye.x / width,

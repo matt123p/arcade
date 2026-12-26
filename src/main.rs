@@ -21,6 +21,7 @@ mod model;
 mod music;
 mod neon;
 mod pause;
+mod pinball;
 mod prism;
 mod prompts;
 mod reef;
@@ -62,6 +63,7 @@ enum Screen {
     Shooter,
     Climb,
     Crossing,
+    Pinball,
     Prism,
     Reef,
     Cabinet(cabinets::Kind),
@@ -86,6 +88,7 @@ struct Arcade {
     climb: climb::Climb,
     crossing: crossing::Crossing,
     reef: reef::Reef,
+    pinball: pinball::Pinball,
     prism: prism::Prism,
     cabinets: [cabinets::Cabinet; cabinets::Kind::ALL.len()],
     about: about::About,
@@ -160,6 +163,7 @@ impl Arcade {
             climb: climb::Climb::load(),
             crossing: crossing::Crossing::load(),
             reef: reef::Reef::load(),
+            pinball: pinball::Pinball::load(),
             prism: prism::Prism::load(),
             cabinets: cabinets::Kind::ALL.map(cabinets::Cabinet::load),
             about: Default::default(),
@@ -277,6 +281,7 @@ impl Arcade {
             Screen::Crossing => self.crossing.paused(),
             Screen::Shooter => self.patrol.paused(),
             Screen::Reef => self.reef.paused(),
+            Screen::Pinball => self.pinball.paused,
             Screen::Prism => self.prism.paused(),
             Screen::Cabinet(k) => self.cabinets[k as usize].paused(),
             _ => false,
@@ -310,6 +315,7 @@ impl Arcade {
                 Screen::Climb => Theme::Acorn,
                 Screen::Crossing => Theme::Puddle,
                 Screen::Reef => Theme::Bossa,
+                Screen::Pinball => self.pinball.music(),
                 Screen::Prism => self.prism.music(),
                 Screen::Cabinet(k) => self.cabinets[k as usize].music(),
             };
@@ -362,6 +368,10 @@ impl Arcade {
                 self.reef.show(self.mouse);
                 "Reef Sweep"
             }
+            Screen::Pinball => {
+                self.pinball.show(self.mouse);
+                "Pinball"
+            }
             Screen::Prism => {
                 self.prism.show(self.mouse);
                 "Prism Break"
@@ -383,7 +393,7 @@ impl Arcade {
         self.sync_music();
         self.window.request_redraw();
     }
-    const GAMES: [Screen; 10] = [
+    const GAMES: [Screen; 11] = [
         Screen::Solitaire,
         Screen::Shooter,
         Screen::Climb,
@@ -394,6 +404,7 @@ impl Arcade {
         Screen::Cabinet(cabinets::Kind::Ferry),
         Screen::Cabinet(cabinets::Kind::Coil),
         Screen::Reef,
+        Screen::Pinball,
     ];
     // Consume the waking input so a tap on the demo cannot launch a game.
     fn wake_launcher(&mut self) -> bool {
@@ -435,6 +446,7 @@ impl Arcade {
             Screen::Climb => self.climb.pointer(p),
             Screen::Crossing => self.crossing.pointer(p),
             Screen::Reef => self.reef.pointer(p),
+            Screen::Pinball => self.pinball.mouse = p,
             Screen::Prism => self.prism.pointer(p),
             Screen::Cabinet(k) => self.cabinets[k as usize].pointer(p),
         }
@@ -534,6 +546,7 @@ impl Arcade {
                 self.switch(Screen::Launcher)
             }
             Screen::Reef if down && self.reef.click(right) => self.switch(Screen::Launcher),
+            Screen::Pinball if self.pinball.click(right, down) => self.switch(Screen::Launcher),
             Screen::Prism if !right && down && self.prism.click() => self.switch(Screen::Launcher),
             Screen::Crossing if !right && down && self.crossing.click() => {
                 self.switch(Screen::Launcher)
@@ -647,6 +660,12 @@ impl Arcade {
                 }
             }
             Screen::Reef if down && self.reef.key(code) => self.switch(Screen::Launcher),
+            Screen::Pinball if self.pinball.board.visible() => {
+                if down {
+                    self.pinball.board.key(code, &logical);
+                }
+            }
+            Screen::Pinball if self.pinball.key(code, down) => self.switch(Screen::Launcher),
             Screen::Prism if self.prism.board.visible() => {
                 if down {
                     self.prism.board.key(code, &logical);
@@ -686,6 +705,7 @@ impl Arcade {
             Screen::Climb if self.climb.board.visible() => "scores",
             Screen::Crossing if self.crossing.board.visible() => "scores",
             Screen::Reef if self.reef.scores_visible() => "scores",
+            Screen::Pinball if self.pinball.board.visible() => "scores",
             Screen::Prism if self.prism.board.visible() => "scores",
             Screen::Cabinet(k) if self.cabinets[k as usize].scores_visible() => "scores",
             Screen::Solitaire | Screen::Reef if self.paused() => "board-paused",
@@ -695,6 +715,8 @@ impl Arcade {
             Screen::Shooter => "shooter",
             Screen::Climb => "climb",
             Screen::Crossing => "crossing",
+            Screen::Pinball if self.pinball.menu => "tables",
+            Screen::Pinball => "pinball",
             Screen::Prism => "prism",
             Screen::Cabinet(Kind::Volt) => "volt",
             Screen::Cabinet(Kind::Quarry | Kind::Ferry) => "flight",
@@ -825,6 +847,10 @@ impl Arcade {
                 (c.render(&self.gpu, w, h), c.interactive())
             }
             Screen::Reef => (self.reef.render(&self.gpu, w, h), self.reef.interactive()),
+            Screen::Pinball => (
+                self.pinball.render(&self.gpu, w, h),
+                self.pinball.interactive(),
+            ),
             Screen::Prism => (self.prism.render(&self.gpu, w, h), self.prism.interactive()),
             Screen::Crossing => (
                 self.crossing.render(&self.gpu, w, h),
@@ -933,6 +959,7 @@ impl Arcade {
             }
             Screen::Cabinet(k) => (self.cabinets[k as usize].tick(dt, self.audio.as_ref()), 12),
             Screen::Reef => (self.reef.tick(dt, self.audio.as_ref()), 32),
+            Screen::Pinball => (self.pinball.tick(dt, self.audio.as_ref()), 8),
             Screen::Prism => (self.prism.tick(dt, self.audio.as_ref()), 8),
             Screen::Crossing => (self.crossing.tick(dt, self.audio.as_ref()), 12),
             Screen::Climb => (self.climb.tick(dt, self.audio.as_ref()), 12),
@@ -1093,6 +1120,9 @@ impl ApplicationHandler<Ready> for App {
                 if !focus && t.screen == Screen::Reef {
                     t.reef.pause();
                 }
+                if !focus && t.screen == Screen::Pinball {
+                    t.pinball.pause();
+                }
                 if !focus && t.screen == Screen::Prism {
                     t.prism.focus_lost();
                 }
@@ -1172,6 +1202,7 @@ impl ApplicationHandler<Ready> for App {
             arcade.patrol.persist(true);
             arcade.climb.persist();
             arcade.crossing.persist();
+            arcade.pinball.persist();
             arcade.prism.persist();
             arcade.reef.persist();
             for game in &mut arcade.cabinets {
@@ -1204,6 +1235,7 @@ impl ApplicationHandler<Ready> for App {
             t.patrol.persist(false);
             t.climb.persist();
             t.crossing.persist();
+            t.pinball.persist();
             t.prism.persist();
             t.reef.persist();
             for game in &mut t.cabinets {
@@ -1289,6 +1321,11 @@ fn preview(file: &str, args: &[String]) {
             let seconds = args.get(2).and_then(|s| s.parse().ok());
             cabinets::Cabinet::preview(kind, stage, seconds).render(&gpu, 1200, 800)
         }
+        Some("pinball") => pinball::Pinball::preview(
+            args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0),
+            args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0.),
+        )
+        .render(&gpu, 1200, 800),
         Some(mode @ ("prism" | "breakout" | "shield")) => {
             let stage = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
             let seconds = args.get(2).and_then(|s| s.parse().ok());
@@ -1372,6 +1409,7 @@ fn main() {
             "--ferry" => app.screen = Screen::Cabinet(cabinets::Kind::Ferry),
             "--cargo" | "--coil" => app.screen = Screen::Cabinet(cabinets::Kind::Coil),
             "--solitaire" => app.screen = Screen::Solitaire,
+            "--pinball" => app.screen = Screen::Pinball,
             "--prism" | "--breakout" => app.screen = Screen::Prism,
             "--volt" => app.screen = Screen::Cabinet(cabinets::Kind::Volt),
             "--crossing" => app.screen = Screen::Crossing,

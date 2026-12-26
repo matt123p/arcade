@@ -12,6 +12,8 @@ const layouts = {
   climb: [['Jump', 'Space']],
   crossing: [['Start', 'Space']],
   volt: [['Right', 'Space'], ['Left', 'KeyZ'], ['Pulse', 'KeyC']],
+  tables: [['Choose', 'Space']],
+  pinball: [['Launch', 'Space'], ['Left', 'ShiftLeft'], ['Right', 'ShiftRight']],
   prism: [['Serve', 'Space']],
   flight: [['Fire', 'Space']],
   coil: [['Boost', 'Space']],
@@ -128,10 +130,11 @@ export function installControls(canvas, setInputDevices) {
     const start = ['paused','board-paused'].includes(mode) ? 'KeyP' :
       mode === 'launcher' ? 'Enter' : 'Escape';
     // Standard gamepad order: A/B/X/Y, shoulders, triggers, Select, Start.
-    const hasScores = ['shooter', 'climb', 'crossing', 'prism', 'volt', 'flight', 'coil', 'cards'].includes(mode);
+    const hasScores = ['shooter', 'climb', 'crossing', 'prism', 'pinball', 'tables', 'volt', 'flight', 'coil', 'cards'].includes(mode);
     const select = hasScores ? 'KeyL' : undefined;
     mapping = [codes[0], 'Escape', codes[1], codes[2], codes[1], codes[0],
       codes[1], codes[0], select, start];
+    if (mode === 'pinball') mapping[5] = mapping[7] = codes[2];
     buttons.forEach((button, i) => {
       // Puddle Dash uses the on-canvas Start button and only needs movement during play.
       button.hidden = !codes[i] || (mode === 'crossing' && i === 0);

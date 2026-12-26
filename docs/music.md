@@ -13,6 +13,7 @@ the original recordings, including alternate arrangements. Times are rounded for
 | Reef Sweep | [Bossa Antigua](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700069) | Kevin MacLeod’s relaxed guitar and bass accompany the puzzle. The track repeats after about 4:41. |
 | Acorn Ascent | [Pleasant Creek](https://opengameart.org/content/pleasant-creek) | The bright woodland theme links the eight stages. Its 101.54 s loop continues through each rescue. |
 | Puddle Dash | [Flowerbed Fields](https://opengameart.org/content/flowerbed-fields-loop) | A cheerful chiptune keeps a steady pulse across road, railway and river. The 105.93 s loop continues between frogs. |
+| Pinball | Existing arcade tracks | The selector plays Darkness Road. In table order the cabinets use Pure Raceway, Bossa Antigua, Hitman, Pleasant Creek, Snowland Town, Adrift Among Infinite Stars, Neon Underworld, Techno DRIVE!!!, Cold Funk and Darkness Road. See the corresponding tracks on this page for artist and licence details. |
 | Prism Break | [Darkness Road](https://opengameart.org/content/darkness-roadremake) | Both versions loop for 88 bars. At 600 units per second the music switches from 120 to 135 BPM on the next downbeat. A new serve or game over brings back the regular version on the next downbeat. |
 
 ## Pick a soundtrack

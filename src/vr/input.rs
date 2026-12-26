@@ -261,8 +261,8 @@ mod tests {
         for left in [false, true] {
             let origin = vec3(if left { -0.22 } else { 0.22 }, -0.1, -0.15);
             for i in 0..crate::Arcade::GAMES.len() {
-                let x = 138. + 231. * (i % 5) as f32;
-                let y = 264. + 248. * (i / 5) as f32;
+                let tile = crate::launcher::tile(i);
+                let (x, y) = (tile.x, tile.y + 110.);
                 let target = vec3((x - 600.) * 0.0016, -0.13 - (y - 400.) * 0.0016, -1.65);
                 let p = layout.hit(origin, (target - origin).normalize()).unwrap().0;
                 let other = Some(vec2(50., 60.));

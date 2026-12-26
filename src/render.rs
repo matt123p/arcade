@@ -48,6 +48,7 @@ const VERTEX_BUFFER_BYTES: u64 = 12_000_000;
 #[derive(Default)]
 pub struct Layers {
     pub has_relief: bool,
+    pub pinball: bool,
     pub transition: [f32; 2],
     // Draw ranges are contiguous in submission order.
     overlay: Option<usize>,
@@ -60,6 +61,8 @@ pub struct Layers {
 pub struct Scene {
     pub layers: Layers,
     vertices: Vec<Vertex>,
+    level_depth: bool,
+    playfield_lights: Vec<[Vertex; 4]>,
     extent: Vec2,
     theme: Theme,
     back_time: Option<f32>,
@@ -77,6 +80,8 @@ impl Scene {
         let mut s = Self {
             layers: Default::default(),
             vertices: Vec::with_capacity(32000),
+            level_depth: false,
+            playfield_lights: vec![],
             extent: extent(w, h),
             theme,
             back_time,
@@ -116,7 +121,14 @@ impl Scene {
     }
 
     fn quad(&mut self, [a, b, c, d]: [Vertex; 4]) {
-        self.vertices.extend([a, b, c, a, c, d]);
+        // The shared pipeline writes depth even in the transparent
+        // corners of a glow. Draw playfield lights after the solid parts
+        // so a flashing sling or shield cannot cut holes in a flipper.
+        if self.level_depth && self.layers.overlay.is_none() && matches!(a.kind, -9 | -32) {
+            self.playfield_lights.push([a, b, c, d]);
+        } else {
+            self.vertices.extend([a, b, c, a, c, d]);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -133,15 +145,29 @@ impl Scene {
         let vs = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|f| {
             let v = xy + size * (f - 0.5);
             let pos = vec3(v.x, (v.y + z * TILT.sin()) / TILT.cos(), z);
-            self.vertex(pos, uv0 + f * (uv1 - uv0), color, kind)
+            let mut vertex = self.vertex(pos, uv0 + f * (uv1 - uv0), color, kind);
+            // On a level playfield, decals and lamps must use the same
+            // depth convention as the solid meshes, even at the apron.
+            if self.level_depth {
+                vertex.position[2] = 0.5 - z / 3000.;
+            }
+            vertex
         });
         self.quad(vs);
     }
 
     pub fn arcade(w: u32, h: u32, circuit: bool) -> Self {
+        Self::arcade_scene(w, h, circuit, false)
+    }
+    pub fn pinball(w: u32, h: u32) -> Self {
+        Self::arcade_scene(w, h, true, true)
+    }
+    fn arcade_scene(w: u32, h: u32, circuit: bool, level_depth: bool) -> Self {
         let mut s = Self {
             layers: Default::default(),
             vertices: Vec::with_capacity(64000),
+            level_depth,
+            playfield_lights: vec![],
             extent: extent(w, h),
             theme: Theme::Night,
             back_time: None,
@@ -311,6 +337,11 @@ impl Scene {
 
     pub fn controls(&mut self, front: bool) {
         if front {
+            self.playfield_lights
+                .sort_by(|a, b| b[0].position[2].total_cmp(&a[0].position[2]));
+            for [a, b, c, d] in self.playfield_lights.drain(..) {
+                self.vertices.extend([a, b, c, a, c, d]);
+            }
             self.layers.overlay = Some(self.vertices.len());
         }
         self.flat(

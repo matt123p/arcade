@@ -1,8 +1,8 @@
 # Tiny Arcade
 
-**10 games · Windows, Linux & macOS · Web browsers · Seated VR on Windows & Linux**
+**11 games · Windows, Linux & macOS · Web browsers · Seated VR on Windows & Linux**
 
-Blast through asteroid belts in [Comet Quarry](#comet-quarry), dodge trains in [Puddle Dash](#puddle-dash) or settle in for a hand of [Solitaire](#tiny-arcade-solitaire). Tiny Arcade brings eight arcade games, a reef full of mines and a deck of animated cards together in one free, open-source collection.
+Flip through ten tables in [Pinball](#pinball), blast through asteroid belts in [Comet Quarry](#comet-quarry), dodge trains in [Puddle Dash](#puddle-dash) or settle in for a hand of [Solitaire](#tiny-arcade-solitaire). Tiny Arcade brings nine arcade games, a reef full of mines and a deck of animated cards together in one free, open-source collection.
 
 **[Play now in your browser](https://matt123p.github.io/tiny-arcade/)** · [Build the desktop app](#build-and-run) · [Set up VR](#seated-vr-on-windows-and-linux)
 
@@ -10,7 +10,7 @@ Blast through asteroid belts in [Comet Quarry](#comet-quarry), dodge trains in [
 
 - **Play anywhere.** Jump straight in on a phone, tablet or computer with no install. The desktop app works offline, soundtrack included.
 - **Step inside the arcade.** In VR, play Solitaire at a desk overlooking the water or climb through eight changing landscapes in Acorn Ascent. Use motion controllers or stick with your gamepad.
-- **Make the top ten.** Chase a new personal best across eight arcade games, then put your three initials on the local high-score table.
+- **Make the top ten.** Chase a new personal best across nine arcade games, then put your three initials on the local high-score table.
 - **Play your way.** Grab a controller, use a keyboard and mouse or tap the on-screen joystick. Switch games mid-deal and Solitaire will keep your place.
 
 ## Getting started
@@ -60,19 +60,20 @@ cargo run --release --locked -- --vr
 Sit facing forward. Press **F8** to recenter at any time. Keep the desktop mirror in focus. You can use motion controllers, a mouse, a keyboard or a gamepad. If OpenXR setup fails, the console explains why and the game opens in desktop mode.
 
 - **Nova Patrol, Volt Vixen, Prism Break, Comet Quarry and Ember Ferry** float in themed environments. The music pans as you turn your head, and its volume drives the glow around the playfield.
+- **Pinball** puts an inclined cabinet in front of you with a raised scoreboard, metal rails, a spring plunger and solid flippers. Select a table with the right trigger. Press A or squeeze a trigger to launch, then use each trigger for its own side.
 - **Solitaire and Reef Sweep** sit on a tilted board on a wooden desk overlooking a lake. Watch clouds drift and birds fly past the windows as the water ripples below. A brief shower passes through about every 20 minutes.
 - **Orchard Coil** floats in a summer garden. Only the fenced playing grid appears on the board, with the trees and flowers around you.
 - **Acorn Ascent** changes the surrounding landscape with each of its eight levels, from Pine Switchbacks to Canopy Crown.
 
-Game pieces and obstacles sit on the same plane. In Orchard Coil, the caterpillar’s rounded segments and the bevelled stones rise from the same grid, so you can judge collisions even when you lean to the side. Menus open in front of the playfield. Point at the floating controls and squeeze the right trigger to select one. Look for the four gold squares to return to the launcher. Prism Break keeps them on its separate right panel. The desktop mirror keeps the original mouse layout.
+In Orchard Coil, the caterpillar’s rounded segments and the bevelled stones rise from the same grid, so you can judge collisions even when you lean to the side. Menus open in front of the playfield. Point at the floating controls and squeeze the right trigger to select one. Look for the four gold squares to return to the launcher. Prism Break keeps them on its separate right panel. The desktop mirror keeps the original mouse layout.
 
-Add a game flag such as `--vr --reef` to start directly. To inspect a single view without a headset, use `cargo run --locked -- --preview room.png --vr patrol`. Replace `patrol` with `volt`, `prism`, `quarry`, `ferry`, `solitaire`, `reef`, `climb` or `coil`.
+Add a game flag such as `--vr --reef` to start directly. To inspect a single view without a headset, use `cargo run --locked -- --preview room.png --vr patrol`. Replace `patrol` with `volt`, `prism`, `pinball 4 2.6`, `quarry`, `ferry`, `solitaire`, `reef`, `climb` or `coil`.
 
 To preview a specific Acorn Ascent level, run `cargo run --locked -- --preview falls.png --vr ascent 3`. Use `--vr-left` or `--vr-right` in place of `--vr` in preview commands to inspect the two eye views.
 
 ### VR high scores
 
-Turn around in any VR room to see ten local score tables in two rows of five, in launcher order. Point either controller at a table and squeeze and release its trigger. The table moves closer and the others dim. Click it again to put it back, or select another visible table. Solitaire shows the current draw mode once opened, and Reef Sweep shows the selected difficulty. Looking at scores does not pause play.
+Turn around in any VR room to see eleven local score tables in two rows, in launcher order. Point either controller at a table and squeeze and release its trigger. The table moves closer and the others dim. Click it again to put it back, or select another visible table. Solitaire shows the current draw mode once opened, and Reef Sweep shows the selected difficulty. Pinball shows the selected table. Looking at scores does not pause play.
 
 ### VR motion controllers
 
@@ -244,6 +245,21 @@ Press **Space** to start. Steer the centipede with the **arrow keys**, **WASD** 
 Eat eight fruits to clear the garden. Each fruit earns 100 points and grows the centipede by one segment. A golden pear appears for five seconds after the third and sixth fruits. Catch it for 400 bonus points and an extra segment. Avoid the fence, rocks and your own tail. Five garden layouts cycle as you speed up.
 
 All three games start with three lives and pay 500 points per remaining life for clearing a stage. **P** pauses or resumes, **R** restarts while paused, **L** opens the scores, and **Esc** pauses during play. Press it again to return to the launcher.
+
+## Pinball
+
+![Pinball table selection](docs/PinballTables.png)
+
+Choose one of [ten tables](docs/Pinball.md#the-lineup) with the arrow keys and Enter, a controller or a tap. Each table keeps its own top ten. Play three balls and aim for the unlit bumpers. Completing the set pays 5,000 points and triples bumper and portal points for 12 seconds. Shoot through the glowing star at the top for another 10,000. Chain hits less than 1.6 seconds apart for up to 5×.
+
+- **Start three-ball multiball** by completing the challenge printed below the flippers or shooting the lit star lane. Try the Speedway flyover, the two reef tunnels or the vault behind the saloon doors. Each regular ball can split once. Keep at least one ball alive to continue.
+- Hit both star posts for a seven-second ball save. Starfold and Thunder Lab award **Fireball** instead, letting you shoot straight through the bumpers for extra points.
+- Time the launch with the rising power bar. Press **Space**, **A** on a controller or tap the table. The first drain within four seconds gets a free relaunch.
+- Flip with the **left and right Shift keys**, **arrow keys**, **controller triggers** or the corresponding side of the screen. Upper flippers follow their side. Hold a flipper up to cradle a slow ball, then let it roll towards the tip before flipping again.
+- **P** pauses, **L** shows scores and **M** toggles effects. Press **T** before a launch or while paused to choose a different table and end the current run. Scores are stored in `pinball-1-scores.txt` through `pinball-10-scores.txt`.
+- Launch straight into the selector with `cargo run --release --locked -- --pinball`. Add `--vr` for the seated cabinet.
+
+![Lantern Grove from the side in VR](docs/PinballVR.png)
 
 ## Prism Break
 

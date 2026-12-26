@@ -21,6 +21,7 @@ impl Arcade {
             Screen::Climb => self.climb.quit(),
             Screen::Crossing => self.crossing.quit(),
             Screen::Shooter => self.patrol.quit(),
+            Screen::Pinball => self.pinball.quit(),
             Screen::Prism => self.prism.quit(),
             Screen::Reef => self.reef.quit(),
             Screen::Cabinet(k) => self.cabinets[k as usize].quit(),

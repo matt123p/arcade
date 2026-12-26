@@ -18,7 +18,7 @@ struct Camera {
     slopes: vec4f,
     params: vec4f, // Room, seconds, audio envelope, sRGB target
     panels3d:Layout,
-    scores:array<vec4f,10>,
+    scores:array<vec4f,11>,
     score_cursor:vec4f,
 }
 @group(0) @binding(0) var<uniform> cam: Camera;
@@ -561,7 +561,7 @@ fn score_wall(o:vec3f,d:vec3f)->vec4f {
     var depth=1e6;
     var index=-1;
     var uv=vec2f(0.);
-    for(var i=0;i<10;i++){
+    for(var i=0;i<11;i++){
         let card=cam.scores[i];
         let t=(card.z-o.z)/d.z;
         if card.w<=0. || t<=0. || t>=depth {continue;}
@@ -574,8 +574,8 @@ fn score_wall(o:vec3f,d:vec3f)->vec4f {
     if index<0 {return vec4f(0.);}
     let cursor=cam.score_cursor;
     let hot=i32(cursor.z)==index+1;
-    let cell=vec2f(f32(index%5),f32(index/5));
-    let st=(cell+clamp(uv,vec2f(.002),vec2f(.998)))/vec2f(5,2);
+    let cell=vec2f(f32(index%6),f32(index/6));
+    let st=(cell+clamp(uv,vec2f(.002),vec2f(.998)))/vec2f(6,2);
     var color=textureSampleLevel(standings,linear,st,0.).rgb;
     let edge=min(uv,1.-uv)*vec2f(480,600);
     let border=1.-smoothstep(3.,6.,min(edge.x,edge.y));
@@ -586,6 +586,47 @@ fn score_wall(o:vec3f,d:vec3f)->vec4f {
         let r=length((uv-cursor.xy)*vec2f(480,600));
         color=mix(color,vec3f(.05,.08,.16),1.-smoothstep(10.,14.,r));
         color=mix(color,vec3f(1.,.86,.39),1.-smoothstep(2.,4.,min(r,abs(r-9.))));
+    }
+    return vec4f(color,1.);
+}
+// Slab intersection in cabinet coordinates. The inclined playfield is z=0.
+fn cabinetBox(o:vec3f,d:vec3f,c:vec3f,r:vec3f)->f32{
+    let a=(c-o-r)/d;
+    let b=(c-o+r)/d;
+    let lo=min(a,b);
+    let hi=max(a,b);
+    let depth=max(lo.x,max(lo.y,lo.z));
+    return select(1e6,depth,depth>0. && depth<=min(hi.x,min(hi.y,hi.z)));
+}
+fn pinball(o:vec3f,d:vec3f)->vec4f {
+    let body=cabinetBox(o,d,vec3f(600,400,-86),vec3f(234,394,86));
+    let head=cabinetBox(o,d,vec3f(600,-34,121),vec3f(240,46,149));
+    var front=1e6;
+    var post=1e6;
+    for(var i=0;i<2;i++){
+        let x=select(362.,838.,i==1);
+        front=min(front,cabinetBox(o,d,vec3f(x,401,-49),vec3f(9,396,81)));
+        for(var j=0;j<2;j++){
+            post=min(post,cabinetBox(o,d,vec3f(x,select(60.,740.,j==1),-355),vec3f(13,13,292)));
+        }
+    }
+    let t=min(min(front,post),min(body,head));
+    if t>=1e6{return vec4f(0);}
+    let p=o+t*d;
+    var color=vec3f(.055,.074,.136);
+    if t==head {
+        let q=vec2f(p.x-600.,p.z-136.);
+        if p.y>11.9 && abs(q.x)<222. && abs(q.y)<119. {
+            color=surface(vec2f(184.,195.)+q*vec2f(.695,-.68));
+        } else if abs(abs(q.y)-124.)<2. {color=vec3f(.95,.5,.14);}
+    } else if t==body && p.z>-.1 {
+        color=surface(p.xy);
+    } else if t==front || t==post {
+        let a=abs(abs(p.x-600.)-238.);
+        color=vec3f(.18,.24,.33)+.6*exp(-.23*a);
+        if p.z>30. && a<2. {color=vec3f(.24,.93,1.);}
+    } else if abs(p.z+48.)<5. || abs(p.z+72.)<2. {
+        color=vec3f(.97,.31,.39);
     }
     return vec4f(color,1.);
 }
@@ -607,6 +648,12 @@ fn scene(d:vec3f,cleared:bool)->vec3f {
     let hit=d*depth-delta;
     let pixels=1200./l.center.w;
     let p=vec2f(600,400)+vec2f(hit.x,dot(hit,down))*pixels;
+    if l.cursor.w>0. {
+        let origin=vec3f(600,400,0)-vec3f(delta.x,dot(delta,down),dot(delta,normal))*pixels;
+        let table=pinball(origin,vec3f(d.x,dot(d,down),facing));
+        if table.a>0. {return table.rgb;}
+        return arcade(o,d,id);
+    }
     let border=abs(p-l.body.xy-.5*l.body.zw)-.5*l.body.zw;
     let edge=max(border.x,border.y);
     let popup=l.panels[0].source;

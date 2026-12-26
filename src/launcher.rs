@@ -86,18 +86,24 @@ fn arcade_mark(c: &mut Canvas, center: Vec2, scale: f32) {
 const TILE_W: f32 = 210.;
 const TILE_H: f32 = 220.;
 const SCALE: f32 = TILE_W / 484.;
-fn tile(i: usize) -> Vec2 {
+fn tile_scale(i: usize) -> f32 {
+    if i < 5 { 1. } else { 0.84 }
+}
+pub(crate) fn tile(i: usize) -> Vec2 {
+    if i >= 5 {
+        return vec2(115. + 194. * (i - 5) as f32, 402.);
+    }
     vec2(138. + 231. * (i % 5) as f32, 154. + 248. * (i / 5) as f32)
 }
 
 pub fn other_row(i: usize) -> usize {
-    (i + 5) % crate::Arcade::GAMES.len()
+    if i < 5 { i + 5 } else { (i - 5).min(4) }
 }
 
 pub fn choice(pos: Vec2) -> Option<usize> {
     (0..crate::Arcade::GAMES.len()).find(|&i| {
         let p = tile(i);
-        hit(pos, p.x, p.y + TILE_H * 0.5, TILE_W, TILE_H)
+        hit(pos, p.x, p.y + TILE_H * 0.5, TILE_W * tile_scale(i), TILE_H)
     })
 }
 
@@ -236,9 +242,14 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>, vr: Opt
     cabinet(&mut c, 1049., 655., MINT, 0x236ba2);
     for i in 0..crate::Arcade::GAMES.len() {
         let Vec2 { x, y } = tile(i);
+        c.t = base
+            .pre_translate(x, 0.)
+            .pre_scale(tile_scale(i), 1.)
+            .pre_translate(-x, 0.);
+        highlights.t = c.t;
         let edge = [
             MINT, 0xff96dd, 0xb8ef85, 0x79ccff, 0xff887e, 0x68eaff, 0xc5a1ff, 0xffad64, 0xbfef67,
-            0x65ffe6,
+            0x65ffe6, 0xffcc56,
         ][i];
         let frame = rounded(x - TILE_W / 2., y, TILE_W, TILE_H, 18.);
         c.fill(
@@ -257,6 +268,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>, vr: Opt
             [0x1c0c2d, 0x4f173d, 0x270c2b],
             [0x76d9de, 0xffed9e, 0x77b548],
             [0x138b98, 0x0a4d70, 0x112344],
+            [0x141135, 0x762955, 0xff644c],
         ][i];
         c.gradient(
             &frame,
@@ -358,6 +370,8 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>, vr: Opt
                 );
             }
             c.line(&[(x - 229., 517.), (x + 229., 517.)], 5., 0xff632a, 255);
+        } else if i == 10 {
+            crate::pinball::marquee(&mut c, x);
         } else if i == 9 {
             crate::reef::marquee(&mut c, f, x);
         } else {
@@ -374,7 +388,9 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>, vr: Opt
             0x1b1839,
             255,
         );
-        let title = if i == 9 {
+        let title = if i == 10 {
+            "Pinball"
+        } else if i == 9 {
             "Reef Sweep"
         } else if i < 6 {
             [
@@ -400,6 +416,7 @@ pub fn draw(gpu: &crate::Gpu, music: Settings, fullscreen: Option<bool>, vr: Opt
             "RESCUE FLIGHT",
             "GARDEN SNAKE",
             "MINE PUZZLE",
+            "TEN TABLES",
         ][i];
         c.text(&f.sans, genre, x, y + 202., 12., edge, 1.4);
         c.stroke(&frame, 1.8, 0x716794, 255);
@@ -576,7 +593,10 @@ fn bubbles(s: &mut Scene, x: f32, t: f32) {
 pub fn scene(w: u32, h: u32, t: f32, selected: usize) -> Scene {
     let mut scene = Scene::arcade(w, h, false);
     let center = tile(selected) + vec2(0., TILE_H * 0.5);
-    scene.circuit_piece(center, vec2(TILE_W + 8., TILE_H + 8.));
+    scene.circuit_piece(
+        center,
+        vec2(TILE_W * tile_scale(selected) + 8., TILE_H + 8.),
+    );
     twinkle(&mut scene, t);
     cabinet_lights(&mut scene, t);
     for i in 0..crate::Arcade::GAMES.len() {
@@ -586,7 +606,7 @@ pub fn scene(w: u32, h: u32, t: f32, selected: usize) -> Scene {
             2..=3 | 5 | 6 => 0.92,
             _ => 1.,
         };
-        scene.thumbnail(vec2(x, y + 76.), scale, |s| match i {
+        scene.thumbnail(vec2(x, y + 76.), scale * tile_scale(i), |s| match i {
             0 => {
                 for (i, (dx, dy)) in [(-80., -27.), (-20., -56.), (32., -46.), (80., -22.)]
                     .into_iter()
@@ -606,6 +626,7 @@ pub fn scene(w: u32, h: u32, t: f32, selected: usize) -> Scene {
             3 => crate::crossing::attract(s, x, t),
             4 => crate::cabinets::volt::attract(s, x, t),
             9 => bubbles(s, x, t),
+            10 => sparkle(s, vec2(x + 28., 343.), 15., PAPER, t * 4.),
             5 => crate::prism::attract(s, x, t),
             _ => crate::cabinets::attract(s, crate::cabinets::Kind::ALL[i - 6], x, t),
         });
@@ -635,7 +656,7 @@ mod tests {
             let tile = super::tile(i);
             for x in [-103., 0., 103.] {
                 for y in [3., 110., 217.] {
-                    let p = tile + vec2(x, y);
+                    let p = tile + vec2(x * super::tile_scale(i), y);
                     assert_eq!(super::choice(p), Some(i));
                     assert!(super::music_button(p).is_none());
                     assert!(!super::fullscreen_button(p));

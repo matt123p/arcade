@@ -21,7 +21,7 @@ struct Varying {
     if kind == -35 && relief.w>0. {
         // Only local surface height contributes to stereo. The footprint
         // stays fixed at height zero regardless of the model's draw order.
-        let h=min(uv.x,16.)*.001;
+        let h=min(uv.x,select(16.,48.,relief.z==1.))*.001;
         xy+=(relief.xy+pos.xy*relief.z)*h/max(.1,relief.w-h);
     }
     return Varying(vec4f(xy,pos.z,1.),uv,tint,kind);

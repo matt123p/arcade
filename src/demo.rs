@@ -57,6 +57,7 @@ impl Attract {
 }
 
 enum Game {
+    Pinball(crate::pinball::Pinball),
     Prism(Prism),
     Reef(Reef),
     Shooter(Patrol),
@@ -69,6 +70,9 @@ enum Game {
 // Start each excerpt after the serve, countdown or opening deal.
 const ROTATION: &[(&str, u32, fn() -> Game)] = &[
     ("Prism Break", 8, || Game::Prism(Prism::demo())),
+    ("Pinball", 12, || {
+        Game::Pinball(crate::pinball::Pinball::demo())
+    }),
     ("Volt Vixen", 24, || {
         Game::Cabinet(Cabinet::demo(Kind::Volt, 2))
     }),
@@ -127,6 +131,7 @@ impl Demo {
     }
     pub(crate) fn play(&mut self) {
         match &mut self.game {
+            Game::Pinball(g) => g.demo_step(),
             Game::Prism(g) => g.demo_step(),
             Game::Reef(g) => g.demo_step(self.tick),
             Game::Shooter(g) => g.demo_step(self.tick),
@@ -145,6 +150,7 @@ impl Demo {
     }
     fn table_visible(&self) -> bool {
         match &self.game {
+            Game::Pinball(g) => g.board.visible(),
             Game::Prism(g) => g.board.visible(),
             Game::Reef(g) => g.scores_visible(),
             Game::Shooter(g) => g.board.visible(),
@@ -156,6 +162,7 @@ impl Demo {
     }
     fn show_scores(&mut self) {
         match &mut self.game {
+            Game::Pinball(g) => g.board.open(),
             Game::Prism(g) => g.board.open(),
             Game::Reef(g) => g.scores().open(),
             Game::Shooter(g) => g.board.open(),
@@ -189,6 +196,7 @@ impl Demo {
     }
     pub(crate) fn gameplay(&mut self, gpu: &mut Gpu, w: u32, h: u32) -> Scene {
         match &mut self.game {
+            Game::Pinball(g) => g.render(gpu, w, h),
             Game::Prism(g) => g.render(gpu, w, h),
             Game::Reef(g) => g.render(gpu, w, h),
             Game::Shooter(g) => g.render(gpu, w, h),

@@ -1,0 +1,310 @@
+use super::*;
+use crate::{
+    launcher::PAPER,
+    model::{color, ring, tint},
+};
+use game::{LANES, PORTS, R};
+use std::f32::consts::{PI, TAU};
+const ORIGIN: Vec2 = vec2(380., 17.);
+const DARK: u32 = 0x10122c;
+// Each vertex has a physical height in millimetres, shared by the top-down
+// view and both perspective projections. A zero-length capsule is a cylinder.
+fn solid(s: &mut Scene, a: Vec2, b: Vec2, r: f32, h: f32, rgb: u32) {
+    let mid = (a + b) * 0.5;
+    let angle = (b - a).to_angle();
+    let n = if r > 10. { 16 } else { 7 };
+    let point = |i: usize| {
+        let end = i > n;
+        let theta = angle - PI * 0.5 + (i - i / (n + 1)) as f32 * PI / n as f32;
+        (if end { a } else { b }) + Vec2::from_angle(theta) * r
+    };
+    for i in 0..2 * n + 2 {
+        let p = point(i);
+        let q = point((i + 1) % (2 * n + 2));
+        let edge = (q - p).normalize_or_zero();
+        let bright = 0.56 + 0.23 * (edge.x - edge.y);
+        let side = tint(rgb, bright, 0.04);
+        let foot = tint(rgb, 0.19, 0.);
+        let z = h * 2.;
+        s.relief_triangle(
+            [p.extend(0.), q.extend(0.), q.extend(z)],
+            [foot, foot, side],
+            [0., 0., h],
+        );
+        s.relief_triangle(
+            [p.extend(0.), p.extend(z), q.extend(z)],
+            [foot, side, side],
+            [0., h, h],
+        );
+        s.relief_triangle(
+            [mid, p, q].map(|v| v.extend(z)),
+            [
+                tint(rgb, 1., 0.08),
+                tint(rgb, 0.95, 0.),
+                tint(rgb, 0.95, 0.),
+            ],
+            [h; 3],
+        );
+    }
+}
+fn cap(s: &mut Scene, p: Vec2, r: f32, h: f32, c: u32) {
+    solid(s, p, p, r, h, c)
+}
+#[path = "hardware.rs"]
+mod hardware;
+fn chrome(s: &mut Scene, p: Vec2, lift: f32) {
+    let sample = |i: usize, j: usize| {
+        let phi = PI * i as f32 / 12.;
+        let u = Vec2::from_angle(TAU * j as f32 / 20.) * phi.sin();
+        let h = lift + R * 1.4 * (1. + phi.cos());
+        let highlight = (1. - u.distance(vec2(-0.35, -0.48)) * 2.).max(0.).powi(2);
+        let rgb = if u.y < -0.06 {
+            0xb8faff
+        } else if u.y < 0.4 {
+            0x172342
+        } else {
+            0x6693cf
+        };
+        let shine = highlight + 0.7 * u.length().powi(8);
+        (
+            (p + u * R).extend(90. + h),
+            tint(rgb, 0.64 + phi.cos() * 0.4, shine),
+            h,
+        )
+    };
+    for i in 0..12 {
+        for j in 0..20 {
+            let a = sample(i, j);
+            let b = sample(i, j + 1);
+            let c = sample(i + 1, j);
+            let d = sample(i + 1, j + 1);
+            for tri in [[a, b, c], [b, c, d]] {
+                s.relief_triangle(tri.map(|v| v.0), tri.map(|v| v.1), tri.map(|v| v.2));
+            }
+        }
+    }
+}
+pub fn field(s: &mut Scene, g: &Game) {
+    let t = &TABLES[g.id];
+    let a = t.neon;
+    let b = t.gold;
+    let beat = g.time * 5.;
+    for x in [393., 767.] {
+        for i in 0..21 {
+            let p = vec2(x, 151. + i as f32 * 24.);
+            let glow = (0.5 + 0.5 * (beat - i as f32 * 0.6).cos()).powi(3);
+            let col = if g.bonus > 0. || i % 2 == 0 { b } else { a };
+            s.light(p, 16., 1., col, glow);
+            cap(s, p, 2.8, 2., if glow > 0.75 { PAPER } else { col });
+        }
+    }
+    for (i, loc) in LANES.iter().enumerate() {
+        let p = ORIGIN + *loc;
+        let on = g.bonus > 0. && g.lane == i;
+        let col = if on { PAPER } else { t.gold };
+        ring(
+            s,
+            p,
+            Vec2::splat(16.),
+            5.,
+            color(col, if on { 1. } else { 0.43 }),
+        );
+        if on {
+            for j in 0..5 {
+                let d = Vec2::from_angle(TAU * j as f32 / 5. - PI * 0.5);
+                s.beam(p, p + 12. * d, 5., 10., PAPER);
+            }
+            s.light(p, 46., 12., b, 0.8 + 0.2 * (beat * 2.).sin());
+        } else {
+            s.beam(p - Vec2::Y * 7., p + Vec2::Y * 7., 4., 9., DARK);
+        }
+    }
+    if g.jackpot > 0. {
+        for i in 0..36 {
+            let dir = Vec2::from_angle(i as f32 * TAU / 36.);
+            let p = ORIGIN
+                + vec2(200., 433.)
+                + dir * (65. + (1.3 - g.jackpot) * (90. + (i % 3) as f32 * 24.));
+            if (390. ..768.).contains(&p.x) {
+                s.beam(p, p + dir * 6., 3., 15., if i % 2 == 0 { a } else { b });
+            }
+        }
+    }
+    if g.id == 5 {
+        for center in PORTS {
+            let p = ORIGIN + center;
+            s.light(p, 55., 1., a, 0.85);
+            for i in 0..3 {
+                let k = i as f32;
+                ring(
+                    s,
+                    p,
+                    Vec2::splat(26. - k * 6.),
+                    4.,
+                    color(if i == 1 { a } else { b }, 1.),
+                );
+                let q = p + Vec2::from_angle(beat + k * 2.1) * 26.;
+                s.light(q, 12., 5., PAPER, 1.);
+            }
+        }
+    }
+    if g.id == 7 || g.magic > 0. {
+        for i in 0..6 {
+            let angle = beat * 0.38 + i as f32 * TAU / 6.;
+            let p = ORIGIN + vec2(200., 433.) + Vec2::from_angle(angle) * 77.;
+            let dir = if g.id == 6 {
+                -Vec2::Y
+            } else {
+                Vec2::from_angle(angle + 1.57)
+            };
+            s.beam(p - dir * 6., p + dir * 6., 3., 6., b);
+            s.light(p, 25., 5., b, 0.8);
+        }
+    }
+    hardware::machines(s, g);
+    for r in &g.rails {
+        let p = ORIGIN + r.a;
+        let q = ORIGIN + r.b;
+        let col = if r.sling {
+            if r.flash > 0. { PAPER } else { b }
+        } else {
+            a
+        };
+        solid(s, p, q, r.radius + 1., 13., DARK);
+        solid(s, p, q, r.radius - 1., 15., col);
+        solid(s, p, q, 1.1, 16., PAPER);
+        if r.flash > 0. {
+            s.light((p + q) * 0.5, 99., 36., col, r.flash * 4.);
+        }
+    }
+    for (i, pop) in g.pops.iter().enumerate() {
+        let p = ORIGIN + pop.p;
+        if g.toys.power > 0. && game::toys::fire_table(g.id) {
+            ring(s, p, Vec2::splat(22.), 20., color(0xff8530, 1.));
+            s.light(p, 44., 21., 0xff5423, 0.65);
+            continue;
+        }
+        let lit = pop.lit;
+        let col = if lit { b } else { a };
+        let flash = (pop.flash * 4.).max(0.);
+        s.light(p, 62., 4., col, 0.45 + flash * 0.5);
+        cap(s, p, 27., 7., DARK);
+        cap(s, p, 23., 22., col);
+        cap(s, p, 19., 25., DARK);
+        cap(s, p, 15., 27., if lit { b } else { t.ink });
+        if lit {
+            for j in 0..4 {
+                let q = Vec2::from_angle(PI * j as f32 * 0.25) * 10.;
+                solid(s, p - q, p + q, 1.7, 28., PAPER);
+            }
+        } else {
+            for j in 0..=i {
+                let q = if i == 0 {
+                    Vec2::ZERO
+                } else {
+                    Vec2::from_angle(TAU * j as f32 / (i + 1) as f32) * 8.
+                };
+                cap(s, p + q, 3., 28., col);
+            }
+        }
+        if flash > 0. {
+            s.light(p, 55., 63., PAPER, flash);
+            for j in 0..12 {
+                let dir = Vec2::from_angle(TAU * j as f32 / 12.);
+                let v = p + dir * (69. - flash * 38.);
+                s.beam(v, v + dir * flash * 12., 2., 60., col);
+            }
+        }
+    }
+    for bat in &g.bats {
+        let r = bat.rail();
+        let p = ORIGIN + r.a;
+        let q = ORIGIN + r.b;
+        solid(s, p, q, 11., 17., a);
+        solid(s, p, q, 8., 19., PAPER);
+        solid(s, p, q, 3., 20., if g.held[bat.side] { b } else { a });
+        cap(s, p, 6., 21., DARK);
+        cap(s, p, 3., 22., b);
+    }
+    // The gate swings shut behind a serve. Only draw the section
+    // between the orbit wall and the lane divider.
+    if g.balls.iter().any(|b| b.gate) && g.phase == Phase::Live {
+        solid(
+            s,
+            ORIGIN + vec2(402., 44.),
+            ORIGIN + vec2(402., 130.),
+            3.,
+            13.,
+            0xaccbdf,
+        );
+    }
+    let pull = if g.phase == Phase::Ready {
+        g.power()
+    } else {
+        0.
+    };
+    let head = ORIGIN + vec2(421., 701.);
+    solid(
+        s,
+        head,
+        head + Vec2::Y * (40. + pull * 10.),
+        3.,
+        12.,
+        0x95a0bc,
+    );
+    for i in 0..6 {
+        let anchor = head + Vec2::Y * (4. + i as f32 * (6. + 1.5 * pull));
+        solid(
+            s,
+            anchor - vec2(7., 2.),
+            anchor + vec2(7., 2.),
+            1.5,
+            15.,
+            PAPER,
+        );
+    }
+    solid(s, head - Vec2::X * 8., head + Vec2::X * 8., 4., 17., a);
+    cap(s, ORIGIN + vec2(421., 741. + pull * 10.), 11., 18., b);
+    if g.phase == Phase::Ready {
+        let p = ORIGIN + vec2(421., 668.);
+        let q = p - Vec2::Y * (90. + 340. * g.power());
+        s.beam(p, q, 6., 22., b);
+        s.light(q, 22., 23., b, 1.);
+    }
+    if matches!(g.phase, Phase::Ready | Phase::Live) {
+        for ball in &g.balls {
+            let p = ORIGIN + ball.p;
+            let mut lift = 0.;
+            if let Some(ride) = ball.transit {
+                if g.id == 0 {
+                    lift = 4. + 16. * (PI * ride.progress).sin();
+                } else if g.id != 7 {
+                    // Chase lamps show progress while the ball is below the deck.
+                    let route = game::toys::routes(g.id)[ride.entry];
+                    for k in 0..6 {
+                        let q = ORIGIN + route.point((ride.progress - k as f32 * 0.04).max(0.));
+                        s.light(q, 21., 70., b, 0.95 - k as f32 * 0.15);
+                    }
+                    continue;
+                }
+            }
+            let fire = g.toys.power > 0. && game::toys::fire_table(g.id);
+            let trail = if fire {
+                0xff5823
+            } else {
+                [a, b, 0x9eff88][ball.slot]
+            };
+            if fire {
+                s.light(p, 44., 69., 0xff6129, 1.);
+                ring(s, p, Vec2::splat(12.), 75., color(0xffde4f, 1.));
+            }
+            if g.phase == Phase::Live {
+                for (i, &tail) in ball.trail.iter().enumerate().step_by(2) {
+                    s.light(ORIGIN + tail, 13., 68., trail, 0.49 - i as f32 * 0.03);
+                }
+            }
+            s.light(p, 22., 73., PAPER, 0.52);
+            chrome(s, p, lift);
+        }
+    }
+}

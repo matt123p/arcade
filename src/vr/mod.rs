@@ -32,7 +32,7 @@ enum Room {
 }
 fn room(screen: Screen) -> Room {
     match screen {
-        Screen::Shooter | Screen::Launcher => Room::Nova,
+        Screen::Pinball | Screen::Shooter | Screen::Launcher => Room::Nova,
         Screen::Cabinet(Kind::Volt) => Room::Volt,
         Screen::Prism => Room::Prism,
         Screen::Cabinet(Kind::Quarry) => Room::Quarry,
@@ -380,6 +380,7 @@ impl Renderer {
 
 pub fn preview(gpu: &Gpu, scene: Scene, game: &str, eye: f32) -> tiny_skia::Pixmap {
     let screen = match game {
+        "pinball" => Screen::Pinball,
         "volt" => Screen::Cabinet(Kind::Volt),
         "quarry" => Screen::Cabinet(Kind::Quarry),
         "ferry" => Screen::Cabinet(Kind::Ferry),
@@ -392,7 +393,9 @@ pub fn preview(gpu: &Gpu, scene: Scene, game: &str, eye: f32) -> tiny_skia::Pixm
         "patrol" | "battle" | "initials" | "patrol-scores" => Screen::Shooter,
         _ => Screen::Solitaire,
     };
-    let pitch = if matches!(screen, Screen::Solitaire | Screen::Reef) {
+    let pitch = if scene.layers.pinball {
+        -0.48
+    } else if matches!(screen, Screen::Solitaire | Screen::Reef) {
         -0.56
     } else {
         -0.08
@@ -497,6 +500,44 @@ mod tests {
         );
     }
 
+    #[test]
+    #[ignore = "needs a graphics adapter"]
+    fn pinball_cabinet_from_both_eyes_and_an_oblique_seat() {
+        let gpu = futures_lite::future::block_on(Gpu::new(
+            &g::Instance::default(),
+            None,
+            BOARD[0],
+            BOARD[1],
+        ));
+        let preview = Preview::new(&gpu, 1200, 800);
+        let mut game = crate::pinball::Pinball::preview(4, 2.6);
+        let mut frames = vec![];
+        for (x, yaw, name) in [
+            (-0.032, 0., "left"),
+            (0.032, 0., "right"),
+            (0.42, 0.41, "side"),
+        ] {
+            let scene = game.render(&gpu, 1200, 800);
+            assert!(scene.layers.has_relief && scene.layers.pinball && scene.fits_vertex_buffer());
+            let frame = preview.frame(
+                &gpu,
+                scene,
+                Screen::Pinball,
+                View {
+                    eye: Vec3::X * x,
+                    rotation: Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-0.48),
+                    half_height: 0.78,
+                    time: 4.,
+                    level: 0.4,
+                },
+            );
+            frame.save_png(format!("target/pin-vr-{name}.png")).unwrap();
+            frames.push(frame);
+        }
+        for two in frames.windows(2) {
+            assert!(two[0].data() != two[1].data());
+        }
+    }
     #[test]
     #[ignore = "needs a graphics adapter"]
     fn only_local_height_changes_stereo_disparity() {

@@ -72,7 +72,15 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
         "reef" => (Space, Some(KeyF)),
         _ => (Space, None),
     };
-    if pressed(South) || pressed(RightTrigger) || pressed(RightTrigger2) {
+    if mode == "pinball" {
+        if pressed(LeftTrigger) || pressed(LeftTrigger2) || pressed(West) {
+            input.keys.push(ShiftLeft);
+        }
+        if pressed(RightTrigger) || pressed(RightTrigger2) || pressed(North) {
+            input.keys.push(ShiftRight);
+        }
+    }
+    if pressed(South) || (mode != "pinball" && (pressed(RightTrigger) || pressed(RightTrigger2))) {
         if mode == "cards" {
             input.click = true;
         } else if !input.keys.contains(&main) {
@@ -96,7 +104,16 @@ fn bindings(mode: &str, stick: Vec2, pressed: impl Fn(Button) -> bool) -> Input 
     if pressed(Button::Select)
         && matches!(
             mode,
-            "shooter" | "climb" | "crossing" | "prism" | "volt" | "flight" | "coil" | "cards"
+            "shooter"
+                | "climb"
+                | "crossing"
+                | "prism"
+                | "pinball"
+                | "tables"
+                | "volt"
+                | "flight"
+                | "coil"
+                | "cards"
         )
     {
         input.keys.push(KeyL);
@@ -122,7 +139,14 @@ fn hand_bindings(mode: &str, h: crate::vr::Hands, stick_mode: &mut bool, old: &I
     let pointable = h.over_control
         || matches!(
             mode,
-            "launcher" | "about" | "paused" | "board-paused" | "scores" | "cards" | "reef"
+            "launcher"
+                | "tables"
+                | "about"
+                | "paused"
+                | "board-paused"
+                | "scores"
+                | "cards"
+                | "reef"
         );
     // Let the stick navigate without the resting hand stealing selection.
     if h.stick.length() > STICK_DEAD_ZONE {
@@ -138,7 +162,8 @@ fn hand_bindings(mode: &str, h: crate::vr::Hands, stick_mode: &mut bool, old: &I
         .filter(|_| pointable && (!*stick_mode || h.over_control) && !firing);
     let flag = mode == "reef" && pointer.is_some() && !h.over_control && h.secondary;
     let mut input = bindings(mode, h.stick, |button| match button {
-        South => h.primary || firing,
+        South => h.primary || (firing && mode != "pinball"),
+        RightTrigger => mode == "pinball" && firing,
         West => h.secondary && !(mode == "reef" && pointer.is_some()),
         North => h.extra,
         East => h.back,
@@ -366,6 +391,26 @@ mod tests {
     use Button::*;
     use KeyCode::*;
 
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[test]
+    fn pinball_uses_independent_triggers() {
+        let buttons = bindings("pinball", Vec2::ZERO, |b| {
+            matches!(b, LeftTrigger2 | RightTrigger2)
+        });
+        assert_eq!(buttons.keys, [ShiftLeft, ShiftRight]);
+        for (trigger, secondary) in [(true, false), (false, true), (true, true)] {
+            let h = crate::vr::Hands {
+                pointer: Some(vec2(600., 400.)),
+                trigger,
+                secondary,
+                ..Default::default()
+            };
+            let input = hand_bindings("pinball", h, &mut false, &Input::default());
+            assert_eq!(input.keys.contains(&ShiftLeft), secondary);
+            assert_eq!(input.keys.contains(&ShiftRight), trigger);
+            assert!(!input.click && !input.keys.contains(&Space));
+        }
+    }
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     #[test]
     fn hands_switch_between_pointing_and_game_actions() {
