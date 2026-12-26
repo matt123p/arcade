@@ -41,9 +41,16 @@ fn sprite(c: &mut Canvas, x: f32, y: f32, d: f32, rows: &[&str]) {
 fn cover(w: u32, s: u32) -> Pixmap {
     let mut c = Canvas::new(w, 1080, s);
     let sq = w == 1080;
-    let hero = w == 1920;
+    let banner = w == 3240;
+    let hero = w == 1920 || banner;
     let width = w as f32;
-    let x = if hero { 1180. } else { width / 2. };
+    let x = if banner {
+        2070.
+    } else if hero {
+        1180.
+    } else {
+        width / 2.
+    };
     let t = c.t;
     let r = if hero {
         472.
@@ -116,7 +123,7 @@ fn cover(w: u32, s: u32) -> Pixmap {
     for side in [-1., 1.] {
         if hero {
             // A distant skyline behind the foreground rooftops.
-            for j in 0..38 {
+            for j in 0..(if banner { 65 } else { 38 }) {
                 let dx = 250. + j as f32 * 29.;
                 let px = x + side * dx - 16.;
                 let h = (0.18 * dx).min(180.) + rng.f32() * 91.;
@@ -131,7 +138,13 @@ fn cover(w: u32, s: u32) -> Pixmap {
                 }
             }
         }
-        for j in 0..(if hero { 56 } else { 23 }) {
+        for j in 0..(if banner {
+            102
+        } else if hero {
+            56
+        } else {
+            23
+        }) {
             let h = if hero {
                 22. + rng.f32() * 80.
             } else {
@@ -159,7 +172,13 @@ fn cover(w: u32, s: u32) -> Pixmap {
         1080.,
         &[(0., 0x471572), (0.47, 0x200f50), (1., 0x0b0927)],
     );
-    let count = if hero { 48 } else { 24 };
+    let count = if banner {
+        84
+    } else if hero {
+        48
+    } else {
+        24
+    };
     for i in -count..=count {
         let d = i as f32;
         c.line(
@@ -258,7 +277,7 @@ fn cover(w: u32, s: u32) -> Pixmap {
             (243., 462., 10., PAPER),
             (483., 135., 11., MINT),
         ] {
-            c.star(px, py, d, col);
+            c.star(px + x - 1180., py, d, col);
         }
         return c.img;
     }
@@ -360,12 +379,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| "store/windows".into());
     if dir == Path::new("--help") || dir == Path::new("-h") {
         println!(
-            "store-art [output-directory]\nWrites two posters, two square covers, two title-free heroes and three transparent tiles. Default: store/windows"
+            "store-art [output-directory | --listings]\nDefault: Windows covers and tiles in store/windows. --listings: Snap banner and desktop store icons."
         );
         return Ok(());
     }
     if args.next().is_some() {
         return Err("Expected at most one output directory".into());
+    }
+    if dir == Path::new("--listings") {
+        let snap = Path::new("store/snap");
+        let mac = Path::new("store/mac");
+        store_media::prepare(snap)?;
+        store_media::prepare(mac)?;
+        for (file, image) in [
+            (snap.join("banner.png"), resize(&cover(3240, 1), 1920, 640)),
+            (snap.join("icon.png"), icon(4)),
+            (mac.join("icon-1024.png"), icon(8)),
+        ] {
+            let bytes = store_media::png(&image)?;
+            if bytes.len() >= 2_000_000 {
+                return Err(format!("{} exceeds 2 MB", file.display()).into());
+            }
+            std::fs::write(file, bytes)?;
+        }
+        return Ok(());
     }
     store_media::prepare(&dir)?;
     for (name, w) in [("Poster", 720), ("Box", 1080), ("Hero", 1920)] {

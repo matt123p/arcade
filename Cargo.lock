@@ -2191,6 +2191,7 @@ dependencies = [
  "glam",
  "lewton",
  "openxr",
+ "png",
  "rodio",
  "tiny-skia",
  "ttf-parser",

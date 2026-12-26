@@ -2,7 +2,7 @@
 use std::{io, path::Path};
 use tiny_skia::Pixmap;
 
-pub const NOTICE: &str = include_str!("../store/COPYRIGHT.txt");
+pub const NOTICE: &str = include_str!("../packaging/COPYRIGHT.txt");
 pub const COPYRIGHT: &str = "Copyright (c) 2026 Matt Pyne. All rights reserved. TinyARCADE Store media excluded from the software GPL.";
 
 pub fn prepare(dir: &Path) -> io::Result<()> {

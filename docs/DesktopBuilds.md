@@ -55,9 +55,9 @@ Use both `-store.msix` files for the same submission. The packages are unsigned 
 
 #### Generate Microsoft Store artwork
 
-The [licence and brand policy](../LICENSE) covers the generators and the [separate Store copyright notice](../store/COPYRIGHT.txt) covers the official media. Each generator copies the notice into its output folder and embeds copyright information in the exported files. Include `COPYRIGHT.txt` when archiving the assets. Upload only the requested media files to Partner Center.
+The [licence and brand policy](../LICENSE) covers the generators and the [separate Store copyright notice](../packaging/COPYRIGHT.txt) covers the official media. Each generator copies the notice into its output folder and embeds copyright information in the exported files. Include `COPYRIGHT.txt` when archiving the assets. Upload only the requested media files to Partner Center.
 
-Run `cargo run --locked --release --example store-art` from the repository root. The generator writes nine PNGs to [store/windows](../store/windows). Re-running replaces the matching files. To try a design in a separate folder, append `-- target/art-preview`. On Windows you can also run `.\target\release\examples\store-art.exe target/art-preview` directly after building.
+Run `cargo run --locked --release --example store-art` from the repository root. The generator writes nine PNGs to `store/windows`. Re-running replaces the matching files. To try a design in a separate folder, append `-- target/art-preview`. On Windows you can also run `.\target\release\examples\store-art.exe target/art-preview` directly after building.
 
 | Partner Center slot | PNG sizes in pixels |
 | --- | --- |
@@ -114,3 +114,16 @@ The standalone app is ad hoc signed by default. For a manual run on `main`, enab
 The Linux jobs build each Snap on a native Ubuntu 24.04 runner. To build both packages without publishing a release, run **Desktop Build** on `main` with `snap_only` selected. Both Snaps use the version from `Cargo.toml` prefixed with `v`. Download `tinyarcade-linux-amd64` and `tinyarcade-linux-arm64` from the workflow artifacts.
 
 The Snap Store name and launch command are both `tiny-arcade`. No Snap Store credentials are used during the build.
+
+## Store media
+
+Generated media stays in the ignored `store/` directory. Keep [the source notice](../packaging/COPYRIGHT.txt) with the generators. Each export includes a copy as `COPYRIGHT.txt`.
+
+### Snap Store and Mac App Store
+
+Run `.\packaging\generate-trailers.ps1 -Listings` on Windows with a graphics adapter and FFmpeg. On Linux run `cargo run --locked --release --example store-art -- --listings` followed by `TINYARCADE_PRODUCTION=1 cargo run --locked --release --features trailers -- --trailers --listings`. Both commands run from the repository root.
+
+* `store/snap` contains a 512 × 512 icon, a 1920 × 640 banner and five 1500 × 1000 screenshots. For the [Snap Store listing](https://snapcraft.io/about/listing), host the MP4 on YouTube or Vimeo and add its URL.
+* `store/mac` contains ten 2560 × 1600 [screenshots](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) and a reference copy of the 1024 × 1024 icon. The Mac build supplies the application icon. Upload the MP4 as the [app preview](https://developer.apple.com/help/app-store-connect/reference/app-information/app-preview-specifications/).
+
+Both sets use the same 30-second desktop gameplay cut with the local CC0 recording of Darkness Road. The preview PNG and English WebVTT are companion files. Only the numbered PNGs are screenshots.

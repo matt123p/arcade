@@ -191,7 +191,16 @@ fn viewpoint(game: Screen, index: usize, t: f32, u: f32) -> vr::View {
     }
 }
 
-fn export(gpu: &mut Gpu, out: &Path, is_vr: bool, proof: bool) -> Result<()> {
+#[derive(Clone, Copy, PartialEq)]
+enum Cut {
+    Gameplay,
+    Vr,
+    Listing,
+}
+
+fn export(gpu: &mut Gpu, out: &Path, cut: Cut, proof: bool) -> Result<()> {
+    let is_vr = cut == Cut::Vr;
+    let listing = cut == Cut::Listing;
     let (name, shots, secs, song, credit) = if is_vr {
         (
             "TinyARCADE-VR",
@@ -202,8 +211,16 @@ fn export(gpu: &mut Gpu, out: &Path, is_vr: bool, proof: bool) -> Result<()> {
         )
     } else {
         (
-            "TinyARCADE-Gameplay",
-            PLAY,
+            if listing {
+                "TinyARCADE-Preview"
+            } else {
+                "TinyARCADE-Gameplay"
+            },
+            if listing {
+                &PLAY[1..PLAY.len() - 1]
+            } else {
+                PLAY
+            },
             3,
             "darkness_road",
             "Darkness Road by MintoDog",
@@ -244,12 +261,34 @@ fn export(gpu: &mut Gpu, out: &Path, is_vr: bool, proof: bool) -> Result<()> {
                     "0:v",
                     "-map",
                     "1:a",
+                    "-map_metadata",
+                    "-1",
                     "-c:v",
                     "libx264",
                     "-preset",
                     "veryfast",
-                    "-crf",
-                    "16",
+                ])
+                .args(if listing {
+                    &[
+                        "-profile:v",
+                        "high",
+                        "-level:v",
+                        "4.0",
+                        "-b:v",
+                        "11M",
+                        "-minrate",
+                        "11M",
+                        "-maxrate",
+                        "11M",
+                        "-bufsize",
+                        "11M",
+                        "-x264-params",
+                        "nal-hrd=cbr",
+                    ][..]
+                } else {
+                    &["-crf", "16"]
+                })
+                .args([
                     "-pix_fmt",
                     "yuv420p",
                     "-vf",
@@ -261,7 +300,7 @@ fn export(gpu: &mut Gpu, out: &Path, is_vr: bool, proof: bool) -> Result<()> {
                     "-ar",
                     "48000",
                     "-b:a",
-                    "192k",
+                    if listing { "256k" } else { "192k" },
                     "-movflags",
                     "+faststart",
                     "-metadata",
@@ -304,7 +343,7 @@ fn export(gpu: &mut Gpu, out: &Path, is_vr: bool, proof: bool) -> Result<()> {
         if game.is_none() {
             launcher::draw(gpu, Default::default(), Some(false), Some(is_vr));
         }
-        let overlay = caption(gpu, shot, index, is_vr);
+        let overlay = caption(gpu, shot, index + usize::from(listing), is_vr);
         for n in 0..frames {
             if let Some(g) = &mut game {
                 for _ in 0..120 / FPS {
@@ -378,19 +417,66 @@ fn export(gpu: &mut Gpu, out: &Path, is_vr: bool, proof: bool) -> Result<()> {
     Ok(())
 }
 
+// Render the desktop scenes directly, without window chrome or a VR control.
+fn screenshots(gpu: &mut Gpu, dir: &Path, snap: bool) -> Result<()> {
+    let (w, h) = if snap { (1500, 1000) } else { (2560, 1600) };
+    gpu.resize_targets(w, h);
+    let order: &[usize] = if snap {
+        &[0, 4, 6, 9, 10]
+    } else {
+        &[0, 4, 6, 2, 9, 10, 8, 3, 5, 7]
+    };
+    for (position, &id) in order.iter().enumerate() {
+        let shot = &PLAY[id];
+        let scene = if shot.game == Launcher {
+            launcher::draw(gpu, Default::default(), Some(false), None);
+            launcher::scene(w, h, 1.0, 0)
+        } else {
+            let mut demo = Demo::named(shot.title);
+            for _ in 0..180 {
+                demo.play();
+            }
+            demo.gameplay(gpu, w, h)
+        };
+        let frame = gpu.screenshot(scene, w, h);
+        // Store screenshots are opaque RGB, without an alpha channel.
+        let rgb: Vec<_> = frame
+            .data()
+            .chunks_exact(4)
+            .flat_map(|p| &p[..3])
+            .copied()
+            .collect();
+        let mut bytes = Vec::new();
+        let mut encoder = png::Encoder::new(&mut bytes, w, h);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.add_text_chunk("Copyright".into(), store_media::COPYRIGHT.into())?;
+        encoder.write_header()?.write_image_data(&rgb)?;
+        let file = dir.join(format!(
+            "{:02}-{}.png",
+            position + 1,
+            shot.title.replace(' ', "-")
+        ));
+        if snap && bytes.len() >= 2_000_000 {
+            return Err(format!("{} exceeds the Snap Store limit", file.display()).into());
+        }
+        std::fs::write(file, bytes)?;
+    }
+    Ok(())
+}
+
 pub fn run(args: &[String]) -> Result<()> {
     project_root()?;
     let proof = match args {
         [] => false,
         [mode] if mode == "--proof" => true,
-        _ => return Err("Usage: --trailers [--proof]".into()),
+        [mode] if mode == "--listings" => false,
+        _ => return Err("Usage: --trailers [--proof | --listings]".into()),
     };
     let out = Path::new(if proof {
         "target/trailer-proof"
     } else {
         "target/packages/trailers"
     });
-    store_media::prepare(out)?;
     fastrand::seed(2026);
     let mut gpu = crate::block_on(Gpu::new(
         &wgpu::Instance::default(),
@@ -398,8 +484,23 @@ pub fn run(args: &[String]) -> Result<()> {
         BOARD[0],
         BOARD[1],
     ));
-    for vr in [false, true] {
-        export(&mut gpu, out, vr, proof)?;
+    if args.first().is_some_and(|a| a == "--listings") {
+        let snap = Path::new("store/snap");
+        let mac = Path::new("store/mac");
+        for dir in [snap, mac] {
+            store_media::prepare(dir)?;
+            screenshots(&mut gpu, dir, dir == snap)?;
+        }
+        export(&mut gpu, mac, Cut::Listing, false)?;
+        for ext in ["mp4", "vtt", "png"] {
+            let file = format!("TinyARCADE-Preview.{ext}");
+            std::fs::copy(mac.join(&file), snap.join(&file))?;
+        }
+    } else {
+        store_media::prepare(out)?;
+        for cut in [Cut::Gameplay, Cut::Vr] {
+            export(&mut gpu, out, cut, proof)?;
+        }
     }
     Ok(())
 }

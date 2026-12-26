@@ -181,7 +181,7 @@ Copyright © 2026 Matt Pyne. The game and generator code are licensed under the 
 
 **The TinyARCADE name, wordmark and smiling cabinet logo are reserved.** Use your own branding for independent releases. See the [licence and brand policy](LICENSE) for permitted uses and the terms for artwork and promotional screenshots.
 
-**Store assets are separately copyrighted © 2026 Matt Pyne. All rights reserved.** The software licence excludes official posters, box art, tiles, trailers, thumbnails and captions. See the [Store copyright notice](store/COPYRIGHT.txt). Third-party material retains its own terms.
+**Store assets are separately copyrighted © 2026 Matt Pyne. All rights reserved.** The software licence excludes official posters, box art, tiles, trailers, thumbnails and captions. See the [Store copyright notice](packaging/COPYRIGHT.txt). Third-party material retains its own terms.
 
 Open **About** on the home screen for the [recording credits](CREDITS.md),
 [third-party software notices](THIRD-PARTY.txt), font licences and GPL. Use Tab to change

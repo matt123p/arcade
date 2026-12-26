@@ -35,8 +35,9 @@ under the GPL.
 Copyright (c) 2026 Matt Pyne. All rights reserved in the original
 standalone logo artwork, assets/TinyArcade.ico, promotional screenshots
 and animations in docs/, and official Store media. These are excluded
-from the software licence. See store/COPYRIGHT.txt for the separate
-Store media terms. Prior written permission is required to copy, adapt,
+from the software licence. See packaging/COPYRIGHT.txt in the source
+or store/COPYRIGHT.txt in distributions for the separate Store media
+terms. Prior written permission is required to copy, adapt,
 publish, sell, distribute or reuse this material except as allowed below.
 
 You may reproduce and display the included brand assets as needed to

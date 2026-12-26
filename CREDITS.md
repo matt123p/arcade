@@ -6,7 +6,7 @@ The recordings, fonts and libraries retain their own licences and copyrights.
 Matt Pyne reserves the TinyARCADE name, wordmark and smiling cabinet logo.
 Original Store artwork, trailers, thumbnails and captions are separately copyrighted.
 Copyright © 2026 Matt Pyne. All rights reserved. The software GPL excludes this media.
-See LICENSE and store/COPYRIGHT.txt for the full terms.
+See LICENSE and the Store notice (packaging/COPYRIGHT.txt in source, store/COPYRIGHT.txt in distributions) for the full terms.
 
 ## Music
 All recordings were level-adjusted, given short edge fades and encoded as stereo Ogg Vorbis.

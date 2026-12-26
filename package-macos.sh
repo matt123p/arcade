@@ -14,7 +14,7 @@ cp target/release/tinyarcade "$app/MacOS/tinyarcade"
 cp assets/*OFL.txt "$app/Resources/"
 cp CREDITS.md LICENSE COPYING THIRD-PARTY.txt "$app/Resources/"
 mkdir -p "$app/Resources/store"
-cp store/COPYRIGHT.txt "$app/Resources/store/"
+cp packaging/COPYRIGHT.txt "$app/Resources/store/"
 target/release/tinyarcade --icon target/tinyarcade.png
 for size in 16 32 128 256 512
 do

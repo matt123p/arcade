@@ -20,7 +20,7 @@ const SECTIONS: [(&str, &str); 4] = [
         concat!(
             include_str!("../LICENSE"),
             "\n\n",
-            include_str!("../store/COPYRIGHT.txt"),
+            include_str!("../packaging/COPYRIGHT.txt"),
             "\n\n",
             include_str!("../COPYING")
         ),
