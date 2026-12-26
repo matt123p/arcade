@@ -220,18 +220,24 @@ fn ball_save_returns_to_the_plunger_only_once() {
     assert_eq!(g.ball, 2);
     assert_eq!(g.phase, Phase::Ready);
 }
+
+fn flipper_shot(table: usize, side: usize, reach: f32) -> Game {
+    let mut g = Game::new(table);
+    g.launch(0.65);
+    let bat = g.bats[side].rail();
+    let up = (bat.b - bat.a).normalize().perp() * (2. * side as f32 - 1.);
+    let p = bat.a.lerp(bat.b, reach) + up * (R + bat.radius);
+    g.balls[0] = Ball::new(p, Vec2::Y * 130.);
+    g.held[side] = true;
+    g
+}
+
 #[test]
 fn flipper_contact_selects_near_side_or_opposite_ramp() {
     for side in 0..2 {
         let mut speeds = vec![];
         for reach in [0.5, 0.89] {
-            let mut g = Game::new(0);
-            g.launch(0.65);
-            let bat = g.bats[side].rail();
-            let up = (bat.b - bat.a).normalize().perp() * (2. * side as f32 - 1.);
-            let p = bat.a.lerp(bat.b, reach) + up * (R + bat.radius);
-            g.balls[0] = Ball::new(p, Vec2::Y * 130.);
-            g.held[side] = true;
+            let mut g = flipper_shot(0, side, reach);
             for _ in 0..10 {
                 g.step();
             }
@@ -809,6 +815,26 @@ fn rubber_grips_a_rolling_ball_more_than_a_metal_rail() {
     assert!(rubber.omega.z.abs() > rail.omega.z.abs());
     assert!(rubber.omega.x.abs() < rail.omega.x.abs());
     assert!((rubber.v.x + R * rubber.omega.z).abs() < 0.001);
+}
+
+#[test]
+fn fast_flipper_shots_rebound_at_a_controlled_speed() {
+    // Clip the lower bumper on Thunder Lab and a drifting bumper on Mirage.
+    for (table, side, reach, pop) in [(7, 1, 0.87, 2), (8, 0, 0.86, 3)] {
+        let mut g = flipper_shot(table, side, reach);
+        for _ in 0..75 {
+            let incoming = g.balls[0].v.length();
+            g.step();
+            if g.pops[pop].lit {
+                let ball = &g.balls[0];
+                assert!(incoming > 1450.);
+                assert!((1000. ..=1400.01).contains(&ball.v.length()));
+                assert!(ball.omega.z.abs() > 1.);
+                break;
+            }
+        }
+        assert!(g.pops[pop].lit, "missed bumper on table {table}");
+    }
 }
 
 #[test]

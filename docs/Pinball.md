@@ -30,7 +30,7 @@ The simulation tracks angular velocity about all three axes. For a [solid sphere
 
 Rubber on the flippers, bumpers, slingshots and posts grips the moving surface of the ball. Incoming sidespin can change a shot even when the ball hits the same point on the flipper. Metal rails have less grip. The [Visual Pinball physics notes](https://github.com/vpinball/vpinball/blob/master/docs/PhysicsPM5.txt) describe these effects.
 
-Clip the side of a round bumper and its rubber can put sidespin on the ball. That spin can change the angle of the next rebound. The rubber still grips during the brief pause between powered kicks. A straight hit with no sidespin slows the incoming roll without sending the ball sideways.
+Clip the side of a round bumper and its rubber can put sidespin on the ball. That spin can change the angle of the next rebound. Even if you clip a bumper with a fast shot from the flipper tip, the game limits the total rebound speed after the rubber sets the angle. The same limit applies to slingshots and other powered contacts. The rubber still grips during the brief pause between powered kicks. A straight hit with no sidespin slows the incoming roll without sending the ball sideways.
 
 The friction coefficients, spin decay and powered kicks are gameplay settings. The ball stays on the playfield plane during free motion. Wire ramps guide it along a prescribed path and set it rolling on exit. Flippers keep their middle and cross-table aiming directions, with rubber grip modifying the shot.
 
@@ -108,7 +108,7 @@ Play all ten using real launch and flipper inputs at varied timings. Record dist
 
 ## Playtest results
 
-Physics checks cover uphill and downhill acceleration, the transition from skidding to rolling, how rubber affects spin, the effect of sidespin on a powered shot and conservation of momentum in a glancing multiball collision. Short pulls from 0.15 to 0.55 seconds rolled back. Pulls from the green mark to full power cleared the lane at increasing speeds. Both return lanes on every table were checked at three speeds for a smooth roll across the hinge.
+Physics checks cover uphill and downhill acceleration, the transition from skidding to rolling, how rubber affects spin, the effect of sidespin on a powered shot and conservation of momentum in a glancing multiball collision. Direct flipper shots into bumpers on Thunder Lab and Mirage checked that fast glancing rebounds stayed within 1,400 playfield units per second and still picked up sidespin. Short pulls from 0.15 to 0.55 seconds rolled back. Pulls from the green mark to full power cleared the lane at increasing speeds. Both return lanes on every table were checked at three speeds for a smooth roll across the hinge.
 
 The macOS playtests used 24 launches on each table with evenly spaced plunger strengths from the green mark to a full pull. A software player read the ball position and pressed the same two flipper controls as a player, with eight timing offsets. Physics ran at 240 Hz and decisions at 60 Hz. Each trial ended at the first unsaved drain or 40 seconds. These figures describe the automated player’s results.
 
@@ -118,20 +118,20 @@ Shot counts include both lit and unlit completions of the gold arrow shot.
 
 | Table | Lengths | Live seconds | Returns | Climbs | Multiball starts | Shots |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Sunset Speedway | 49.2 | 31.3 | 362 | 311 | 18 | 50 |
-| Pearl Diver | 37.2 | 34.7 | 157 | 140 | 0 | 52 |
-| High Noon | 27.4 | 28.1 | 87 | 67 | 0 | 25 |
-| Lantern Grove | 36.4 | 38.9 | 208 | 200 | 0 | 93 |
-| Frost Peak | 31.7 | 31.4 | 149 | 132 | 0 | 26 |
-| Starfold | 39.3 | 37.7 | 296 | 278 | 0 | 34 |
-| Spellbound | 20.9 | 20.8 | 109 | 69 | 0 | 25 |
-| Thunder Lab | 24.9 | 24.2 | 132 | 100 | 0 | 14 |
-| Mirage | 35.4 | 35.5 | 225 | 209 | 0 | 30 |
-| Clockwork | 32.9 | 38.4 | 219 | 206 | 0 | 40 |
+| Sunset Speedway | 47.0 | 31.6 | 378 | 327 | 17 | 54 |
+| Pearl Diver | 37.5 | 36.0 | 151 | 134 | 0 | 71 |
+| High Noon | 28.6 | 30.3 | 96 | 66 | 0 | 37 |
+| Lantern Grove | 33.5 | 37.5 | 216 | 199 | 0 | 101 |
+| Frost Peak | 33.2 | 34.9 | 161 | 146 | 0 | 23 |
+| Starfold | 36.3 | 35.2 | 272 | 251 | 0 | 41 |
+| Spellbound | 24.8 | 24.3 | 113 | 77 | 0 | 28 |
+| Thunder Lab | 24.4 | 24.6 | 144 | 115 | 0 | 19 |
+| Mirage | 33.9 | 34.9 | 214 | 197 | 0 | 38 |
+| Clockwork | 29.3 | 35.9 | 184 | 173 | 0 | 32 |
 
-The automated player reached both outlanes on all four tables that have them. Counting downward crossings past the red arrows, Sunset Speedway recorded 18 left and 14 right, High Noon 6 and 3, Spellbound 11 and 2, and Thunder Lab 15 and 7. Separate angled shots from above each fork passed behind the raised flipper and drained with ball save off.
+The automated player reached both outlanes on all four tables that have them. The left and right outlane counts were Sunset Speedway 20 and 11, High Noon 8 and 8, Spellbound 5 and 1, and Thunder Lab 15 and 8. Each count records a downward crossing past a red arrow. Separate angled shots from above each fork passed behind the raised flipper and drained with ball save off.
 
-The automated player started multiball on 18 of 24 Speedway launches and on none of the other 216 launches. In a separate check, all 120 trials without flipper input drained within 45 seconds. The test player launched saved balls again. At full lift, every flipper has at least one and a half ball diameters of clearance from the slingshot tips, star posts and round bumpers. Separate tests cover quick taps, shot direction after a cradle, inlanes, outlanes, simultaneous drains, the vault, the flower, breakable ice and the other table effects.
+The automated player started multiball on 17 of 24 Speedway launches and on none of the other 216 launches. In a separate check, all 120 trials without flipper input drained within 45 seconds. The test player launched saved balls again. At full lift, every flipper has at least one and a half ball diameters of clearance from the slingshot tips, star posts and round bumpers. Separate tests cover quick taps, shot direction after a cradle, inlanes, outlanes, simultaneous drains, the vault, the flower, breakable ice and the other table effects.
 
 Run `cargo test --locked pinball -- --nocapture` to repeat the trials. On Windows or Linux, the GPU test `cargo test --locked pinball_cabinet -- --ignored` renders left, right and off-axis views. The previews check geometry and visibility. A human wearing a headset should still check reach, comfort, latency and perceived scale.
 

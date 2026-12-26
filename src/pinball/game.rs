@@ -737,7 +737,7 @@ impl Game {
             let impact = ball.collide(
                 Rail::new(b.p, b.p, 23.).rubber().with_bounce(0.93),
                 vel,
-                if active { 1350. } else { 0. },
+                if active { 1275. } else { 0. },
             );
             if impact > 0. && active {
                 self.hit(i, impact);

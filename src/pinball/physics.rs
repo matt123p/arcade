@@ -76,6 +76,11 @@ impl Ball {
         let friction = if r.rubber { RUBBER } else { STEEL };
         let drag = self.grip(n, surface, friction * MASS * change);
         self.v += n * change + drag;
+        if kick > 0. {
+            // Glancing shots carry sideways speed into a bumper or sling kick.
+            // Limit the combined rebound after rubber grip sets its angle.
+            self.v = self.v.clamp_length_max(1400.);
+        }
         speed
     }
 
