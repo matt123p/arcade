@@ -3,36 +3,6 @@ name: Desktop Build
 on:
   push:
     branches: [main, production]
-  workflow_call:
-    inputs:
-      release_sha:
-        required: true
-        type: string
-      store_target:
-        required: true
-        type: string
-      build:
-        type: string
-        default: stores
-    secrets:
-      APPX_PUBLISHER:
-        required: false
-      MAS_PROVISIONING_PROFILE:
-        required: false
-      MAS_CSC_LINK:
-        required: false
-      MAS_CSC_KEY_PASSWORD:
-        required: false
-      MAC_CSC_LINK:
-        required: false
-      MAC_CSC_KEY_PASSWORD:
-        required: false
-      APPLE_ID:
-        required: false
-      APPLE_TEAM_ID:
-        required: false
-      APPLE_APP_SPECIFIC_PASSWORD:
-        required: false
   workflow_dispatch:
     inputs:
       build:
@@ -61,12 +31,12 @@ jobs:
     outputs:
       version: ${{ steps.cargo.outputs.version || steps.gitversion.outputs.fullSemVer }}
       release_build: ${{ steps.cargo.outputs.release_build }}
+      production: ${{ env.TINYARCADE_PRODUCTION }}
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.release_sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Install GitVersion
@@ -99,189 +69,30 @@ jobs:
             echo "release_build=true" >> "$GITHUB_OUTPUT"
           fi
 
-  windows:
-    if: ${{ !inputs.snap_only && (!inputs.store_target || inputs.store_target == 'microsoft') }}
+  packages:
     needs: route
-    env:
-      TINYARCADE_VERSION: ${{ needs.route.outputs.version }}
-    name: Windows ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: windows-latest, arch: x64, rust: x86_64 }
-          - { runner: windows-11-arm, arch: arm64, rust: aarch64 }
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.release_sha || github.sha }}
-          persist-credentials: false
-      - name: Build and test the native executable
-        shell: pwsh
-        run: |
-          $toolchain = 'stable-${{ matrix.rust }}-pc-windows-msvc'
-          rustup toolchain install $toolchain --profile minimal
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo "+$toolchain" test --locked --release
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo "+$toolchain" build --locked --release
-      - name: Ensure NSIS is available
-        if: inputs.build != 'stores'
-        shell: pwsh
-        run: |
-          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe") -and !(Get-Command makensis.exe -ErrorAction SilentlyContinue)) {
-            choco install nsis --yes --no-progress
-          }
-      - name: Package standalone installer
-        if: inputs.build != 'stores'
-        run: ./packaging/windows.ps1 -Arch ${{ matrix.arch }}
-      - name: Package Microsoft Store MSIX
-        if: inputs.build == 'stores'
-        env:
-          APPX_IDENTITY_NAME: ${{ vars.APPX_IDENTITY_NAME }}
-          APPX_PUBLISHER_DISPLAY_NAME: ${{ vars.APPX_PUBLISHER_DISPLAY_NAME }}
-          APPX_PUBLISHER: ${{ secrets.APPX_PUBLISHER }}
-        run: ./packaging/windows.ps1 -Store -Arch ${{ matrix.arch }}
-      - name: Verify silent installation and removal
-        if: inputs.build != 'stores'
-        run: ./packaging/test-installer.ps1 -Arch ${{ matrix.arch }}
-      - uses: actions/upload-artifact@v6
-        with:
-          name: tinyarcade-windows-${{ matrix.arch }}
-          path: target/packages/*-windows-${{ matrix.arch }}-${{ inputs.build == 'stores' && 'store.msix' || 'setup.exe' }}
-          if-no-files-found: error
-
-  linux:
-    if: ${{ !inputs.store_target || inputs.store_target == 'snap' }}
-    needs: route
-    env:
-      TINYARCADE_VERSION: ${{ needs.route.outputs.version }}
-    name: Linux ${{ matrix.arch }}
-    runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64, arm64]
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.release_sha || github.sha }}
-          persist-credentials: false
-      - uses: actions/checkout@v6
-        if: inputs.store_target == 'snap'
-        with:
-          ref: ${{ github.sha }}
-          path: listing
-          sparse-checkout: packaging/snapcraft.yaml
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Apply the current Snap summary and description to the tagged recipe
-        if: inputs.store_target == 'snap'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-yaml
-          /usr/bin/python3 - <<'PY'
-          from pathlib import Path
-          import yaml
-          recipe = Path("packaging/snapcraft.yaml")
-          tagged = yaml.safe_load(recipe.read_text())
-          current = yaml.safe_load((Path("listing") / recipe).read_text())
-          for key in ("summary", "description"):
-              tagged[key] = current[key]
-          recipe.write_text(yaml.safe_dump(tagged, sort_keys=False, allow_unicode=True))
-          PY
-      - name: Install Linux dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libasound2-dev libudev-dev desktop-file-utils
-      - name: Render Snap listing images
-        if: (inputs.snap_only || inputs.build == 'stores')
-        run: |
-          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 squashfs-tools
-          cargo run --locked --release --example store-art -- --snap
-          cargo run --locked --release --features trailers -- --trailers --snap
-      - name: Build and test
-        run: |
-          cargo test --locked --release
-          cargo build --locked --release
-      - name: Install Snapcraft for core24
-        if: (inputs.snap_only || inputs.build == 'stores')
-        run: sudo snap install snapcraft --classic
-      - name: Package Debian
-        if: inputs.snap_only != true && inputs.build != 'stores'
-        run: bash packaging/linux.sh
-      - name: Package Snap
-        if: (inputs.snap_only || inputs.build == 'stores')
-        run: |
-          bash packaging/linux.sh --snap
-          unsquashfs -no-progress -d target/verify-snap target/packages/*_${{ matrix.arch }}.snap
-          diff -r target/packages/snap-media target/verify-snap/usr/share/doc/tinyarcade/store
-          cmp store/snap/icon.png target/verify-snap/meta/gui/icon.png
-      - uses: actions/upload-artifact@v6
-        if: (inputs.snap_only || inputs.build == 'stores') && matrix.arch == 'amd64'
-        with:
-          name: tiny-arcade-snap-media
-          path: target/packages/snap-media/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        with:
-          name: tinyarcade-linux-${{ matrix.arch }}
-          path: target/packages/*_${{ matrix.arch }}.${{ (inputs.snap_only || inputs.build == 'stores') && 'snap' || 'deb' }}
-          if-no-files-found: error
-
-  macos:
-    if: ${{ !inputs.snap_only && (!inputs.store_target || inputs.store_target == 'mac') }}
-    needs: route
-    name: macOS arm64
-    runs-on: macos-latest
-    env:
-      TINYARCADE_VERSION: ${{ needs.route.outputs.version }}
-      MAS_BUILD_VERSION: ${{ github.run_number }}
-      MAS_APP_ID: ${{ vars.MAS_APP_ID }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.release_sha || github.sha }}
-          persist-credentials: false
-      - name: Test and package the desktop app
-        run: |
-          cargo test --locked --release
-          # Both workflows sign store packages. Use one increasing build sequence.
-          if [[ "${{ inputs.build == 'stores' }}" == true ]]; then
-            export MAS_BUILD_VERSION=$(( ($(date +%s) - 1735689600) / 60 ))
-          fi
-          sh package-macos.sh
-          mkdir -p target/packages
-      - name: Sign Mac App Store package
-        if: inputs.build == 'stores'
-        env:
-          MAS_TEAM_ID: ${{ vars.MAS_TEAM_ID }}
-          MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
-          CSC_LINK: ${{ secrets.MAS_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAS_CSC_KEY_PASSWORD }}
-        run: bash packaging/mac-store.sh --store
-      - name: Sign and notarize the standalone app
-        if: inputs.notarize_mac && inputs.build == 'desktop'
-        env:
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: bash packaging/mac-notarize.sh
-      - name: Archive the standalone app
-        if: inputs.build != 'stores'
-        run: ditto -c -k --keepParent "Tiny Arcade.app" "target/packages/tinyarcade-$TINYARCADE_VERSION-mac-arm64.zip"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: tinyarcade-macos-arm64
-          path: target/packages/*.${{ inputs.build == 'stores' && 'pkg' || 'zip' }}
-          if-no-files-found: error
+    uses: ./.github/workflows/packages.yml
+    with:
+      release_sha: ${{ github.sha }}
+      version: ${{ needs.route.outputs.version }}
+      production: ${{ needs.route.outputs.production == '1' }}
+      build: ${{ inputs.build || 'desktop' }}
+      snap_only: ${{ inputs.snap_only == true }}
+      notarize_mac: ${{ inputs.notarize_mac == true }}
+    secrets:
+      APPX_PUBLISHER: ${{ secrets.APPX_PUBLISHER }}
+      MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
+      MAS_CSC_LINK: ${{ secrets.MAS_CSC_LINK }}
+      MAS_CSC_KEY_PASSWORD: ${{ secrets.MAS_CSC_KEY_PASSWORD }}
+      MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
 
   assemble:
     name: Verify five downloads and prepare release notes
-    needs: [route, windows, linux, macos]
+    needs: [route, packages]
     if: needs.route.outputs.release_build == 'true'
     runs-on: ubuntu-latest
     steps:

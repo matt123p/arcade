@@ -1,9 +1,13 @@
 name: Publish to Stores
-run-name: Publish ${{ inputs.tag || 'latest release' }} ${{ inputs.snap && '· Snap stable' || '' }} ${{ inputs.microsoft && '· Microsoft Store' || '' }} ${{ inputs.mac && '· Mac App Store' || '' }}
+run-name: ${{ inputs.build_only && 'Check' || 'Publish' }} ${{ inputs.tag || 'latest release' }} ${{ inputs.snap && '· Snap stable' || '' }} ${{ inputs.microsoft && '· Microsoft Store' || '' }} ${{ inputs.mac && '· Mac App Store' || '' }}
 
 on:
   workflow_dispatch:
     inputs:
+      build_only:
+        description: Build and verify only (skip all uploads to stores)
+        type: boolean
+        default: false
       tag:
         description: Published release tag (leave blank for latest)
         type: string
@@ -68,13 +72,15 @@ jobs:
   build-snap:
     if: inputs.snap
     needs: release
-    uses: ./.github/workflows/desktop.yml
+    uses: ./.github/workflows/packages.yml
     with:
       store_target: snap
       release_sha: ${{ needs.release.outputs.sha }}
+      version: ${{ needs.release.outputs.version }}
 
   snap:
     name: Release both architectures to stable
+    if: inputs.snap && !inputs.build_only
     needs: [release, build-snap]
     runs-on: ubuntu-24.04
     steps:
@@ -99,15 +105,17 @@ jobs:
   build-microsoft:
     if: inputs.microsoft
     needs: release
-    uses: ./.github/workflows/desktop.yml
+    uses: ./.github/workflows/packages.yml
     with:
       store_target: microsoft
       release_sha: ${{ needs.release.outputs.sha }}
+      version: ${{ needs.release.outputs.version }}
     secrets:
       APPX_PUBLISHER: ${{ secrets.APPX_PUBLISHER }}
 
   microsoft:
     name: Submit Microsoft Store update for immediate release after certification
+    if: inputs.microsoft && !inputs.build_only
     needs: [release, build-microsoft]
     runs-on: ubuntu-24.04
     steps:
@@ -133,10 +141,11 @@ jobs:
   build-mac:
     if: inputs.mac
     needs: release
-    uses: ./.github/workflows/desktop.yml
+    uses: ./.github/workflows/packages.yml
     with:
       store_target: mac
       release_sha: ${{ needs.release.outputs.sha }}
+      version: ${{ needs.release.outputs.version }}
     secrets:
       MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
       MAS_CSC_LINK: ${{ secrets.MAS_CSC_LINK }}
@@ -144,6 +153,7 @@ jobs:
 
   mac:
     name: Submit Mac App Store build for automatic release after review
+    if: inputs.mac && !inputs.build_only
     needs: [release, build-mac]
     runs-on: macos-latest
     timeout-minutes: 90
