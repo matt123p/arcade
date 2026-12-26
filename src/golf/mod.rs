@@ -1,7 +1,9 @@
 mod art;
 mod course;
 mod stunts;
+mod terrain;
 use stunts::{Feature, Motion, Stunt};
+use terrain::Terrain;
 pub(crate) mod world;
 use crate::{audio::Audio, launcher, pause, storage};
 use course::*;
@@ -209,6 +211,13 @@ impl Golf {
             }
         }
     }
+    fn splash(&mut self) {
+        self.delay = 0.78;
+        self.velocity = Vec2::ZERO;
+        self.motion = Motion::default();
+        self.dirty = true;
+        self.sound = Some((420., 75., 0.32));
+    }
     fn step(&mut self) {
         self.time += STEP;
         if self.phase == Phase::Sunk {
@@ -260,7 +269,41 @@ impl Golf {
         if let Some(second) = self.hole.second {
             self.feature_hit(second, old)
         }
-        let mut drag = 1.3;
+        if self.motion.height <= 0. {
+            match self.hole.terrain {
+                Terrain::Creek(stream) if stream.wet(self.ball) => {
+                    self.splash();
+                    return;
+                }
+                Terrain::Creek(c) if c.gated && c.gate_height(self.time) < 0.035 + 2. * R => {
+                    let (x, w) = c.decks[0];
+                    let d = self.ball.y - c.y;
+                    if (self.ball.x - x).abs() <= w && d.abs() < R + 0.055 {
+                        self.bounce(Vec2::Y * d.signum(), R + 0.055 - d.abs(), Vec2::ZERO)
+                    }
+                }
+                Terrain::Garden(p) => {
+                    let delta = self.ball - p;
+                    if delta.length() < 0.75 + R {
+                        self.bounce(
+                            delta.normalize_or_zero(),
+                            0.75 + R - delta.length(),
+                            Vec2::ZERO,
+                        )
+                    }
+                }
+                _ => {}
+            }
+            let (_, slope) = self.hole.surface(self.ball);
+            self.velocity -= slope * 7. * STEP;
+            if self.hole.bunker(self.ball) && !self.hole.bunker(old) {
+                // A ball plunging into deep sand loses momentum. A recovery
+                // putt starts inside, so it only fights rolling resistance.
+                self.velocity *= 0.31;
+                self.sound = Some((155., 62., 0.12));
+            }
+        }
+        let mut drag: f32 = 1.3;
         let mut mask = 0;
         for (i, o) in self.hole.objects.iter().enumerate() {
             if self.motion.height > if o.kind.solid() { 0.34 } else { 0.01 } {
@@ -287,10 +330,7 @@ impl Golf {
             mask |= 1 << i;
             match o.kind {
                 Kind::Water => {
-                    self.delay = 0.78;
-                    self.velocity = Vec2::ZERO;
-                    self.dirty = true;
-                    self.sound = Some((420., 75., 0.32));
+                    self.splash();
                     return;
                 }
                 Kind::Sand => drag = 5.5,
@@ -308,7 +348,7 @@ impl Golf {
             }
         }
         self.inside = mask;
-        for [a, b] in self.hole.walls() {
+        for [a, b] in self.hole.nearby_walls(self.ball.y) {
             let edge = b - a;
             let near = a + edge * ((self.ball - a).dot(edge) / edge.length_squared()).clamp(0., 1.);
             let delta = self.ball - near;
@@ -338,10 +378,21 @@ impl Golf {
         if self.motion.height > 0. {
             return;
         }
+        if self.hole.bunker(self.ball) {
+            drag = drag.max(4.8);
+        }
         let speed = self.velocity.length().min(8.) - STEP * drag;
+        if speed < 0.045 && self.rolling < 10. {
+            let gravity = -7. * self.hole.surface(self.ball).1;
+            if gravity.length() > drag + 0.18 {
+                self.velocity = gravity.normalize() * 0.05;
+                return;
+            }
+        }
         if speed < 0.045 || self.rolling > 10. {
             self.velocity = Vec2::ZERO;
             self.reset_aim();
+            self.dirty = true;
         } else {
             self.velocity = self.velocity.normalize_or_zero() * speed
         }
@@ -375,9 +426,16 @@ impl Golf {
             self.dirty = true
         }
         if self.drag && self.ready() {
-            let d = p - art::screen(self.ball);
-            self.aim = d.y.atan2(d.x);
-            self.power = (d.length() / 320.).clamp(0.05, 1.)
+            let d = p - self.ball_screen();
+            // Undo the map projection at the target, including lateral break.
+            let target = self.ball + vec2(d.y, d.x) / 80.;
+            let mut flat = target;
+            for _ in 0..3 {
+                flat.x = target.x
+                    + world::LIFT * (self.hole.surface(flat).0 - self.hole.surface(self.ball).0);
+            }
+            self.aim = (flat.x - self.ball.x).atan2(flat.y - self.ball.y);
+            self.power = (flat.distance(self.ball) / 4.).clamp(0.05, 1.)
         }
     }
     fn target(&self) -> Option<KeyCode> {
@@ -430,7 +488,7 @@ impl Golf {
             }
         } else if self.drag {
             self.drag = false;
-            if self.mouse.distance(art::screen(self.ball)) > 12. {
+            if self.mouse.distance(self.ball_screen()) > 12. {
                 self.shoot()
             }
         }

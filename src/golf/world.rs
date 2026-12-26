@@ -1,5 +1,7 @@
+pub const LIFT: f32 = 0.34;
 // Shared low-poly geometry. Z is height here. The headset camera converts
 // (across, along, height) to OpenXR's (right, up, back).
+mod garden;
 mod props;
 use super::*;
 use glam::{Vec3, vec3};
@@ -19,6 +21,8 @@ pub struct World {
     pub vertices: Vec<Vertex>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub eye: Vec2,
+    pub eye_height: f32,
+    marker_height: f32,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub sky: [f32; 3],
     origin: Vec2,
@@ -210,48 +214,42 @@ impl World {
     fn projection(kind: Stunt) -> Vec2 {
         match kind {
             Stunt::Loop => vec2(-0.96, 0.04),
-            Stunt::Mill | Stunt::Cottage => vec2(-0.37, 0.83),
+            Stunt::Mill | Stunt::Cottage => vec2(-0.37, 0.61),
             _ => vec2(-0.65, 0.39),
         }
     }
     fn green(&mut self, g: &Golf, h: &Hole, n: usize, vr: bool) {
         let active = g.n == n;
-        let [_, turf, trim, _] = COURSES[g.course].colors;
-        for p in h.banks.windows(2) {
-            let [a, b] = p[0];
-            let [d, c] = p[1];
-            for j in 0..4 {
-                let t = j as f32 / 4.;
-                self.quad(
-                    [
-                        a.lerp(d, t),
-                        b.lerp(c, t),
-                        b.lerp(c, t + 0.25),
-                        a.lerp(d, t + 0.25),
-                    ]
-                    .map(|v| v.extend(0.01)),
-                    turf,
-                    if j % 2 == 0 { 1. } else { 0.925 },
-                );
+        let start = self.vertices.len();
+        self.garden(h, g, vr, n);
+        self.playfield(g, h, n, vr, active);
+        // Project the same surface vertically in VR and obliquely on the map.
+        for v in &mut self.vertices[start..] {
+            let point = vec2(v.p[0], v.p[1]) - self.origin;
+            let z = h.surface(point).0;
+            if vr {
+                v.p[2] += z;
+            } else {
+                v.p[0] -= LIFT * z;
             }
         }
-        for [a, b] in h.walls() {
-            let v = (b - a).normalize().perp() * 0.058;
-            self.strip(a, b, 0.13, 0.15, trim);
-            for d in [v, -v] {
-                self.quad(
-                    [
-                        (a + d).extend(0.),
-                        (b + d).extend(0.),
-                        (b + d).extend(0.15),
-                        (a + d).extend(0.15),
-                    ],
-                    trim,
-                    0.6,
-                )
+        self.retaining_walls(h, g, vr);
+        if vr {
+            // Ease the virtual floor down towards the paths between holes.
+            let floor = |p: Vec2| {
+                let p = p - self.origin;
+                let hgt = h.surface(p).0;
+                hgt * ((4.45 - p.x.abs()) / 1.28).clamp(0., 1.)
+                    * ((8. - (p.y - 6.).abs()) / 1.1).clamp(0., 1.)
+            };
+            self.eye_height = self.eye_height.max(floor(g.eye));
+            if let Some(p) = g.teleport {
+                self.marker_height = self.marker_height.max(floor(p));
             }
-            self.tower(a, 0., 0.16, [0.076; 2], trim, 8);
         }
+    }
+    fn playfield(&mut self, g: &Golf, h: &Hole, n: usize, vr: bool, active: bool) {
+        let trim = COURSES[g.course].colors[2];
         self.dot(h.tee, 0.013, 0.25, 0x94e89f);
         for o in &h.objects {
             let p = o.at(g.time);
@@ -317,7 +315,10 @@ impl World {
                 for v in &mut self.vertices[start..] {
                     let z = v.p[2];
                     let offset = Self::projection(f.kind) * z;
-                    v.p[0] += offset.x;
+                    // A facade projects beyond its foundations on the map.
+                    // Sample the slope at its foot so the roof stays straight.
+                    let base = vec2(v.p[0], v.p[1]);
+                    v.p[0] += offset.x + LIFT * (h.surface(base + offset).0 - h.surface(base).0);
                     v.p[1] += offset.y;
                 }
             }
@@ -414,9 +415,8 @@ impl World {
                 if !(0.0..12.0).contains(&p.y) {
                     break;
                 }
-                let k = (p.y * 0.5) as usize;
-                let edge = |j: usize| h.banks[k][j].lerp(h.banks[k + 1][j], (p.y * 0.5).fract()).x;
-                if p.x < edge(0) || p.x > edge(1) {
+                let [left, right] = h.bounds(p.y);
+                if p.x < left || p.x > right {
                     break;
                 }
                 self.dot(
@@ -429,6 +429,35 @@ impl World {
                         0x316453
                     },
                 )
+            }
+        }
+        if g.delay > 0. && matches!(g.phase, Phase::Sunk | Phase::Play) {
+            let sunk = g.phase == Phase::Sunk;
+            let t = 1. - g.delay / if sunk { 1.15 } else { 0.78 };
+            let count = if sunk && g.score[g.n] == 1 { 60 } else { 26 };
+            for i in 0..count {
+                let a = i as f32 * 2.4;
+                let spread = if sunk { 1. } else { 0.52 };
+                let p = g.ball
+                    + Vec2::from_angle(a) * (0.15 + t * spread * (1. + 0.35 * (a * 7.).cos()));
+                let z = spread * (5.6 + (a * 4.).cos()) * t * (1. - t);
+                let color = if sunk {
+                    [0xffd844, 0xfd4480, 0x4affcc, 0xffffff][i % 4]
+                } else if g.course == 8 {
+                    0xffb024
+                } else {
+                    0x91ffff
+                };
+                let p = if vr { p } else { p - Vec2::X * z * 0.44 };
+                let r = 0.047 * (1. - t * t);
+                self.tower(
+                    p,
+                    if vr { z + 0.06 } else { 3.6 },
+                    r * 1.6,
+                    [r, 0.],
+                    color,
+                    4,
+                );
             }
         }
         if g.phase != Phase::Sunk {
@@ -476,12 +505,14 @@ impl World {
         }
     }
     pub fn build(g: &Golf, vr: bool) -> Self {
-        let [ground, _, trim, _sky] = COURSES[g.course].colors;
+        let [ground, _, _, _sky] = COURSES[g.course].colors;
         let mut m = Self {
             vertices: Vec::with_capacity(if vr { 80000 } else { 6000 }),
             origin: Vec2::ZERO,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             eye: g.eye,
+            eye_height: 0.,
+            marker_height: 0.,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             sky: rgb(_sky),
         };
@@ -502,10 +533,10 @@ impl World {
                 m.tower(p, 0., 7. + 4. * (angle * 13.).sin(), [6., 0.], ground, 6);
             }
             for y in [-2., 14., 30., 46.] {
-                m.strip(vec2(-14., y), vec2(14., y), 1.35, 0.003, trim)
+                m.strip(vec2(-14., y), vec2(14., y), 1.12, 0.003, 0xb79e77)
             }
             for x in [-13.5, -4.5, 4.5, 13.5] {
-                m.strip(vec2(x, -2.), vec2(x, 46.), 1.35, 0.004, trim)
+                m.strip(vec2(x, -2.), vec2(x, 46.), 1.12, 0.004, 0xb79e77)
             }
         }
         for n in 0..9 {
@@ -523,14 +554,26 @@ impl World {
                 m.green(g, &Hole::new(g.course, n), n, vr)
             }
             if !vr {
-                // Put the groves outside both end rails, clear of the HUD.
-                for y in [-0.8, 12.8] {
-                    for x in [-2.73, -0.89, 0.93, 2.70] {
+                // Group the trees and props into groves around the apron.
+                let mut rng = fastrand::Rng::with_seed((g.course * 113 + n * 73 + 7) as u64);
+                for side in [-1., 1.] {
+                    for j in 0..5 {
+                        let x = (j as f32 - 2.) * 1.41 + 0.34 * (rng.f32() - 0.5);
+                        let y = if side < 0. { -0.78 } else { 12.68 } + 0.43 * (rng.f32() - 0.5);
                         let p = vec2(x, y);
+                        if (j + n + usize::from(side > 0.)) % 2 == 1 {
+                            for _ in 0..5 {
+                                let q = p + vec2(rng.f32() - 0.5, 0.91 * (rng.f32() - 0.5));
+                                m.rock(q, 0.14 + rng.f32() * 0.22, 0.34, 0x918975);
+                                m.plant(q + vec2(0.24, 0.17), 0.19, 0xffcf46);
+                            }
+                            continue;
+                        }
                         let start = m.vertices.len();
                         m.landmark(p, g);
+                        let scale = 0.60 + rng.f32() * 0.39;
                         for v in &mut m.vertices[start..] {
-                            let q = p.extend(0.) + (Vec3::from(v.p) - p.extend(0.)) * 0.75;
+                            let q = p.extend(0.) + (Vec3::from(v.p) - p.extend(0.)) * scale;
                             v.p = q.into()
                         }
                     }
@@ -540,8 +583,20 @@ impl World {
             for x in [-3.8, 3.8] {
                 for y in [0.4, 4.1, 8.2, 11.7] {
                     let jitter = (y * 87.0_f32 + x * 31. + n as f32).sin();
-                    if jitter > -0.64 {
-                        m.landmark(vec2(x, y + jitter * 0.55), g)
+                    if matches!(g.hole.terrain,Terrain::Creek(c) if n==g.n && (c.y-y).abs()<1.45) {
+                        continue;
+                    }
+                    let p = vec2(x, y + jitter * 0.85);
+                    if jitter > -0.2 {
+                        let start = m.vertices.len();
+                        m.landmark(p, g);
+                        let base = (p + m.origin).extend(0.);
+                        for v in &mut m.vertices[start..] {
+                            v.p = (base + (Vec3::from(v.p) - base) * (0.64 + 0.41 * jitter)).into();
+                        }
+                    } else {
+                        m.rock(p, 0.42, 0.62, 0x998d77);
+                        m.plant(p - Vec2::Y * 0.48, 0.37, 0xffcc57);
                     }
                 }
             }
@@ -549,6 +604,7 @@ impl World {
         if vr {
             if let Some(p) = g.teleport {
                 m.origin = Vec2::ZERO;
+                let marker_start = m.vertices.len();
                 for i in 0..24 {
                     let unit = |j| Vec2::from_angle(j as f32 * TAU / 24.);
                     m.strip(
@@ -560,6 +616,9 @@ impl World {
                     );
                 }
                 m.tower(p, 0.18, 0.48, [0.08, 0.], 0xffffff, 8);
+                for v in &mut m.vertices[marker_start..] {
+                    v.p[2] += m.marker_height;
+                }
             }
             // A sign above the current green reuses the score strip on the desktop mirror.
             let mill = g.hole.feature.kind == Stunt::Mill;
@@ -569,7 +628,7 @@ impl World {
                 p: [
                     p.x + (u - 0.4) * 11. * scale,
                     p.y,
-                    1.48 + (2.12 - v * 7.33) * scale,
+                    1.48 + g.hole.elevation(g.hole.tee.y).0 + (2.12 - v * 7.33) * scale,
                 ],
                 color: [-1., u, v],
             };

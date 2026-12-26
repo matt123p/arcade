@@ -85,7 +85,12 @@ impl CourseRenderer {
             .map(|v| (v * fade).powf(if camera.params[3] > 0. { 2.2 } else { 1. }) as f64);
         let data = [
             camera.rotation,
-            [world.eye.x + x, 1.48 + y, -world.eye.y + z, fade],
+            [
+                world.eye.x + x,
+                1.48 + world.eye_height + y,
+                -world.eye.y + z,
+                fade,
+            ],
             camera.slopes,
             [world.sky[0], world.sky[1], world.sky[2], camera.params[3]],
         ];

@@ -134,7 +134,9 @@ impl Obstacle {
 pub struct Hole {
     pub feature: Feature,
     pub second: Option<Feature>,
-    pub banks: [[Vec2; 2]; 7],
+    pub levels: super::terrain::Levels,
+    pub banks: [[Vec2; 2]; super::terrain::ROWS],
+    pub terrain: super::terrain::Terrain,
     pub tee: Vec2,
     pub cup: Vec2,
     pub objects: Vec<Obstacle>,
@@ -164,16 +166,7 @@ impl Hole {
             -1.
         };
         let mid = |i: usize| centers[i] as f32 * 0.61 * sign;
-        let mut banks = std::array::from_fn(|i| {
-            let half = if i == 3 && shape % 3 == 1 {
-                1.48
-            } else if centers[i] == 0 {
-                2.54
-            } else {
-                1.85
-            };
-            [-half, half].map(|x| vec2(mid(i) + x, 2. * i as f32))
-        });
+        let mut control = std::array::from_fn(mid);
         let mut objects = Vec::new();
         let mut add = |row: usize, x: f32, r: f32, kind: Kind| {
             let p = vec2(mid(row) + sign * x, row as f32 * 2.);
@@ -243,10 +236,7 @@ impl Hole {
         let mut tee = vec2(mid(0), 0.85);
         // Straight approach and a wide landing zone with bypass lanes.
         if matches!(feature.kind, Stunt::Jump | Stunt::Loop) {
-            for (i, bank) in banks.iter_mut().enumerate().take(4) {
-                let w = if i == 0 { 1.9 } else { 2.54 };
-                *bank = [-w, w].map(|x| vec2(x, i as f32 * 2.));
-            }
+            control[..4].fill(0.);
             objects.retain(|o| o.center.y >= 7.);
             if feature.kind == Stunt::Loop {
                 tee.x = feature.track(0.).0.x;
@@ -261,20 +251,11 @@ impl Hole {
                 }
             } else {
                 tee.x = 0.;
-                objects.insert(
-                    0,
-                    Obstacle {
-                        kind: Water,
-                        center: vec2(0., 5.11),
-                        r: 0.87,
-                    },
-                );
             }
         } else {
             feature.p.x = mid(3) * 0.52;
-            for (i, bank) in banks.iter_mut().enumerate().take(5).skip(2) {
-                let x = feature.p.x + (mid(i) - feature.p.x) * 0.27;
-                *bank = [-2.26, 2.26].map(|dx| vec2(x + dx, i as f32 * 2.));
+            for x in &mut control[2..=4] {
+                *x = feature.p.x + (*x - feature.p.x) * 0.27;
             }
             objects.retain(|o| (o.center.y - 6.).abs() > 1.9);
         }
@@ -295,7 +276,7 @@ impl Hole {
                 3 => Stunt::Penguin,
                 _ => Stunt::Rabbit,
             };
-            let p = (banks[4][0] + banks[4][1]) * 0.5;
+            let p = vec2(control[4], 8.);
             objects.retain(|o| (o.center.y - p.y).abs() > 1.7);
             Some(Feature {
                 kind,
@@ -344,7 +325,11 @@ impl Hole {
                 }
             }
         }
+        let (banks, terrain) =
+            super::terrain::shape_green(control, course, n, feature, &mut objects, second);
         Self {
+            levels: super::terrain::Levels::new(course, n, feature),
+            terrain,
             feature,
             second,
             banks,
@@ -355,11 +340,5 @@ impl Hole {
                 + u16::from(shape >= 3 || feature.animal())
                 + u16::from(pattern >= 6 || second.is_some()),
         }
-    }
-    pub fn walls(&self) -> impl Iterator<Item = [Vec2; 2]> + '_ {
-        self.banks
-            .windows(2)
-            .flat_map(|p| [[p[0][0], p[1][0]], [p[0][1], p[1][1]]])
-            .chain([self.banks[0], self.banks[6]])
     }
 }

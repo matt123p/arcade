@@ -214,6 +214,10 @@ To start directly from a source checkout, run `cargo run --release --locked -- -
 
 Try **Pine Hollow** for a tour of the obstacles. Time a shot through the spinning windmill on hole 1, putt under a hopping rabbit on 2 and aim through the cottage on 3. On 4, a strong shot up the striped ramp clears the water. On 5, aim between the red bumpers and use full power to carry the loop. A weak shot rolls back toward you. On 6, the [curved tunnel](docs/GolfTunnel.png) carries the ball across the green. The last three holes add moving animals to the landing zone.
 
+The arrows point uphill. Check the side view in the bottom left to see where the next crest or drop lies. Hit firmly enough to clear a rise, then let gravity do the work on the descent. A weak putt can roll back. Deep sand on the outside of an obstacle can stop even a full-power drive and leave you a recovery shot.
+
+Look for the dashed contours on a raised green. A gentle putt curves downhill, while a firmer shot holds its line longer. Bank around the rock gardens or cross the stream on a wooden bridge. On [Coral Keys hole 4](docs/GolfCrossing.png), watch for the green lights on the striped gate or aim for the wider bridge, which stays open.
+
 ### Putting and movement
 
 - **Mouse or touch** — Drag from the ball toward your target. Drag farther for more power. Release to putt, or drag back to the ball to cancel.
@@ -226,11 +230,11 @@ Try **Pine Hollow** for a tour of the obstacles. Time a shot through the spinnin
 | Course | Shot to try |
 |---|---|
 | Pine Hollow | Wait for a clear path through the [windmill](docs/VRWindmill.png). |
-| Coral Keys | Putt between the ducks. A splash costs the stroke and returns the ball to its previous position. |
-| Copper Canyon | Launch over the pool and bank off the red spring bumper. |
+| Coral Keys | From the [raised tee](docs/VRDownhill.png), roll downhill between the ducks. A splash costs the stroke and returns the ball to its previous position. |
+| Copper Canyon | Launch over the stream and bank off the red spring bumper. |
 | Frost Fjord | Watch the penguins cross before judging the speed of the ice. |
 | Clockwork Pier | Time the rotating sails and sliding gates. |
-| Rocket Ridge | Try a [full loop](docs/GolfLoop.png) on the first tee or bank around the outside. |
+| Rocket Ridge | Try a [full loop](docs/GolfLoop.png) on the first tee to fly over the sand. |
 | Moonlit Ruins | Use the glowing tunnel to switch lanes. |
 | Cyclone Bay | Bend the ball through a whirlpool. |
 | Cinder Keep | Jump the lava with a firm putt up the ramp. |

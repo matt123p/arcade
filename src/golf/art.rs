@@ -11,6 +11,9 @@ pub fn screen(p: Vec2) -> Vec2 {
     vec2(120., 400.) + p.yx() * 80.
 }
 impl Golf {
+    pub(super) fn ball_screen(&self) -> Vec2 {
+        screen(self.ball) - Vec2::Y * 80. * world::LIFT * self.hole.surface(self.ball).0
+    }
     fn paint(&self, gpu: &Gpu, vr: bool) {
         let mut c = Canvas::new(1200, 800, 2);
         let f = &gpu.fonts;
@@ -48,10 +51,21 @@ impl Golf {
             800.,
             &[(0., sky), (0.37, ground), (1., NIGHT)],
         );
-        for i in 0..180 {
-            let x = (i * 379 % 1200) as f32;
-            let y = (i * i * 79 % 800) as f32;
-            c.dot(x, y, 1.5 + (i % 3) as f32, trim, 50)
+        if matches!(self.phase, Phase::Play | Phase::Sunk) {
+            let mut rng = fastrand::Rng::with_seed((self.course * 91 + self.n) as u64);
+            c.fill(&rounded(0., 90., 1200., 620., 0.), ground, 255);
+            for _ in 0..2400 {
+                let x = rng.f32() * 1200.;
+                let y = 90. + rng.f32() * 620.;
+                let size = 1. + rng.f32().powi(4) * 32.;
+                c.dot(
+                    x,
+                    y,
+                    size,
+                    if rng.bool() { trim } else { 0x071d28 },
+                    if size > 4. { 13 } else { 69 },
+                );
+            }
         }
         for (y, h) in [(0., 93.), (707., 93.)] {
             c.fill(&rounded(0., y, 1200., h, 0.), NIGHT, 239)
@@ -192,12 +206,14 @@ impl Golf {
             }
         } else if self.delay > 0. {
             "Out of play   •   Returning to the last shot"
+        } else if matches!(self.phase, Phase::Choose | Phase::Result) {
+            course.tip
+        } else if matches!(self.hole.terrain, Terrain::Creek(c) if c.y < 4. && self.ball.y < c.y)
+            || self.ball.y > self.hole.feature.p.y + 0.9
+        {
+            self.hole.terrain.tip()
         } else {
-            if matches!(self.phase, Phase::Choose | Phase::Result) {
-                course.tip
-            } else {
-                self.hole.feature.tip()
-            }
+            self.hole.feature.tip()
         };
         c.text(&f.sans, tip, 600., 734., 21., GOLD, 0.);
         let controls = if vr {
@@ -220,7 +236,7 @@ impl Golf {
             self.paint(gpu, vr);
             self.dirty = false
         }
-        let mut scene = Scene::arcade(w, h, true);
+        let mut scene = Scene::flat_arcade(w, h);
         let menu = self.phase == Phase::Choose;
 
         if menu || matches!(self.phase, Phase::Play | Phase::Sunk) {
@@ -243,6 +259,68 @@ impl Golf {
             if vr && !menu {
                 scene.layers.golf = Some(world::World::build(self, true))
             }
+        }
+        if matches!(self.phase, Phase::Play | Phase::Sunk) {
+            // Side elevation, with the ball moving over the crest in real time.
+            let scale = if matches!(self.hole.feature.kind, Stunt::Jump | Stunt::Loop) {
+                14.
+            } else {
+                23.
+            };
+            let profile = |y: f32, z: f32| vec2(133. + y * 17., 693. - z * scale);
+            let tri = |scene: &mut Scene, a: Vec2, b: Vec2, c: Vec2, z: f32, color| {
+                scene.triangle([a, b, c].map(|v| v.extend(z)), color)
+            };
+            let [a, b, c, d] = [
+                vec2(112., 642.),
+                vec2(359., 642.),
+                vec2(359., 703.),
+                vec2(112., 703.),
+            ];
+            let ink = [0.06, 0.08, 0.17, 1.];
+            tri(&mut scene, a, b, c, 400., ink);
+            tri(&mut scene, a, c, d, 400., ink);
+            for i in 0..terrain::ROWS - 1 {
+                let y = i as f32 * terrain::DY;
+                let next = y + terrain::DY;
+                let a = profile(y, self.hole.elevation(y).0);
+                let b = profile(next, self.hole.elevation(next).0);
+                let shade = [0.11, 0.43, 0.32, 1.];
+                tri(&mut scene, a, b, profile(y, -0.15), 401., shade);
+                tri(
+                    &mut scene,
+                    b,
+                    profile(next, -0.15),
+                    profile(y, -0.15),
+                    401.,
+                    shade,
+                );
+                let line = [0.61, 0.95, 0.51, 1.];
+                tri(&mut scene, a, b, a + Vec2::Y * 2., 402., line);
+                tri(
+                    &mut scene,
+                    b,
+                    b + Vec2::Y * 2.,
+                    a + Vec2::Y * 2.,
+                    402.,
+                    line,
+                );
+            }
+            let pin = profile(self.hole.cup.y, self.hole.elevation(self.hole.cup.y).0);
+            scene.beam(pin, pin - Vec2::Y * 16., 1.5, 403., 0xffffff);
+            tri(
+                &mut scene,
+                pin + vec2(0., -16.),
+                pin + vec2(10., -12.),
+                pin + vec2(0., -8.),
+                404.,
+                [1., 0.18, 0.35, 1.],
+            );
+            let ball = profile(
+                self.ball.y,
+                self.hole.elevation(self.ball.y).0 + self.motion.height + 4.5 / scale,
+            );
+            scene.beam(ball, ball, 7., 405., 0xffffff);
         }
         if self.ready() {
             // The dotted line may be clipped by a nearby rail.

@@ -66,12 +66,12 @@ impl Feature {
     pub fn tip(self) -> &'static str {
         match self.kind {
             Tunnel => "Serpent tunnel   •   Send the ball into the glowing arch to switch lanes.",
-            Mill => "Windmill   •   Time the gap between sails or bank around the tower.",
+            Mill => "Windmill   •   Time the sails. Sand slows shots around the tower.",
             Cottage => "Through the cottage   •   Line up with the arch for a shortcut.",
             Duck => "Duck crossing   •   Play through the gap as the ducks waddle past.",
-            Penguin => "Penguin patrol   •   Wait for a gap or bank around the flock.",
+            Penguin => "Penguin patrol   •   Wait for a gap between the sand traps.",
             Rabbit => "Bunny hop   •   Sneak a putt under a jumping rabbit.",
-            Jump => "Jump the moat   •   Hit the striped ramp hard or take the outside route.",
+            Jump => "Jump the moat   •   Hit the striped ramp hard to skip the sand.",
             Loop => "Loop the loop   •   Aim at the gold entry and use full power from the tee.",
         }
     }
@@ -120,7 +120,7 @@ pub struct Motion {
     pub tunnel: Option<(f32, f32)>,
 }
 impl Golf {
-    fn bounce(&mut self, n: Vec2, push: f32, surface: Vec2) {
+    pub(super) fn bounce(&mut self, n: Vec2, push: f32, surface: Vec2) {
         self.ball += n * push;
         let v = (self.velocity - surface).dot(n);
         if v < 0. {

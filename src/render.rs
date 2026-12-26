@@ -206,12 +206,17 @@ impl Scene {
         scene
     }
 
-    pub fn neon(w: u32, h: u32, min: Vec2, max: Vec2, index: u32, palette: u32, time: f32) -> Self {
+    pub fn flat_arcade(w: u32, h: u32) -> Self {
         let mut s = Self::arcade(w, h, true);
         // Screen-space layers behind the playfield, independent of table tilt.
         for v in &mut s.vertices {
             v.position[2] = 0.8;
         }
+        s
+    }
+
+    pub fn neon(w: u32, h: u32, min: Vec2, max: Vec2, index: u32, palette: u32, time: f32) -> Self {
+        let mut s = Self::flat_arcade(w, h);
         s.quad([Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|uv| {
             let p = min + (max - min) * uv;
             let ndc = (p - vec2(600., 400.)) * vec2(2., -2.) / s.extent;
