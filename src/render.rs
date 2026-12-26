@@ -47,6 +47,8 @@ const VERTEX_BUFFER_BYTES: u64 = 12_000_000;
 
 #[derive(Default)]
 pub struct Layers {
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub golf: Option<crate::golf::world::World>,
     pub has_relief: bool,
     pub pinball: bool,
     pub transition: [f32; 2],

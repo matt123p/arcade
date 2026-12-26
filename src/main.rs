@@ -14,6 +14,7 @@ mod controller;
 mod crossing;
 mod demo;
 mod fps;
+mod golf;
 mod impact;
 mod launcher;
 mod leaderboard;
@@ -65,6 +66,7 @@ enum Screen {
     Crossing,
     Pinball,
     Prism,
+    Golf,
     Reef,
     Cabinet(cabinets::Kind),
 }
@@ -87,6 +89,7 @@ struct Arcade {
     patrol: shooter::Patrol,
     climb: climb::Climb,
     crossing: crossing::Crossing,
+    golf: golf::Golf,
     reef: reef::Reef,
     pinball: pinball::Pinball,
     prism: prism::Prism,
@@ -162,6 +165,7 @@ impl Arcade {
             patrol: shooter::Patrol::load(),
             climb: climb::Climb::load(),
             crossing: crossing::Crossing::load(),
+            golf: golf::Golf::new(),
             reef: reef::Reef::load(),
             pinball: pinball::Pinball::load(),
             prism: prism::Prism::load(),
@@ -280,6 +284,7 @@ impl Arcade {
             Screen::Climb => self.climb.paused(),
             Screen::Crossing => self.crossing.paused(),
             Screen::Shooter => self.patrol.paused(),
+            Screen::Golf => self.golf.paused(),
             Screen::Reef => self.reef.paused(),
             Screen::Pinball => self.pinball.paused,
             Screen::Prism => self.prism.paused(),
@@ -314,7 +319,7 @@ impl Arcade {
                 Screen::Shooter => self.patrol.music(),
                 Screen::Climb => Theme::Acorn,
                 Screen::Crossing => Theme::Puddle,
-                Screen::Reef => Theme::Bossa,
+                Screen::Golf | Screen::Reef => Theme::Bossa,
                 Screen::Pinball => self.pinball.music(),
                 Screen::Prism => self.prism.music(),
                 Screen::Cabinet(k) => self.cabinets[k as usize].music(),
@@ -364,6 +369,10 @@ impl Arcade {
                 cards.pointer(self.mouse);
                 "Tiny Arcade Solitaire"
             }
+            Screen::Golf => {
+                self.golf.show(self.mouse);
+                "Mini-Golf"
+            }
             Screen::Reef => {
                 self.reef.show(self.mouse);
                 "Reef Sweep"
@@ -393,7 +402,7 @@ impl Arcade {
         self.sync_music();
         self.window.request_redraw();
     }
-    const GAMES: [Screen; 11] = [
+    const GAMES: [Screen; 12] = [
         Screen::Solitaire,
         Screen::Shooter,
         Screen::Climb,
@@ -404,6 +413,7 @@ impl Arcade {
         Screen::Cabinet(cabinets::Kind::Ferry),
         Screen::Cabinet(cabinets::Kind::Coil),
         Screen::Reef,
+        Screen::Golf,
         Screen::Pinball,
     ];
     // Consume the waking input so a tap on the demo cannot launch a game.
@@ -445,6 +455,7 @@ impl Arcade {
             Screen::Shooter => self.patrol.pointer(p),
             Screen::Climb => self.climb.pointer(p),
             Screen::Crossing => self.crossing.pointer(p),
+            Screen::Golf => self.golf.pointer(p),
             Screen::Reef => self.reef.pointer(p),
             Screen::Pinball => self.pinball.mouse = p,
             Screen::Prism => self.prism.pointer(p),
@@ -545,6 +556,7 @@ impl Arcade {
             Screen::Cabinet(k) if !right && down && self.cabinets[k as usize].click() => {
                 self.switch(Screen::Launcher)
             }
+            Screen::Golf if !right && self.golf.click(down) => self.switch(Screen::Launcher),
             Screen::Reef if down && self.reef.click(right) => self.switch(Screen::Launcher),
             Screen::Pinball if self.pinball.click(right, down) => self.switch(Screen::Launcher),
             Screen::Prism if !right && down && self.prism.click() => self.switch(Screen::Launcher),
@@ -654,6 +666,7 @@ impl Arcade {
             Screen::Cabinet(k) if self.cabinets[k as usize].key(code, &logical, down) => {
                 self.switch(Screen::Launcher)
             }
+            Screen::Golf if self.golf.key(code, down) => self.switch(Screen::Launcher),
             Screen::Reef if self.reef.scores_visible() => {
                 if down {
                     self.reef.scores().key(code, &logical);
@@ -711,6 +724,7 @@ impl Arcade {
             Screen::Solitaire | Screen::Reef if self.paused() => "board-paused",
             _ if self.paused() => "paused",
             Screen::Solitaire => "cards",
+            Screen::Golf => self.golf.layout(),
             Screen::Reef => "reef",
             Screen::Shooter => "shooter",
             Screen::Climb => "climb",
@@ -846,6 +860,10 @@ impl Arcade {
                 let c = &mut self.cabinets[k as usize];
                 (c.render(&self.gpu, w, h), c.interactive())
             }
+            Screen::Golf => (
+                self.golf.render(&self.gpu, w, h, self.in_vr()),
+                self.golf.interactive(),
+            ),
             Screen::Reef => (self.reef.render(&self.gpu, w, h), self.reef.interactive()),
             Screen::Pinball => (
                 self.pinball.render(&self.gpu, w, h),
@@ -958,6 +976,7 @@ impl Arcade {
                 )
             }
             Screen::Cabinet(k) => (self.cabinets[k as usize].tick(dt, self.audio.as_ref()), 12),
+            Screen::Golf => (self.golf.tick(dt, self.audio.as_ref()), 12),
             Screen::Reef => (self.reef.tick(dt, self.audio.as_ref()), 32),
             Screen::Pinball => (self.pinball.tick(dt, self.audio.as_ref()), 8),
             Screen::Prism => (self.prism.tick(dt, self.audio.as_ref()), 8),
@@ -1116,6 +1135,9 @@ impl ApplicationHandler<Ready> for App {
                 t.last = Instant::now();
                 if !focus && let Screen::Cabinet(k) = t.screen {
                     t.cabinets[k as usize].pause();
+                }
+                if !focus && t.screen == Screen::Golf {
+                    t.golf.pause()
                 }
                 if !focus && t.screen == Screen::Reef {
                     t.reef.pause();
@@ -1292,6 +1314,13 @@ fn preview(file: &str, args: &[String]) {
             gpu.overlay(&reader.draw(&gpu.fonts, gpu.prompts));
             render::Scene::about(1200, 800)
         }
+        Some("golf") => {
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            let vr = eye.is_some();
+            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+            let vr = false;
+            golf::Golf::preview(args).render(&gpu, 1200, 800, vr)
+        }
         Some("reef") => {
             let level = args
                 .get(1)
@@ -1404,6 +1433,7 @@ fn main() {
     for arg in args {
         match arg.as_str() {
             "--smoke-test" => app.smoke = Some(Instant::now()),
+            "--golf" => app.screen = Screen::Golf,
             "--reef" => app.screen = Screen::Reef,
             "--quarry" => app.screen = Screen::Cabinet(cabinets::Kind::Quarry),
             "--ferry" => app.screen = Screen::Cabinet(cabinets::Kind::Ferry),

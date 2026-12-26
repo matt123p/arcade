@@ -33,12 +33,15 @@ pub(super) struct Layout {
     center: [f32; 4], // xyz, width in metres
     normal: [f32; 4], // xyz, Acorn stage (zero for other games)
     body: [f32; 4],
-    cursor: [f32; 4], // logical x/y, geometry type, pinball cabinet flag
-    transition: [f32; 4],
+    cursor: [f32; 4], // logical x/y, geometry type, 1 for golf course, 2 for pinball cabinet
+    pub(super) transition: [f32; 4],
     palette: [[f32; 4]; 4],
     panels: [Panel; 4], // popup, home, header or side panel, footer
 }
 impl Layout {
+    pub fn on_course(&self) -> bool {
+        self.cursor[3] == 1.
+    }
     pub fn new(screen: Screen, layers: &Layers, mouse: Vec2) -> Self {
         let desk = matches!(screen, Screen::Solitaire | Screen::Reef);
         let mut l = Self {
@@ -60,7 +63,7 @@ impl Layout {
                     Screen::Reef => 2.,
                     _ => 0.,
                 },
-                0.,
+                f32::from(layers.golf.is_some()),
             ],
             transition: [layers.transition[0], layers.transition[1], 0., 0.],
             body: [0., 0., 1200., 800.],
@@ -81,7 +84,7 @@ impl Layout {
             if layers.pinball {
                 l.center = [0., -0.405, -0.88, 1.68];
                 l.normal = [0., 0.98544, 0.17, 0.];
-                l.cursor[3] = 1.;
+                l.cursor[3] = 2.;
                 l.body = [367., 8., 466., 784.];
             }
             return l;
@@ -159,7 +162,7 @@ impl Layout {
     // Project raised surfaces back onto the upright board from each eye.
     pub fn relief(self, eye: Vec3) -> [f32; 4] {
         let [_, y, z, width] = self.center;
-        if self.cursor[3] == 1. {
+        if self.cursor[3] == 2. {
             // Project raised meshes onto the inclined playfield along each eye ray.
             let (center, n, down) = self.axes();
             let v = eye - center;

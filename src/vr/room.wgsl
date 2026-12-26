@@ -648,7 +648,7 @@ fn scene(d:vec3f,cleared:bool)->vec3f {
     let hit=d*depth-delta;
     let pixels=1200./l.center.w;
     let p=vec2f(600,400)+vec2f(hit.x,dot(hit,down))*pixels;
-    if l.cursor.w>0. {
+    if l.cursor.w==2. {
         let origin=vec3f(600,400,0)-vec3f(delta.x,dot(delta,down),dot(delta,normal))*pixels;
         let table=pinball(origin,vec3f(d.x,dot(d,down),facing));
         if table.a>0. {return table.rgb;}

@@ -147,8 +147,10 @@ impl Arcade {
             return;
         }
         wall.checked = Some(now);
-        let tables = Self::GAMES.map(|game| match game {
-            Screen::Launcher => unreachable!(),
+        // Golf stores individual course records in the course picker.
+        let mut games = Self::GAMES.into_iter().filter(|game| *game != Screen::Golf);
+        let tables = std::array::from_fn(|_| match games.next().unwrap() {
+            Screen::Launcher | Screen::Golf => unreachable!(),
             Screen::Solitaire => {
                 if let Some(cards) = &self.cards {
                     Table::cards(&cards.scores, cards.board.rules.draw_three)

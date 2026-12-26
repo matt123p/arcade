@@ -8,6 +8,8 @@ use openxr as xr;
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Hands {
     pub stick: Vec2,
+    pub teleport: bool,
+    pub destination: Option<Vec2>,
     pub pointer: Option<Vec2>,
     pub over_control: bool,
     pub trigger: bool,
@@ -22,6 +24,7 @@ pub(crate) struct Hands {
 impl Hands {
     pub fn active(self) -> bool {
         self.stick.length() > crate::controller::STICK_DEAD_ZONE
+            || self.teleport
             || self.trigger
             || self.primary
             || self.secondary
@@ -212,8 +215,31 @@ impl Actions {
         };
         let right = aim(&self.aim, &self.space)?;
         let left = aim(&self.left_aim, &self.left_space)?;
-        let rt = wall.input(0, right, pressed(&self.trigger)?);
-        let lt = wall.input(1, left, pressed(&self.left_trigger)?);
+        let rt = pressed(&self.trigger)?;
+        let lt = pressed(&self.left_trigger)?;
+        if layout.on_course() {
+            let destination = left.and_then(|(o, d)| {
+                if d.y >= -0.045 {
+                    return None;
+                }
+                let hit = o - d * ((o.y + 1.48) / d.y);
+                Some(vec2(hit.x, -hit.z))
+            });
+            return Ok(Hands {
+                stick,
+                trigger: rt,
+                teleport: lt,
+                destination,
+                primary: pressed(&self.primary)?,
+                secondary: pressed(&self.secondary)?,
+                extra: pressed(&self.extra)?,
+                back: pressed(&self.back)?,
+                recenter: pressed(&self.recenter)?,
+                ..Default::default()
+            });
+        }
+        let rt = wall.input(0, right, rt);
+        let lt = wall.input(1, left, lt);
         let right = right.and_then(|(o, d)| layout.hit(o, d));
         let (pointer, trigger) = if launcher {
             let left = left.and_then(|(o, d)| layout.hit(o, d));
@@ -226,6 +252,8 @@ impl Actions {
             (right, rt)
         };
         Ok(Hands {
+            teleport: false,
+            destination: None,
             stick,
             pointer: pointer.map(|(p, _)| p),
             over_control: pointer.is_some_and(|(_, ui)| ui),
@@ -261,8 +289,7 @@ mod tests {
         for left in [false, true] {
             let origin = vec3(if left { -0.22 } else { 0.22 }, -0.1, -0.15);
             for i in 0..crate::Arcade::GAMES.len() {
-                let tile = crate::launcher::tile(i);
-                let (x, y) = (tile.x, tile.y + 110.);
+                let Vec2 { x, y } = crate::launcher::tile(i) + vec2(0., 110.);
                 let target = vec3((x - 600.) * 0.0016, -0.13 - (y - 400.) * 0.0016, -1.65);
                 let p = layout.hit(origin, (target - origin).normalize()).unwrap().0;
                 let other = Some(vec2(50., 60.));
