@@ -16,6 +16,23 @@ The [Mission Pinball Framework’s mode guide](https://missionpinball.org/latest
 
 [Zen Studios’ Portal Pinball](https://zenstudios.com/games/pfx3-portal-pinball/) uses portals, launch plates and a hidden playfield. Starfold changes the return angle through paired portals. On Pearl Diver, chase lamps trace a submerged ball so the player can anticipate its exit.
 
+The fan-written [Corvette rules](https://pinball.org/rules/corvette.html) describe ramps feeding different inlanes. Players on [Tilt Forums](https://www.tiltforums.com/t/stern-godzilla-general-thread-not-a-rulesheet/7215/) discuss how a good return sets up the next shot. The five new wire ramps give the player a predictable receiving flipper. A weak shot rolls back before reaching the transfer kicker.
+
+[Comet](https://www.pinball.org/rules/comet.html) rewards target banks with timed ramp shots. [Tommy](https://www.pinball.org/rules/tommy.html) links targets to spinner scoring. Here, hit all three standups on the striped bank or accumulate twelve spinner revolutions to light the gold arrows for fifteen seconds. Each spin scores 100. Making the marked shot pays 750 base points normally or a flat 15,000 when lit. During multiball any ball can qualify the shot and the first to finish collects it.
+
+| Table | Gold arrow shot | How to play it |
+| --- | --- | --- |
+| Sunset Speedway | Pit ramp | Shoot right over the flyover and catch on the left. |
+| Pearl Diver | Diving bell | Shoot up into the middle cup for a timed kick towards the upper left bat. |
+| High Noon | Cannon | Strike the ball left of the vault hard enough to trip the far switch. |
+| Lantern Grove | Vine ramp | Climb left of the flower and prepare the right flipper. |
+| Frost Peak | Ice hammer | Get past the ice to drive the central captive ball uphill. |
+| Starfold | Orbit ramp | Shoot between the portals for a left return. |
+| Spellbound | Cauldron | Hit the right scoop from below. Watch for the downward kick. |
+| Thunder Lab | Piston | Hit the captive ball to the right of the coil squarely. |
+| Mirage | Dune ramp | Shoot up the right side past the jewels for a left return. |
+| Clockwork | Bell ramp | Aim left of the clock to cross the top and descend on the right. |
+
 ## Feature set
 
 * Select one of ten illustrated tables before launching. Keep scores per table so a generous table cannot dominate the others.
@@ -53,22 +70,24 @@ Play all ten using real launch and flipper inputs at varied timings. Record dist
 
 The Windows release tests used 24 launches on each table at different points in the plunger cycle. A software player read the ball position and pressed the same two flipper controls as a player, with eight timing offsets. Physics ran at 240 Hz and decisions at 60 Hz. Each trial ended at the first unsaved drain or 40 seconds. These figures describe the test player, not expected human scores.
 
-Lengths and live seconds are averages per launch. Lengths sum the distance of all balls, including travel along ramps and tunnels. One length is 740 playfield units. Teleport jumps and relaunches are excluded. Live seconds count once even when multiple balls are active. The last three columns are totals across the 24 trials. A return reaches the lower field below y = 590 after leaving the shooter lane. A climb reaches y < 295 after a return without a fresh launch.
+Lengths and live seconds are averages per launch. Lengths sum the distance of all balls, including travel along ramps and tunnels. One length is 740 playfield units. Teleport jumps and relaunches are excluded. Live seconds count once even when multiple balls are active. The last four columns are totals across the 24 trials. A return reaches the lower field below y = 590 after leaving the shooter lane. A climb reaches y < 295 after a return without a fresh launch.
 
-| Table | Lengths | Live seconds | Returns | Climbs | Multiball starts |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Sunset Speedway | 92.6 | 40.0 | 612 | 584 | 24 |
-| Pearl Diver | 96.6 | 38.7 | 305 | 276 | 23 |
-| High Noon | 80.9 | 38.2 | 179 | 143 | 22 |
-| Lantern Grove | 115.1 | 38.5 | 198 | 180 | 23 |
-| Frost Peak | 107.3 | 39.9 | 384 | 353 | 24 |
-| Starfold | 85.7 | 38.8 | 448 | 416 | 24 |
-| Spellbound | 69.1 | 34.4 | 101 | 85 | 18 |
-| Thunder Lab | 75.3 | 34.5 | 342 | 314 | 20 |
-| Mirage | 111.6 | 39.9 | 644 | 613 | 24 |
-| Clockwork | 62.1 | 38.5 | 138 | 113 | 23 |
+Shot counts include both lit and unlit completions of the gold arrow shot.
 
-The automated player started multiball in 225 of 240 trials. One Speedway launch bounced between symmetrical slings for over 90 seconds. Adjusting the right sling broke the loop. All 120 final hands-off trials drained within 45 seconds. Separate tests cover cradling, collision and simultaneous drains, the vault and castle gates, shields, piercing shots, breakable ice and tunnel exits.
+| Table | Lengths | Live seconds | Returns | Climbs | Multiball starts | Shots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sunset Speedway | 92.2 | 40.0 | 647 | 615 | 24 | 85 |
+| Pearl Diver | 103.2 | 40.0 | 325 | 305 | 24 | 60 |
+| High Noon | 67.1 | 35.7 | 132 | 90 | 20 | 34 |
+| Lantern Grove | 111.2 | 40.0 | 335 | 305 | 24 | 137 |
+| Frost Peak | 91.2 | 36.9 | 334 | 297 | 22 | 73 |
+| Starfold | 81.1 | 37.8 | 497 | 460 | 23 | 78 |
+| Spellbound | 59.6 | 35.9 | 120 | 105 | 18 | 150 |
+| Thunder Lab | 78.3 | 37.4 | 333 | 311 | 22 | 36 |
+| Mirage | 103.5 | 39.9 | 627 | 600 | 24 | 99 |
+| Clockwork | 60.6 | 36.0 | 198 | 168 | 21 | 86 |
+
+The automated player started multiball in 222 of 240 trials. One Speedway launch bounced between symmetrical slings for over 90 seconds. Adjusting the right sling broke the loop. All 120 final hands-off trials drained within 45 seconds. Separate tests cover cradling, collision and simultaneous drains, the vault and castle gates, shields, piercing shots, breakable ice and tunnel exits.
 
 Run `cargo test --release --locked pinball -- --nocapture` to repeat the trials. The GPU test `cargo test --release --locked pinball_cabinet -- --ignored` renders left, right and off-axis views. The previews check geometry and visibility. A human wearing a headset should still check reach, comfort, latency and perceived scale.
 

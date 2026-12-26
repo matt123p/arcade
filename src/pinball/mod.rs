@@ -1,6 +1,7 @@
 mod art;
 mod field;
 mod game;
+mod sound;
 use crate::{
     audio::Audio,
     launcher::{HOME, hit},
@@ -87,6 +88,9 @@ struct Hud {
     save: u32,
     jackpot: bool,
     live_balls: usize,
+    hurry: u32,
+    collected: bool,
+    spins: u32,
     shield: u32,
     power: u32,
     progress: (u8, u8, bool),
@@ -365,6 +369,9 @@ impl Pinball {
                 && let Some(a) = audio
             {
                 match sound {
+                    game::Effect::Mechanical(kind, x, gain) => {
+                        a.pinball_sample(kind.stereo(x, gain))
+                    }
                     game::Effect::Strike(hz) => a.pinball_hit(hz, g.id),
                     game::Effect::Sweep(start, end, duration) => a.sweep(start, end, duration),
                 }
@@ -402,6 +409,9 @@ impl Pinball {
         }
         let hud = Hud {
             score: g.score,
+            collected: g.switches.collected > 0.,
+            hurry: g.switches.hurry.ceil() as u32,
+            spins: g.switches.spins,
             ball: g.ball,
             chain: g.chain,
             bonus: g.bonus.ceil().max(0.) as u32,

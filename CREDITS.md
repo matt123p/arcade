@@ -8,6 +8,17 @@ Original Store artwork, trailers, thumbnails and captions are separately copyrig
 Copyright © 2026 Matt Pyne. All rights reserved. The software GPL excludes this media.
 See LICENSE and the Store notice (packaging/COPYRIGHT.txt in source, store/COPYRIGHT.txt in distributions) for the full terms.
 
+## Pinball sound effects
+1977 Gottlieb Bronco recordings by schafferdavid on Freesound.
+CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+Edited from the HQ previews with short fades, level matching and mono conversion.
+
+- Flippers and returns https://freesound.org/people/schafferdavid/sounds/450270/
+- Bumpers https://freesound.org/people/schafferdavid/sounds/450265/
+- Plunger https://freesound.org/people/schafferdavid/sounds/450267/
+- Drain https://freesound.org/people/schafferdavid/sounds/450266/
+- Score mechanism https://freesound.org/people/schafferdavid/sounds/450268/
+
 ## Music
 All recordings were level-adjusted, given short edge fades and encoded as stereo Ogg Vorbis.
 Quiet padding was trimmed where needed. The credited artists retain their rights

@@ -435,7 +435,18 @@ fn playfield(c: &mut Canvas, f: &Fonts, id: usize) {
         let pts = game::sling_points(id, side);
         c.poly(&pts.map(|p| (p.x, p.y)), DARK);
         let m = (pts[0] + pts[1] + pts[2]) / 3.;
-        c.star(m.x, m.y, 7., b);
+        let inner = pts.map(|p| p.lerp(m, 0.24));
+        c.poly(&inner.map(|p| (p.x, p.y)), a);
+        c.poly(&pts.map(|p| p.lerp(m, 0.38)).map(|p| (p.x, p.y)), t.ink);
+        for point in inner {
+            c.dot(point.x, point.y, 4., DARK, 255);
+            c.dot(point.x, point.y, 2.3, PAPER, 255);
+        }
+        badge(c, id, m.x, m.y, 12.);
+        for i in 0..4 {
+            let point = pts[0].lerp(pts[2], 0.3 + i as f32 * 0.13).lerp(m, 0.32);
+            c.dot(point.x, point.y, 1.6, b, 255);
+        }
         let sign = if side == 0 { -1. } else { 1. };
         for k in 0..4 {
             let y = 604. - k as f32 * 20.;
@@ -478,7 +489,7 @@ fn playfield(c: &mut Canvas, f: &Fonts, id: usize) {
             arrow(c, 122., 440., -2.13);
         }
         1 => {
-            badge(c, 1, 207., 393., 46.);
+            badge(c, 1, 148., 369., 38.);
             arrow(c, 134., 470., -2.2);
             arrow(c, 269., 497., -0.75);
         }
@@ -566,6 +577,22 @@ fn playfield(c: &mut Canvas, f: &Fonts, id: usize) {
                 c.text(&f.serif, label, x, y, 20., b, 0.);
             }
         }
+    }
+    // A printed award card is visible from the VR seat as well.
+    c.fill(&rounded(131., 511., 138., 37., 14.), DARK, 237);
+    c.stroke(&rounded(131., 511., 138., 37., 14.), 1.6, a, 218);
+    c.text(
+        &f.sans,
+        &game::shots::SHOTS[id].0.to_uppercase(),
+        200.,
+        523.,
+        12.,
+        PAPER,
+        1.,
+    );
+    c.text(&f.sans, "15,000 WHEN LIT", 200., 539., 10., b, 0.6);
+    for x in [111., 200., 289.] {
+        c.text(&f.sans, "10K", x, 78., 10., b, 0.);
     }
 }
 pub(super) fn backdrop(f: &Fonts, g: &Game, menu: bool) -> Pixmap {
@@ -741,6 +768,23 @@ pub(super) fn overlay(f: &Fonts, p: &Pinball, h: &Hud) -> Pixmap {
             32.,
             PAPER,
             2.,
+        );
+        let name = game::shots::SHOTS[g.id].0;
+        let shot = if h.collected {
+            format!("{name}   +15,000!")
+        } else if h.hurry > 0 {
+            format!("{name}   +15,000   {}s", h.hurry)
+        } else {
+            format!("{name}   ·   3 targets or {}/12 spins", h.spins)
+        };
+        c.text(
+            font,
+            &shot,
+            184.,
+            575.,
+            15.,
+            if h.hurry > 0 { GOLD } else { t.neon },
+            0.,
         );
         let (mask, charge, released) = h.progress;
         let text = match g.id {

@@ -87,9 +87,10 @@ pub struct Mechanisms {
     pub hits: u32,
 }
 #[derive(Clone, Copy)]
-pub struct Transit {
-    pub entry: usize,
-    pub progress: f32,
+pub enum Transit {
+    Route { entry: usize, progress: f32 },
+    Wire(f32),
+    Saucer(f32),
 }
 #[derive(Clone, Copy)]
 pub struct Route {
@@ -308,14 +309,22 @@ impl Game {
             .extend([Sweep(220., 1440., 0.52), Sweep(1110., 495., 0.46)]);
     }
     pub(super) fn transport(&mut self, ball: &mut Ball) -> bool {
-        let Some(mut tr) = ball.transit else {
+        let Some(tr) = ball.transit else {
             return false;
         };
-        let path = routes(self.id)[tr.entry];
-        tr.progress += DT / path.duration;
-        ball.p = path.point(tr.progress.min(1.));
+        let Transit::Route {
+            entry,
+            mut progress,
+        } = tr
+        else {
+            self.ride(ball, tr);
+            return true;
+        };
+        let path = routes(self.id)[entry];
+        progress += DT / path.duration;
+        ball.p = path.point(progress.min(1.));
         ball.trail.fill(ball.p);
-        if tr.progress >= 1. {
+        if progress >= 1. {
             ball.transit = None;
             ball.cooldown = 2.5;
             ball.v = path.exit + Vec2::X * 125. * (self.time * 4.).sin();
@@ -323,7 +332,7 @@ impl Game {
             ball.idle = 0.;
             self.sounds.push(Sweep(285., 970., 0.15));
         } else {
-            ball.transit = Some(tr);
+            ball.transit = Some(Transit::Route { entry, progress });
         }
         true
     }
@@ -453,7 +462,7 @@ impl Game {
             if ball.p.distance(r.start) > 23. || (self.id == 6 && self.toys.opening < 0.9) {
                 continue;
             }
-            ball.transit = Some(Transit {
+            ball.transit = Some(Transit::Route {
                 entry: i,
                 progress: 0.,
             });

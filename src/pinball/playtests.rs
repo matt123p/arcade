@@ -5,7 +5,7 @@ fn bonus_and_jackpot() {
         let mut g = Game::new(id);
         g.launch();
         for i in 0..g.pops.len() {
-            g.hit(i);
+            g.hit(i, 700.);
         }
         assert_eq!(g.rounds, 1);
         assert_eq!(g.bonus, 12.);
@@ -144,7 +144,7 @@ fn virtual_rules() {
         g.launch();
         g.balls[0].p = vec2(200., 510.);
         g.balls[0].v = Vec2::ZERO;
-        g.hit(0);
+        g.hit(0, 700.);
         g.held[0] = true;
         for _ in 0..21 {
             g.step();
@@ -256,6 +256,7 @@ fn play_all_tables() {
         let mut drains = 0;
         let mut splits = 0;
         let mut contacts = 0;
+        let mut shots = 0;
         for run in 0..24 {
             let mut g = Game::new(id);
             g.time = run as f32 * 0.37;
@@ -310,14 +311,173 @@ fn play_all_tables() {
             }
             splits += usize::from(g.toys.released);
             contacts += g.toys.hits;
+            shots += g.switches.made;
         }
         println!(
-            "{} splits {splits} toys {contacts} lengths {:.1}, seconds {:.1}, returns {returns}, climbs {climbs}, pops {hits}, drains {drains}",
+            "{} shots {shots} splits {splits} toys {contacts} lengths {:.1}, seconds {:.1}, returns {returns}, climbs {climbs}, pops {hits}, drains {drains}",
             t.name,
             travel / 24.,
             seconds / 24.
         );
+        assert!(shots >= 12, "{}", t.name);
         assert!(splits >= 10 && contacts >= 24, "{}", t.name);
         assert!(travel > 24. * 20. && returns >= 72 && climbs > 60 && hits >= 96);
+    }
+}
+#[test]
+fn lit_shot_pays_once_and_weak_ramps_roll_back() {
+    for (id, &(_, shot)) in shots::SHOTS.iter().enumerate() {
+        let mut g = Game::new(id);
+        g.launch();
+        let rail = g.target_bank();
+        let n = (rail.b - rail.a).normalize().perp();
+        for t in [0.16, 0.5, 0.84] {
+            let mut b = Ball::new(rail.a.lerp(rail.b, t) + n * 14., -n * 500.);
+            g.switches(&mut b);
+        }
+        assert_eq!(g.switches.hurry, 15.);
+        let p = shot.mouth();
+        let mut b = Ball::new(p, -Vec2::Y * 960.);
+        match shot {
+            shots::Shot::Ramp { exit, .. } => {
+                b.p.y -= 1.;
+                b.v.y = -280.;
+                g.switches(&mut b);
+                assert!(b.transit.is_some());
+                for _ in 0..240 {
+                    if !g.transport(&mut b) {
+                        break;
+                    }
+                }
+                assert_eq!(b.p, p);
+                assert!(b.v.y > 0.);
+                assert_eq!(g.switches.made, 0);
+                b.cooldown = 0.;
+                b.p.y -= 1.;
+                b.v.y = -970.;
+                g.switches(&mut b);
+                for _ in 0..480 {
+                    if !g.transport(&mut b) {
+                        break;
+                    }
+                }
+                assert_eq!(b.p, exit);
+                assert!(b.v.y > 0.);
+            }
+            shots::Shot::Captive(_) => {
+                b.p.y += 19.;
+                g.switches(&mut b);
+                for _ in 0..240 {
+                    g.tick_switches(DT);
+                }
+                assert_eq!(g.switches.distance, 0.);
+            }
+            shots::Shot::Cup(_) => {
+                g.switches(&mut b);
+                for _ in 0..120 {
+                    if !g.transport(&mut b) {
+                        break;
+                    }
+                }
+                assert!(b.transit.is_none());
+                assert!(b.v.x < 0.);
+            }
+        }
+        assert_eq!(g.switches.made, 1);
+        assert_eq!(g.switches.hurry, 0.);
+        assert_eq!(g.score, 15000 + 400 * 6);
+    }
+}
+
+#[test]
+fn spinner_coasts_then_hurry_expires() {
+    let mut g = Game::new(0);
+    g.launch();
+    let mut b = Ball::new(shots::spinner(0) - Vec2::Y, -Vec2::Y * 1200.);
+    b.trail[0].y += 2.;
+    g.switches(&mut b);
+    for _ in 0..720 {
+        g.tick_switches(DT);
+    }
+    assert!(g.switches.hurry > 0.);
+    assert_eq!(g.score, 1500);
+    for _ in 0..3600 {
+        g.tick_switches(DT);
+    }
+    assert_eq!(g.switches.hurry, 0.);
+    assert_eq!(g.score, 1500);
+}
+#[test]
+fn cabinet_events_follow_motion_and_individual_drains() {
+    use Mechanism::*;
+    let mut g = Game::new(3);
+    let events = |g: &mut Game| {
+        g.sounds
+            .drain(..)
+            .filter_map(|s| match s {
+                Mechanical(m, _, _) => Some(m),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    g.launch();
+    assert_eq!(events(&mut g), [Launch]);
+    g.held[0] = true;
+    g.step();
+    assert_eq!(events(&mut g), [Flip(0)]);
+    for _ in 0..24 {
+        g.step();
+    }
+    assert!(events(&mut g).is_empty());
+    g.held[0] = false;
+    while g.bats[0].lift > 0. {
+        g.step();
+        if g.bats[0].lift > 0. {
+            assert!(events(&mut g).is_empty());
+        }
+    }
+    assert_eq!(events(&mut g), [Return(0)]);
+    g.balls.push(Ball::new(vec2(200., 704.), Vec2::Y * 600.));
+    g.step();
+    assert_eq!(events(&mut g), [Drain]);
+    assert_eq!(g.phase, Phase::Live);
+    g.balls[0] = Ball::new(g.pops[0].p + Vec2::Y * 34., -Vec2::Y * 650.);
+    g.step();
+    assert_eq!(events(&mut g), [Pop(0)]);
+    assert_eq!(g.pops[0].flash, 0.25);
+}
+#[test]
+fn mechanical_mix_has_headroom() {
+    // Batch four physics ticks per frame like a 60 Hz display.
+    // Each 24 kHz stereo frame of gameplay spans 800 interleaved samples.
+    for id in 0..TABLES.len() {
+        let mut g = Game::new(id);
+        let mut mix = vec![0_f32; 800 * 60 * 21];
+        let mut count = 0;
+        for frame in 0..60 * 20 {
+            g.pilot(0.);
+            for _ in 0..4 {
+                g.step();
+            }
+            for event in g.sounds.drain(..) {
+                if let Mechanical(kind, x, gain) = event {
+                    count += 1;
+                    for (dst, sample) in mix[frame * 800..].iter_mut().zip(kind.stereo(x, gain)) {
+                        *dst += sample;
+                    }
+                }
+            }
+        }
+        let peak = mix.iter().map(|x| x.abs()).fold(0., f32::max);
+        println!(
+            "{} {count} sounds peak {:.1} dBFS",
+            TABLES[id].name,
+            20. * peak.log10()
+        );
+        assert!(count > 5 && peak < 0.8);
+        if id == 0 && std::env::var_os("PINBALL_AUDIO_PREVIEW").is_some() {
+            let bytes = mix.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>();
+            std::fs::write("target/pinball-stereo.f32", bytes).unwrap();
+        }
     }
 }

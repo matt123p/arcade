@@ -162,6 +162,7 @@ pub fn field(s: &mut Scene, g: &Game) {
         }
     }
     hardware::machines(s, g);
+    hardware::shots(s, g);
     for r in &g.rails {
         let p = ORIGIN + r.a;
         let q = ORIGIN + r.b;
@@ -275,14 +276,17 @@ pub fn field(s: &mut Scene, g: &Game) {
         for ball in &g.balls {
             let p = ORIGIN + ball.p;
             let mut lift = 0.;
-            if let Some(ride) = ball.transit {
+            if let Some(game::toys::Transit::Wire(u)) = ball.transit {
+                lift = game::shots::SHOTS[g.id].1.wire(u).1;
+            }
+            if let Some(game::toys::Transit::Route { entry, progress }) = ball.transit {
                 if g.id == 0 {
-                    lift = 4. + 16. * (PI * ride.progress).sin();
+                    lift = 4. + 16. * (PI * progress).sin();
                 } else if g.id != 7 {
                     // Chase lamps show progress while the ball is below the deck.
-                    let route = game::toys::routes(g.id)[ride.entry];
+                    let route = game::toys::routes(g.id)[entry];
                     for k in 0..6 {
-                        let q = ORIGIN + route.point((ride.progress - k as f32 * 0.04).max(0.));
+                        let q = ORIGIN + route.point((progress - k as f32 * 0.04).max(0.));
                         s.light(q, 21., 70., b, 0.95 - k as f32 * 0.15);
                     }
                     continue;

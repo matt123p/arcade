@@ -211,11 +211,15 @@ pub enum Phase {
     Drain,
     Over,
 }
+use super::sound::Mechanism;
 pub enum Effect {
+    Mechanical(Mechanism, f32, f32),
     Strike(f32),
     Sweep(f32, f32, f32),
 }
-use Effect::{Strike, Sweep};
+use Effect::{Mechanical, Strike, Sweep};
+#[path = "shots.rs"]
+pub mod shots;
 #[path = "toys.rs"]
 pub mod toys;
 
@@ -275,6 +279,7 @@ pub struct Game {
     pub phase: Phase,
     pub balls: Vec<Ball>,
     pub toys: toys::Mechanisms,
+    pub switches: shots::Switches,
     pub held: [bool; 2],
     pub time: f32,
     pub ball: u32,
@@ -370,6 +375,7 @@ impl Game {
             phase: Phase::Ready,
             balls: vec![Ball::new(START, Vec2::ZERO)],
             toys: Default::default(),
+            switches: Default::default(),
             held: [false; 2],
             time: 0.,
             ball: 1,
@@ -396,6 +402,7 @@ impl Game {
             return;
         }
         self.toys.reset_ball();
+        self.switches = Default::default();
         self.serve();
         self.save = 4.;
     }
@@ -408,20 +415,26 @@ impl Game {
         for bat in &mut self.bats {
             bat.lift = 0.
         }
-        self.sounds.push(Sweep(155., 1040., 0.19));
+        self.sounds.push(Mechanical(Mechanism::Launch, START.x, 1.));
     }
     fn award(&mut self, points: u32) {
         self.chain = (self.chain + 1).min(5);
         self.combo = 1.6;
         self.score += points * self.chain * if self.bonus > 0. { 3 } else { 1 };
     }
-    fn hit(&mut self, i: usize) {
+    fn hit(&mut self, i: usize, speed: f32) {
         self.pops[i].flash = 0.25;
         self.pops[i].lit = true;
         self.award(250);
-        let hz = 460. + i as f32 * 112. + self.chain as f32 * 42.;
-        self.sounds
-            .extend([Strike(hz), Sweep(hz * 2.02, hz * 2., 0.068)]);
+        if toys::fire_table(self.id) && self.toys.power > 0. {
+            self.sounds.push(Strike(460. + i as f32 * 112.));
+        } else {
+            self.sounds.push(Mechanical(
+                Mechanism::Pop(i),
+                self.pops[i].p.x,
+                0.64 + 0.36 * (speed / 900.).min(1.),
+            ));
+        }
         if self.pops.iter().all(|b| b.lit) {
             for b in &mut self.pops {
                 b.lit = false;
@@ -476,6 +489,7 @@ impl Game {
             self.chain = 0;
         }
         self.toys.tick(self.id, self.time);
+        self.tick_switches(dt);
         for r in &mut self.rails {
             r.flash -= DT;
         }
@@ -492,7 +506,11 @@ impl Game {
             let up = self.held[b.side];
             b.lift = (b.previous + if up { DT * 12. } else { -DT * 9. }).clamp(0., 1.);
             if b.previous == 0. && up && b.length >= 90. {
-                self.sounds.push(Sweep(215., 48., 0.053));
+                self.sounds
+                    .push(Mechanical(Mechanism::Flip(b.side), b.pivot.x, 1.));
+            } else if b.previous > 0. && b.lift == 0. && b.length >= 90. {
+                self.sounds
+                    .push(Mechanical(Mechanism::Return(b.side), b.pivot.x, 1.));
             }
         }
         // Advance table hardware once per tick, regardless of how many
@@ -503,7 +521,14 @@ impl Game {
         }
         // Once a ball crosses the lip it is below the apron and cannot
         // knock a second ball back up from underneath the table.
-        balls.retain(|b| b.p.y <= 705.);
+        balls.retain(|b| {
+            if b.p.y > 705. {
+                self.sounds.push(Mechanical(Mechanism::Drain, b.p.x, 0.84));
+                false
+            } else {
+                true
+            }
+        });
         Ball::pairs(&mut balls);
         self.balls = balls;
         if self.balls.is_empty() {
@@ -516,7 +541,6 @@ impl Game {
             self.save = 0.;
             self.magic = 0.;
             self.chain = 0;
-            self.sounds.push(Sweep(430., 53., 0.54));
         }
 
         self.release_multiball();
@@ -573,6 +597,10 @@ impl Game {
                 }
             }
         }
+        self.switches(ball);
+        if ball.transit.is_some() {
+            return;
+        }
         for r in &mut self.rails {
             let active = r.sling && r.flash < 0. && ball.p.y < 593.;
             let bounce = if self.id == 4 { 0.96 } else { 0.86 };
@@ -587,10 +615,15 @@ impl Game {
             if speed > 0. && active {
                 r.flash = 0.18;
                 self.score += 75;
-                self.sounds.push(Sweep(322., 88., 0.115));
+                self.sounds
+                    .push(Mechanical(Mechanism::Pop(2), ball.p.x, 0.7));
             } else if speed > 260. && self.knock <= 0. {
                 self.knock = 0.08;
-                self.sounds.push(Sweep(177., 62., 0.045));
+                self.sounds.push(Mechanical(
+                    Mechanism::Tick,
+                    ball.p.x,
+                    (speed / 1400.).min(0.75),
+                ));
             }
         }
 
@@ -604,23 +637,22 @@ impl Game {
             if toys::fire_table(self.id) && self.toys.power > 0. {
                 // A molten shot passes through, scoring once on entry.
                 if ball.p.distance(b.p) < 33. && ball.trail[0].distance(b.p) >= 33. {
-                    self.hit(i);
+                    self.hit(i, ball.v.length());
                     self.score += 1000;
                 }
                 continue;
             }
             let active = b.flash < 0.19;
-            if collide(
+            let impact = collide(
                 &mut ball.p,
                 &mut ball.v,
                 Rail::new(b.p, b.p, 23.),
                 vel,
                 0.93,
                 if active { 762. } else { 0. },
-            ) > 0.
-                && active
-            {
-                self.hit(i);
+            );
+            if impact > 0. && active {
+                self.hit(i, impact);
             }
         }
 

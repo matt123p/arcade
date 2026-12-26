@@ -289,3 +289,176 @@ pub(super) fn machines(s: &mut Scene, g: &Game) {
         }
     }
 }
+// Open steel rails let a player follow a second ball underneath a ramp.
+fn wirebar(s: &mut Scene, a: Vec2, b: Vec2, h: f32, k: f32, width: f32, col: u32) {
+    let n = (b - a).normalize_or_zero().perp() * width;
+    for (side, shade) in [(-1., 0.38), (1., 1.)] {
+        let l = n * side;
+        let points = [a, a + l, b + l, b];
+        let heights = [h, h - 1., k - 1., k];
+        for tri in [[0, 1, 2], [2, 3, 0]] {
+            s.relief_triangle(
+                tri.map(|i| points[i].extend(heights[i] * 2.)),
+                tri.map(|i| {
+                    tint(
+                        col,
+                        if i == 0 || i == 3 { 1. } else { shade },
+                        if i == 0 || i == 3 { 0.33 } else { 0. },
+                    )
+                }),
+                tri.map(|i| heights[i]),
+            );
+        }
+    }
+}
+pub(super) fn shots(s: &mut Scene, g: &Game) {
+    use game::shots::{SHOTS, Shot::*, spinner};
+    let t = &TABLES[g.id];
+    let m = &g.switches;
+    let steel = 0xb0c7dc;
+    for side in [-1., 1.] {
+        for j in 0..4 {
+            let q = ORIGIN + vec2(200. + side * (25. + j as f32 * 14.), 604. - 20. * j as f32);
+            if m.hurry > 0. || m.flash > 0. {
+                let strength = 0.6 + 0.4 * (g.time * 12. - j as f32).cos();
+                s.light(q, 25., 18., t.gold, strength);
+                for dx in [-8., 8.] {
+                    s.beam(q, q + vec2(dx, 7.), 3., 5., PAPER);
+                }
+            }
+        }
+    }
+    let bank = g.target_bank();
+    let d = (bank.b - bank.a).normalize();
+    let n = d.perp();
+    let inward = if n.dot(vec2(200., 400.) - bank.a) > 0. {
+        n
+    } else {
+        -n
+    };
+    for j in 0..3 {
+        let p = ORIGIN + bank.a.lerp(bank.b, (j as f32 + 0.5) / 3.) + inward * 6.;
+        let w = d * (bank.a.distance(bank.b) / 7. - 2.).min(13.);
+        let on = m.bank & (1 << j) != 0 || m.hurry > 0.;
+        solid(s, p - w, p + w, 5., 19., DARK);
+        solid(s, p - w, p + w, 3., 21., if on { PAPER } else { t.gold });
+        let q = p + inward * 12.;
+        cap(s, q, 5., 2., DARK);
+        cap(s, q, 3.5, 3., if on { t.gold } else { steel });
+        if on {
+            s.light(q, 21., 24., t.gold, 0.75);
+        }
+    }
+    let sp = ORIGIN + spinner(g.id);
+    let axis = Vec2::X * 19.;
+    for p in [sp - axis, sp + axis] {
+        cap(s, p, 4.5, 19., steel);
+        cap(s, p, 2.3, 20., DARK);
+    }
+    let tilt = (m.turns * TAU).cos();
+    wirebar(s, sp - axis, sp + axis, 22., 22., 2., steel);
+    let edge = Vec2::X * 12.;
+    wirebar(
+        s,
+        sp - edge,
+        sp + edge,
+        24.,
+        24.,
+        tilt.abs() * 10. + 1.,
+        if tilt > 0. { t.gold } else { t.neon },
+    );
+    wirebar(s, sp - edge, sp + edge, 25., 25., 1.5, PAPER);
+    let shot = SHOTS[g.id].1;
+    let p = ORIGIN + shot.mouth();
+    match shot {
+        Ramp { .. } => {
+            let sample = |i: usize| {
+                let u = i as f32 / 48.;
+                let (point, h) = shot.wire(u);
+                let dir = (shot.wire((u + 0.005).min(1.)).0 - shot.wire((u - 0.005).max(0.)).0)
+                    .normalize();
+                (ORIGIN + point, dir.perp(), h)
+            };
+            for i in 0..48 {
+                let (a, n, h) = sample(i);
+                let (b, l, k) = sample(i + 1);
+                for sign in [-1., 1.] {
+                    let x = a + n * sign * 13.;
+                    let y = b + l * sign * 13.;
+                    wirebar(s, x, y, h, k, 2.4, steel);
+                    if i % 6 == 0 {
+                        wirebar(s, x, y, h + 1., k + 1., 2.5, t.neon);
+                        if m.hurry>0. || g.balls.iter().any(|ball|matches!(ball.transit,Some(toys::Transit::Wire(u)) if (u*48.-i as f32).abs()<5.)){
+                            s.light(x,23.,105.,t.gold,0.8);
+                        }
+                    }
+                }
+                if i % 4 == 0 {
+                    wirebar(s, a - n * 14., a + n * 14., h - 1., h - 1., 1.2, steel);
+                }
+            }
+            for sign in [-1., 1.] {
+                let x = p + Vec2::X * sign * 22.;
+                solid(
+                    s,
+                    x + vec2(sign * 6., 10.),
+                    x - vec2(sign * 9., 22.),
+                    4.,
+                    11.,
+                    DARK,
+                );
+                solid(
+                    s,
+                    x + vec2(sign * 6., 10.),
+                    x - vec2(sign * 9., 22.),
+                    2.,
+                    12.,
+                    t.gold,
+                );
+                cap(s, x, 4., 14., PAPER);
+            }
+        }
+        Captive(_) => {
+            let end = p - Vec2::Y * 68.;
+            solid(s, p, end, 14., 2., DARK);
+            for sign in [-1., 1.] {
+                let shift = Vec2::X * sign * 15.;
+                solid(s, p + shift, end + shift, 3., 14., steel);
+                cap(s, p + shift, 4., 16., t.neon);
+            }
+            solid(s, end - Vec2::X * 15., end + Vec2::X * 15., 4., 16., t.gold);
+            let stop = p + Vec2::Y * 9.;
+            solid(s, stop - Vec2::X * 9., stop + Vec2::X * 9., 2., 13., t.neon);
+            chrome(s, p - Vec2::Y * m.distance, 2.);
+            for y in [12., 41.] {
+                let q = p - Vec2::Y * y;
+                wirebar(
+                    s,
+                    q - Vec2::X * 16.,
+                    q + Vec2::X * 16.,
+                    32.,
+                    32.,
+                    1.5,
+                    steel,
+                );
+            }
+        }
+        Cup(_) => {
+            socket(s, p, steel, t.neon);
+            arch(s, p, 23., t.gold);
+            arch(s, p, 18., DARK);
+        }
+    }
+    for i in 0..3 {
+        let q = p + Vec2::Y * (29. + i as f32 * 12.);
+        let lit = m.hurry > 0. && (g.time * 8.) as usize % 3 == 2 - i;
+        for sign in [-1., 1.] {
+            let r = q + vec2(sign * 8., 6.);
+            solid(s, q, r, 4., 3., DARK);
+            solid(s, q, r, 2.1, 4., if lit { PAPER } else { t.gold });
+        }
+        if lit || m.flash > 0. {
+            s.light(q, 30., 71., t.gold, 0.85);
+        }
+    }
+}

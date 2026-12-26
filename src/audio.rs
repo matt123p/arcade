@@ -72,6 +72,10 @@ impl Audio {
 }
 
 impl Audio {
+    pub fn pinball_sample(&self, stereo: Vec<f32>) {
+        let _ = self.out.play_raw(SamplesBuffer::new(2, 24000, stereo));
+    }
+
     // Two detuned resonances over a short solenoid impact. Vary the
     // resonator pitch with the cabinet and keep the impact transient brief.
     pub fn pinball_hit(&self, frequency: f32, table: usize) {
