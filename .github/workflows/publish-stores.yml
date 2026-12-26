@@ -1,0 +1,172 @@
+name: Publish to Stores
+run-name: Publish ${{ inputs.tag || 'latest release' }} ${{ inputs.snap && '· Snap stable' || '' }} ${{ inputs.microsoft && '· Microsoft Store' || '' }} ${{ inputs.mac && '· Mac App Store' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (leave blank for latest)
+        type: string
+        required: false
+      snap:
+        description: Snap Store — stable (amd64 and arm64)
+        type: boolean
+        default: false
+      microsoft:
+        description: Microsoft Store — submit both MSIX packages for public release
+        type: boolean
+        default: false
+      mac:
+        description: Mac App Store — submit for review and release automatically
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-to-stores
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Verify published production release
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Check selection
+        env:
+          SELECTED: ${{ inputs.snap || inputs.microsoft || inputs.mac }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run this workflow from main."; exit 1; }
+          [[ "$SELECTED" == true ]] || { echo "::error::Choose at least one store."; exit 1; }
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ -z "$TAG" ]]; then
+            TAG=$(gh release view --json tagName --jq .tagName)
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected a tag such as v1.0.0."; exit 1; }
+          gh release view "$TAG" --json isDraft,isPrerelease,tagName |
+            jq -e --arg tag "$TAG" '.tagName == $tag and (.isDraft or .isPrerelease | not)'
+          sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$sha" refs/remotes/origin/production
+          version=$(git show "$sha:Cargo.toml" | python3 -c 'import sys,tomllib; print(tomllib.load(sys.stdin.buffer)["package"]["version"])')
+          [[ "v$version" == "$TAG" ]] || { echo "::error::Tag and Cargo version differ."; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building $TAG from $sha" >> "$GITHUB_STEP_SUMMARY"
+
+  build-snap:
+    if: inputs.snap
+    needs: release
+    uses: ./.github/workflows/desktop.yml
+    with:
+      store_target: snap
+      release_sha: ${{ needs.release.outputs.sha }}
+
+  snap:
+    name: Release both architectures to stable
+    needs: [release, build-snap]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: tinyarcade-linux-*
+          merge-multiple: true
+      - run: sudo snap install snapcraft --classic
+      - name: Publish Snap packages and refresh the listing
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          : "${SNAPCRAFT_STORE_CREDENTIALS:?Missing Snap Store credentials}"
+          files=(tiny-arcade_v"${VERSION}"_{amd64,arm64}.snap)
+          for file in "${files[@]}"; do test -s "$file"; done
+          for file in "${files[@]}"; do
+            /snap/bin/snapcraft upload "$file" --release=stable
+          done
+          /snap/bin/snapcraft upload-metadata "${files[0]}" --force
+
+  build-microsoft:
+    if: inputs.microsoft
+    needs: release
+    uses: ./.github/workflows/desktop.yml
+    with:
+      store_target: microsoft
+      release_sha: ${{ needs.release.outputs.sha }}
+    secrets:
+      APPX_PUBLISHER: ${{ secrets.APPX_PUBLISHER }}
+
+  microsoft:
+    name: Submit Microsoft Store update for immediate release after certification
+    needs: [release, build-microsoft]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: tinyarcade-windows-*
+          merge-multiple: true
+          path: packages
+      - run: sudo apt-get update && sudo apt-get install -y python3-requests
+      - name: Submit both architectures together
+        env:
+          MS_STORE_PRODUCT_ID: ${{ vars.MS_STORE_PRODUCT_ID }}
+          MS_TENANT_ID: ${{ secrets.MS_TENANT_ID }}
+          MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID }}
+          MS_CLIENT_SECRET: ${{ secrets.MS_CLIENT_SECRET }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: /usr/bin/python3 packaging/publish_microsoft.py
+
+  build-mac:
+    if: inputs.mac
+    needs: release
+    uses: ./.github/workflows/desktop.yml
+    with:
+      store_target: mac
+      release_sha: ${{ needs.release.outputs.sha }}
+    secrets:
+      MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
+      MAS_CSC_LINK: ${{ secrets.MAS_CSC_LINK }}
+      MAS_CSC_KEY_PASSWORD: ${{ secrets.MAS_CSC_KEY_PASSWORD }}
+
+  mac:
+    name: Submit Mac App Store build for automatic release after review
+    needs: [release, build-mac]
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: tinyarcade-macos-arm64
+      - name: Upload the signed PKG and submit it for review
+        env:
+          MAS_APP_ID: ${{ vars.MAS_APP_ID }}
+          ASC_API_KEY_JSON: ${{ secrets.ASC_API_KEY_JSON }}
+          VERSION: ${{ needs.release.outputs.version }}
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_OPT_OUT_USAGE: '1'
+        run: |
+          : "${MAS_APP_ID:?Missing bundle ID}" "${ASC_API_KEY_JSON:?Missing App Store Connect API key}"
+          test -s tinyarcade-mac-store.pkg
+          umask 077
+          key="$RUNNER_TEMP/asc-api-key.json"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ASC_API_KEY_JSON" > "$key"
+          unset ASC_API_KEY_JSON
+          fastlane deliver --platform osx --api_key_path "$key" \
+            --app_identifier "$MAS_APP_ID" --app_version "$VERSION" \
+            --pkg tinyarcade-mac-store.pkg --skip_screenshots --force \
+            --run_precheck_before_submit false --submit_for_review --automatic_release

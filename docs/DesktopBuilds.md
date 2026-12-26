@@ -37,7 +37,39 @@ Both the installer and the Store MSIX include the OpenXR loader and Visual C++ r
 
 The Windows jobs use NSIS 3 and test installation and removal silently on each runner. To build locally, install NSIS 3 and the Windows SDK, then run `cargo build --release --locked` followed by `.\packaging\windows.ps1 -Arch x64` in PowerShell. Use `arm64` on a native ARM64 build. Find the packages in `target\packages`.
 
-## Store builds
+## Publish to stores
+
+Open **Actions → [Publish to Stores](../.github/workflows/publish-stores.yml) → Run workflow** on `main`. Choose one or more of **Snap Store**, **Microsoft Store** and **Mac App Store**. Leave the tag blank for the latest published GitHub Release or enter a tag such as `v1.0.0`. All checkboxes start unchecked. Running this workflow with a store selected submits real packages.
+
+The workflow verifies the release is public, is not a prerelease, matches the Cargo version and belongs to the history of `production`. It builds the game from that exact tagged commit. The Snap summary and description come from the `main` commit used to start the run. Only a manual dispatch can publish to stores. Pushing a branch or publishing a GitHub Release cannot trigger store submissions.
+
+Each store runs independently. Check each job before retrying and select only the stores still needed. A successful submission can still be waiting for certification or review. Set credentials under **Settings → Secrets and variables → Actions** for the stores you use.
+
+### Snap Store publishing
+
+Set repository secret `SNAPCRAFT_STORE_CREDENTIALS` to the complete exported login for `tiny-arcade`. On a trusted workstation, run the following with a future expiry date and keep the output outside the repository.
+
+```sh
+snapcraft export-login --snaps=tiny-arcade --channels=stable \
+  --acls=package_access,package_push,package_update,package_release \
+  --expires=YYYY-MM-DD "$HOME/tiny-arcade-login"
+```
+
+The workflow uploads amd64 and arm64 sequentially to `stable`, then replaces the Store summary, description and icon with the packaged metadata. Upload the banner and screenshots separately. If a job stops partway through, check both architectures and the listing in the dashboard before retrying.
+
+### Microsoft Store publishing
+
+Complete the first submission in Partner Center and configure the Microsoft Store packaging settings below. Link a Microsoft Entra application with submission access to Partner Center. Add repository variable `MS_STORE_PRODUCT_ID` (the Store product ID, distinct from the package identity) and secrets `MS_TENANT_ID`, `MS_CLIENT_ID` and `MS_CLIENT_SECRET`.
+
+The workflow updates the last published submission with both MSIX files and requests immediate public release after certification. It stops if a pending submission already exists. If an upload fails after a draft was created, inspect that draft before running again. See the [Partner Center submission API](https://learn.microsoft.com/en-us/windows/uwp/monetize/manage-app-submissions).
+
+### Mac App Store publishing
+
+Configure the Mac signing settings below and set `ASC_API_KEY_JSON` to a [fastlane App Store Connect API key JSON file](https://docs.fastlane.tools/app-store-connect-api/#using-fastlane-api-key-json-file) with `key_id`, `issuer_id` and the private `key` in PEM format. Use a team key with permission to submit the app for review. Keep this secret outside the repository.
+
+Prepare the app record, listing, screenshots, release notes, privacy and compliance information in App Store Connect before running. The workflow uploads the signed Apple silicon PKG, submits it for review and requests automatic release on approval. It does not submit to TestFlight or replace screenshots.
+
+## Build store packages without publishing
 
 Configure **Settings → Secrets and variables → Actions** for the relevant stores. Select **Actions → Desktop Build → Run workflow**, choose `production` or `main`, select `stores` and leave both checkboxes clear. To build only Snaps, select `snap_only`. Store packages remain separate Actions artifacts and never appear on the GitHub Release.
 
@@ -114,7 +146,7 @@ Use the registered Tiny Arcade bundle ID and a matching Mac App Store distributi
 | Secret | `MAS_CSC_LINK` | Base64-encoded PKCS#12 export containing both the Apple Distribution and Mac Installer Distribution identities, including private keys |
 | Secret | `MAS_CSC_KEY_PASSWORD` | Password for that export |
 
-The release version comes from `Cargo.toml` and the build number from the workflow run number. Start a new run for a new build number.
+The release version comes from `Cargo.toml`. Store build numbers count minutes since 1 January 2025 UTC, shared across both workflows. Allow a minute between builds of the same version.
 
 ### Standalone Mac distribution
 
