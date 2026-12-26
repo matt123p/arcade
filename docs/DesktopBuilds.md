@@ -158,7 +158,7 @@ The standalone app is ad hoc signed by default. For a manual run on `main`, enab
 
 ### Snap Store
 
-The Linux jobs build each Snap on a native Ubuntu 24.04 runner. Run **Desktop Build** on `main` or `production` with `snap_only` selected. Both Snaps use the version from `Cargo.toml` prefixed with `v`. Download `tinyarcade-linux-amd64` and `tinyarcade-linux-arm64` from the workflow artifacts.
+The Linux jobs build each Snap on a native Ubuntu 24.04 runner. Run **Desktop Build** on `main` or `production` with `snap_only` selected. Both Snaps use the numeric version from `Cargo.toml`. For example, tag `v1.0.0` produces `tiny-arcade_1.0.0_amd64.snap` and `tiny-arcade_1.0.0_arm64.snap`. Download `tinyarcade-linux-amd64` and `tinyarcade-linux-arm64` from the workflow artifacts.
 
 The Snap Store name and launch command are both `tiny-arcade`. No Snap Store credentials are used during the build.
 

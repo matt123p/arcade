@@ -22,7 +22,6 @@ install -Dm644 packaging/tinyarcade.desktop "$desktop"
 desktop-file-validate "$desktop"
 if [[ "${1:-}" == --snap ]]; then
     [[ $arch == amd64 || $arch == arm64 ]] || { echo "Unsupported Snap architecture: $arch" >&2; exit 1; }
-    version="v${version}"
     # Only stage listing images. The local export can also contain a trailer.
     media="$root/store/snap"
     mkdir -p "$media"

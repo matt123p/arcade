@@ -119,7 +119,7 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
         run: |
           : "${SNAPCRAFT_STORE_CREDENTIALS:?Missing Snap Store credentials}"
-          files=(tiny-arcade_v"${VERSION}"_{amd64,arm64}.snap)
+          files=(tiny-arcade_"${VERSION}"_{amd64,arm64}.snap)
           for file in "${files[@]}"; do test -s "$file"; done
           for file in "${files[@]}"; do
             /snap/bin/snapcraft upload "$file" --release=stable

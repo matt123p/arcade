@@ -123,9 +123,11 @@ jobs:
           sparse-checkout: packaging/snapcraft.yaml
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Apply the current Snap summary and description to the tagged recipe
+      - name: Apply current Snap listing and version format to the tagged recipe
         if: inputs.store_target == 'snap'
         run: |
+          # Older tags such as v1.0.0 prefixed the numeric Snap version with v.
+          sed -i '/^[[:space:]]*version="v${version}"$/d' packaging/linux.sh
           sudo apt-get update
           sudo apt-get install -y python3-yaml
           /usr/bin/python3 - <<'PY'
@@ -162,7 +164,7 @@ jobs:
         if: (inputs.snap_only || inputs.build == 'stores')
         run: |
           bash packaging/linux.sh --snap
-          unsquashfs -no-progress -d target/verify-snap target/packages/*_${{ matrix.arch }}.snap
+          unsquashfs -no-progress -d target/verify-snap "target/packages/tiny-arcade_${TINYARCADE_VERSION}_${{ matrix.arch }}.snap"
           diff -r target/packages/snap-media target/verify-snap/usr/share/doc/tinyarcade/store
           cmp store/snap/icon.png target/verify-snap/meta/gui/icon.png
       - uses: actions/upload-artifact@v6

@@ -35,11 +35,8 @@ description: |
   - Animated arcade demonstrations.
   - Fullscreen and windowed play.
   - Completely offline gameplay.
-  - No adverts, subscriptions, accounts or in-app purchases.
 
   Whether you have five minutes to spare or an entire evening to beat your personal best, there's always another game waiting.
-
-  Free to play. Open-source. Yours to enjoy.
 grade: stable
 confinement: strict
 license: GPL-3.0-or-later
