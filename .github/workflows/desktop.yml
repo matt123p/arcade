@@ -2,11 +2,14 @@ name: Desktop Build
 
 on:
   push:
-    branches: [main]
-  release:
-    types: [published]
+    branches: [main, production]
   workflow_dispatch:
     inputs:
+      build:
+        description: Package type (no publishing)
+        type: choice
+        options: [desktop, release-preview, stores]
+        default: desktop
       snap_only:
         description: Build only the amd64 and arm64 Snaps using the Cargo version
         type: boolean
@@ -20,17 +23,15 @@ permissions:
   contents: read
 
 env:
-  TINYARCADE_PRODUCTION: ${{ (github.event_name == 'release' || inputs.snap_only) && '1' || '0' }}
+  TINYARCADE_PRODUCTION: ${{ (github.ref == 'refs/heads/production' || inputs.snap_only || inputs.build == 'stores' || inputs.build == 'release-preview') && '1' || '0' }}
 
 jobs:
   route:
     name: Check build source and version
     outputs:
-      version: ${{ steps.gitversion.outputs.fullSemVer }}
-    if: >-
-      (github.event_name != 'release' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'release' && !github.event.release.prerelease &&
-       github.event.release.target_commitish == 'production')
+      version: ${{ steps.cargo.outputs.version || steps.gitversion.outputs.fullSemVer }}
+      release_build: ${{ steps.cargo.outputs.release_build }}
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -51,9 +52,21 @@ jobs:
         env:
           BUILD_VERSION: ${{ steps.gitversion.outputs.fullSemVer }}
         run: test -n "$BUILD_VERSION"
-      - name: Verify the tagged commit belongs to production
-        if: github.event_name == 'release'
-        run: git merge-base --is-ancestor HEAD refs/remotes/origin/production
+      - name: Check Cargo version and release notes
+        id: cargo
+        env:
+          MODE: ${{ inputs.build }}
+        if: env.TINYARCADE_PRODUCTION == '1'
+        run: |
+          version=$(python3 packaging/release.py)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == push || "$MODE" == release-preview ]]; then
+            if git show-ref --verify --quiet "refs/tags/v$version"; then
+              echo "::error::v$version already exists. Bump Cargo.toml, Cargo.lock and changelog.md before releasing."
+              exit 1
+            fi
+            echo "release_build=true" >> "$GITHUB_OUTPUT"
+          fi
 
   windows:
     if: ${{ !inputs.snap_only }}
@@ -82,29 +95,29 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo "+$toolchain" build --locked --release
       - name: Ensure NSIS is available
-        if: github.event_name != 'release'
+        if: inputs.build != 'stores'
         shell: pwsh
         run: |
           if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe") -and !(Get-Command makensis.exe -ErrorAction SilentlyContinue)) {
             choco install nsis --yes --no-progress
           }
       - name: Package standalone installer
-        if: github.event_name != 'release'
+        if: inputs.build != 'stores'
         run: ./packaging/windows.ps1 -Arch ${{ matrix.arch }}
       - name: Package Microsoft Store MSIX
-        if: github.event_name == 'release'
+        if: inputs.build == 'stores'
         env:
           APPX_IDENTITY_NAME: ${{ vars.APPX_IDENTITY_NAME }}
           APPX_PUBLISHER_DISPLAY_NAME: ${{ vars.APPX_PUBLISHER_DISPLAY_NAME }}
           APPX_PUBLISHER: ${{ secrets.APPX_PUBLISHER }}
         run: ./packaging/windows.ps1 -Store -Arch ${{ matrix.arch }}
       - name: Verify silent installation and removal
-        if: github.event_name != 'release'
+        if: inputs.build != 'stores'
         run: ./packaging/test-installer.ps1 -Arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v6
         with:
           name: tinyarcade-windows-${{ matrix.arch }}
-          path: target/packages/*-windows-${{ matrix.arch }}-${{ github.event_name == 'release' && 'store.msix' || 'setup.exe' }}
+          path: target/packages/*-windows-${{ matrix.arch }}-${{ inputs.build == 'stores' && 'store.msix' || 'setup.exe' }}
           if-no-files-found: error
 
   linux:
@@ -126,7 +139,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libasound2-dev libudev-dev desktop-file-utils
       - name: Render Snap listing images
-        if: env.TINYARCADE_PRODUCTION == '1'
+        if: (inputs.snap_only || inputs.build == 'stores')
         run: |
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1 squashfs-tools
           cargo run --locked --release --example store-art -- --snap
@@ -136,20 +149,20 @@ jobs:
           cargo test --locked --release
           cargo build --locked --release
       - name: Install Snapcraft for core24
-        if: env.TINYARCADE_PRODUCTION == '1'
+        if: (inputs.snap_only || inputs.build == 'stores')
         run: sudo snap install snapcraft --classic
       - name: Package Debian
-        if: env.TINYARCADE_PRODUCTION != '1'
+        if: inputs.snap_only != true && inputs.build != 'stores'
         run: bash packaging/linux.sh
       - name: Package Snap
-        if: env.TINYARCADE_PRODUCTION == '1'
+        if: (inputs.snap_only || inputs.build == 'stores')
         run: |
           bash packaging/linux.sh --snap
           unsquashfs -no-progress -d target/verify-snap target/packages/*_${{ matrix.arch }}.snap
           diff -r target/packages/snap-media target/verify-snap/usr/share/doc/tinyarcade/store
           cmp store/snap/icon.png target/verify-snap/meta/gui/icon.png
       - uses: actions/upload-artifact@v6
-        if: env.TINYARCADE_PRODUCTION == '1' && matrix.arch == 'amd64'
+        if: (inputs.snap_only || inputs.build == 'stores') && matrix.arch == 'amd64'
         with:
           name: tiny-arcade-snap-media
           path: target/packages/snap-media/
@@ -157,7 +170,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: tinyarcade-linux-${{ matrix.arch }}
-          path: target/packages/*_${{ matrix.arch }}.${{ env.TINYARCADE_PRODUCTION == '1' && 'snap' || 'deb' }}
+          path: target/packages/*_${{ matrix.arch }}.${{ (inputs.snap_only || inputs.build == 'stores') && 'snap' || 'deb' }}
           if-no-files-found: error
 
   macos:
@@ -179,7 +192,7 @@ jobs:
           sh package-macos.sh
           mkdir -p target/packages
       - name: Sign Mac App Store package
-        if: github.event_name == 'release'
+        if: inputs.build == 'stores'
         env:
           MAS_TEAM_ID: ${{ vars.MAS_TEAM_ID }}
           MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
@@ -187,7 +200,7 @@ jobs:
           CSC_KEY_PASSWORD: ${{ secrets.MAS_CSC_KEY_PASSWORD }}
         run: bash packaging/mac-store.sh --store
       - name: Sign and notarize the standalone app
-        if: github.event_name == 'workflow_dispatch' && inputs.notarize_mac
+        if: inputs.notarize_mac && inputs.build == 'desktop'
         env:
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
@@ -196,10 +209,64 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: bash packaging/mac-notarize.sh
       - name: Archive the standalone app
-        if: github.event_name != 'release'
+        if: inputs.build != 'stores'
         run: ditto -c -k --keepParent "Tiny Arcade.app" "target/packages/tinyarcade-$TINYARCADE_VERSION-mac-arm64.zip"
       - uses: actions/upload-artifact@v6
         with:
           name: tinyarcade-macos-arm64
-          path: target/packages/*.${{ github.event_name == 'release' && 'pkg' || 'zip' }}
+          path: target/packages/*.${{ inputs.build == 'stores' && 'pkg' || 'zip' }}
           if-no-files-found: error
+
+  assemble:
+    name: Verify five downloads and prepare release notes
+    needs: [route, windows, linux, macos]
+    if: needs.route.outputs.release_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: tinyarcade-*
+          merge-multiple: true
+          path: downloads
+      - run: |
+          python3 packaging/release.py --assets downloads
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-notes
+          path: |
+            release-notes.md
+            SHA256SUMS
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [route, assemble]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    concurrency: production-release
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: tinyarcade-*
+          merge-multiple: true
+          path: release
+      - uses: actions/download-artifact@v6
+        with:
+          name: release-notes
+      - name: Tag the tested commit and publish its five packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.route.outputs.version }}
+        run: |
+          files=(release/*)
+          test "${#files[@]}" -eq 5
+          (cd release && sha256sum --check ../SHA256SUMS)
+          gh release create "v$VERSION" --target "$GITHUB_SHA" \
+            --title "Tiny Arcade v$VERSION" --notes-file release-notes.md "${files[@]}"

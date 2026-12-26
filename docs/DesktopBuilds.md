@@ -6,13 +6,24 @@
 | --- | --- | --- | --- |
 | Push to `main` or manual run on `main` | Setup EXE for x64 and ARM64 | Debian package for amd64 and arm64 | Apple silicon app ZIP |
 | Manual run on `main` with `snap_only` selected | Skipped | Snap for amd64 and arm64 | Skipped |
-| Published release targeting `production` | Microsoft Store MSIX for x64 and ARM64 | Snap for amd64 and arm64 | Signed Mac App Store PKG for Apple silicon |
+| Push or merge to `production`, or manual `release-preview` | Setup EXE for x64 and ARM64 | Debian package for amd64 and arm64 | Apple silicon app ZIP |
+| Manual `stores` run | Microsoft Store MSIX for x64 and ARM64 | Snap for amd64 and arm64 | Signed Mac App Store PKG for Apple silicon |
 
-Pushes to `production` automatically publish [GitHub Pages](../.github/workflows/pages.yml). To publish manually, select **Actions → Publish Tiny Arcade to GitHub Pages → Run workflow** and choose `main` or `production`. A branch push alone does not build store packages.
+## Publish a GitHub Release
+
+1. On `main`, set the release version in [Cargo.toml](../Cargo.toml), refresh `Cargo.lock` and add a matching `## vX.Y.Z` section to [changelog.md](../changelog.md). Include player-facing changes, download guidance and known limitations. Use third-level headings inside the section.
+2. To rehearse, select **Actions → Desktop Build → Run workflow** on `main`, choose `release-preview` and leave both checkboxes clear. Review the summary and the five desktop packages. This run creates no tag or release.
+3. Merge into `production` when ready. Creating that branch from the prepared commit also triggers the first release. Every push to this branch starts the desktop workflow and the independent [Pages deployment](../.github/workflows/pages.yml). Pages can deploy even if a desktop build fails.
+
+After all five packages pass, the workflow checks their filenames, hashes each download and publishes a GitHub Release tagged at the tested commit. The release body includes the matching changelog section and SHA-256 checksums. Only the final job has repository write permission, using the built-in GitHub token. No store credentials are needed.
+
+If a build fails before tagging, rerun the failed jobs. If publication is interrupted, check GitHub for a draft or tag before retrying. The workflow refuses to reuse an existing version tag. For the next release, increase the version and add a new changelog entry.
+
+To update only the website, select **Actions → Publish Tiny Arcade to GitHub Pages → Run workflow** and choose `main` or `production`.
 
 ## Versioning
 
-The workflow calculates GitVersion’s `FullSemVer` once for each `main` build and shares it across platforms. The launcher and standalone filenames show the full value. Windows and macOS fields that require numeric versions use the major, minor and patch components.
+Regular desktop builds on `main` share GitVersion’s `FullSemVer` across platforms. The launcher and standalone filenames show the full value. Windows and macOS fields that require numeric versions use the major, minor and patch components.
 
 Production builds use `[package].version` in [Cargo.toml](../Cargo.toml). For a new release, update that value, refresh the Tiny Arcade entry in `Cargo.lock` with `cargo metadata --format-version 1`, and add [release notes](../changelog.md). Use the matching tag, such as `v1.0.0` for `1.0.0`. The production launcher shows the version with the `v` prefix.
 
@@ -28,7 +39,7 @@ The Windows jobs use NSIS 3 and test installation and removal silently on each r
 
 ## Store builds
 
-Configure **Settings → Secrets and variables → Actions** before publishing. Push the tested commit to the lowercase `production` branch, then create a GitHub release with a new tag and select `production` as its target. Publish it as a full release. The workflow checks that the tag points to a commit in the history of `production`. Drafts, prereleases and releases targeting other branches skip store builds.
+Configure **Settings → Secrets and variables → Actions** for the relevant stores. Select **Actions → Desktop Build → Run workflow**, choose `production` or `main`, select `stores` and leave both checkboxes clear. To build only Snaps, select `snap_only`. Store packages remain separate Actions artifacts and never appear on the GitHub Release.
 
 Missing credentials fail the relevant packaging step. The workflow builds the packages for submission and leaves store uploads to the maintainer.
 
@@ -111,7 +122,7 @@ The standalone app is ad hoc signed by default. For a manual run on `main`, enab
 
 ### Snap Store
 
-The Linux jobs build each Snap on a native Ubuntu 24.04 runner. To build both packages without publishing a release, run **Desktop Build** on `main` with `snap_only` selected. Both Snaps use the version from `Cargo.toml` prefixed with `v`. Download `tinyarcade-linux-amd64` and `tinyarcade-linux-arm64` from the workflow artifacts.
+The Linux jobs build each Snap on a native Ubuntu 24.04 runner. Run **Desktop Build** on `main` or `production` with `snap_only` selected. Both Snaps use the version from `Cargo.toml` prefixed with `v`. Download `tinyarcade-linux-amd64` and `tinyarcade-linux-arm64` from the workflow artifacts.
 
 The Snap Store name and launch command are both `tiny-arcade`. No Snap Store credentials are used during the build.
 
