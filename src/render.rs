@@ -50,7 +50,7 @@ pub struct Layers {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub golf: Option<crate::golf::world::World>,
     pub has_relief: bool,
-    pub pinball: bool,
+    pub pinball: Option<usize>,
     pub transition: [f32; 2],
     // Draw ranges are contiguous in submission order.
     overlay: Option<usize>,

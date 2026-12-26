@@ -104,7 +104,7 @@ impl Vr {
         mouse: Vec2,
     ) -> xr::Result<bool> {
         let layout = Layout::new(screen, &scene.layers, mouse);
-        gpu.vr_layers(scene, &self.renderer.board, &self.renderer.overlay);
+        self.renderer.layers(gpu, scene);
         let mut events = xr::EventDataBuffer::new();
         while let Some(event) = self.instance.poll_event(&mut events)? {
             match event {
@@ -269,6 +269,7 @@ struct Renderer {
     eye_format: g::TextureFormat,
     scores: g::Texture,
     score_view: g::TextureView,
+    backbox: std::cell::RefCell<Option<(usize, g::TextureView)>>,
     board: g::TextureView,
     overlay: g::TextureView,
     sampler: g::Sampler,
@@ -330,6 +331,7 @@ impl Renderer {
             golf: Default::default(),
             eye_format: format,
             score_view: scores.create_view(&Default::default()),
+            backbox: Default::default(),
             scores,
             board: layer(),
             overlay: layer(),
@@ -337,6 +339,24 @@ impl Renderer {
             eyes: pipeline(format),
             mirror: pipeline(gpu.format),
         }
+    }
+    fn layers(&self, gpu: &Gpu, scene: &Scene) {
+        gpu.vr_layers(scene, &self.board, &self.overlay);
+        let Some(id) = scene.layers.pinball else {
+            return;
+        };
+        let mut cached = self.backbox.borrow_mut();
+        if cached.as_ref().is_some_and(|(table, _)| *table == id) {
+            return;
+        }
+        let print = crate::pinball::backbox(&gpu.fonts, id);
+        let glass = gpu.device.create_texture(&texture(
+            [print.width(), print.height(), 1],
+            g::TextureFormat::Rgba8Unorm,
+            g::TextureUsages::COPY_DST | g::TextureUsages::TEXTURE_BINDING,
+        ));
+        gpu.upload(&glass, &print);
+        *cached = Some((id, glass.create_view(&Default::default())));
     }
     fn draw(&self, gpu: &Gpu, target: &g::TextureView, camera: Camera, mirror: bool) {
         let pipeline = if mirror { &self.mirror } else { &self.eyes };
@@ -346,6 +366,8 @@ impl Renderer {
             contents: bytemuck::bytes_of(&camera),
             usage: g::BufferUsages::UNIFORM,
         });
+        let cached = self.backbox.borrow();
+        let glass = cached.as_ref().map_or(&self.board, |(_, view)| view);
         let bind = device.create_bind_group(&g::BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),
@@ -357,6 +379,10 @@ impl Renderer {
                 g::BindGroupEntry {
                     binding: 1,
                     resource: g::BindingResource::TextureView(&self.board),
+                },
+                g::BindGroupEntry {
+                    binding: 5,
+                    resource: g::BindingResource::TextureView(glass),
                 },
                 g::BindGroupEntry {
                     binding: 4,
@@ -409,8 +435,8 @@ pub fn preview(gpu: &Gpu, scene: Scene, game: &str, eye: f32) -> tiny_skia::Pixm
         "patrol" | "battle" | "initials" | "patrol-scores" => Screen::Shooter,
         _ => Screen::Solitaire,
     };
-    let pitch = if scene.layers.pinball {
-        -0.48
+    let pitch = if scene.layers.pinball.is_some() {
+        -0.425
     } else if scene.layers.golf.is_some() {
         -0.35
     } else if matches!(screen, Screen::Solitaire | Screen::Reef) {
@@ -457,7 +483,7 @@ impl Preview {
     }
     pub fn frame(&self, gpu: &Gpu, scene: Scene, screen: Screen, view: View) -> tiny_skia::Pixmap {
         let layout = Layout::new(screen, &scene.layers, Vec2::splat(-500.));
-        gpu.vr_layers(&scene, &self.renderer.board, &self.renderer.overlay);
+        self.renderer.layers(gpu, &scene);
         if scene.layers.has_relief && screen != Screen::Launcher {
             gpu.vr_relief(&scene, &self.renderer.board, layout.relief(view.eye));
         }
@@ -538,14 +564,18 @@ mod tests {
             (0.42, 0.41, "side"),
         ] {
             let scene = game.render(&gpu, 1200, 800);
-            assert!(scene.layers.has_relief && scene.layers.pinball && scene.fits_vertex_buffer());
+            assert!(
+                scene.layers.has_relief
+                    && scene.layers.pinball == Some(3)
+                    && scene.fits_vertex_buffer()
+            );
             let frame = preview.frame(
                 &gpu,
                 scene,
                 Screen::Pinball,
                 View {
                     eye: Vec3::X * x,
-                    rotation: Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-0.48),
+                    rotation: Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-0.425),
                     half_height: 0.78,
                     time: 4.,
                     level: 0.4,

@@ -296,6 +296,7 @@ impl Controller {
             return gamepad_bindings(mode, stick, right, self.cursor, |b| {
                 pressed(b)
                     || (b == South
+                        && mode != "pinball"
                         && pad.button_code(South).is_none()
                         && pad.state().buttons().any(|(_, b)| b.is_pressed()))
             });

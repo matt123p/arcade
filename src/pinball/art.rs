@@ -3,6 +3,7 @@ use crate::{
     canvas::{Canvas, Fonts, rounded},
     launcher::{GOLD, MINT, MUTED, PAPER},
 };
+use game::Special;
 use std::f32::consts::TAU;
 use tiny_skia::{PathBuilder, Pixmap};
 const DARK: u32 = 0x090d26;
@@ -48,7 +49,7 @@ pub fn marquee(c: &mut Canvas, x: f32) {
     c.dot(x - 24., 277., 17., PAPER, 255);
     c.star(x + 36., 332., 24., PAPER);
 }
-// Table badges are also printed directly into the playfield.
+// Table badges are repeated on the slingshots.
 fn badge(c: &mut Canvas, id: usize, x: f32, y: f32, r: f32) {
     let t = &TABLES[id];
     let a = t.neon;
@@ -253,179 +254,12 @@ fn badge(c: &mut Canvas, id: usize, x: f32, y: f32, r: f32) {
     }
     c.t = old;
 }
-// Low-contrast ink behind the hardware keeps bright colours for live targets.
-fn decals(c: &mut Canvas, id: usize) {
-    let t = &TABLES[id];
-    let a = t.neon;
-    let b = t.gold;
-    for side in [0, 1] {
-        let orig = c.t;
-        if side == 1 {
-            c.t = orig.pre_translate(400., 0.).pre_scale(-1., 1.);
-        }
-        match id {
-            0 => {
-                for k in 0..20 {
-                    for j in 0..3 {
-                        let y = 92. + k as f32 * 12.;
-                        let x = if (j + k) % 2 == 0 { a } else { DARK };
-                        c.fill(&rounded(18. + j as f32 * 10., y, 10., 12., 0.), x, 120);
-                    }
-                }
-                for d in [0., 10., 20.] {
-                    c.line(
-                        &[(66. + d, 249.), (160. + d, 305.), (92. + d, 395.)],
-                        5.,
-                        b,
-                        110,
-                    );
-                }
-            }
-            1 => {
-                for i in 0..17 {
-                    let x = 26. + (i * 73 % 143) as f32;
-                    let y = 110. + (i * 113 % 318) as f32;
-                    let r = 5. + (i % 5) as f32 * 2.;
-                    c.stroke(&PathBuilder::from_circle(x, y, r).unwrap(), 2., a, 96);
-                    c.dot(x - r * 0.34, y - r * 0.44, 2., PAPER, 140);
-                }
-                for j in 0..4 {
-                    let x = 15. + j as f32 * 14.;
-                    let y = 448. - j as f32 * 16.;
-                    c.line(&[(x, 467.), (x + 6., y), (x, y - 16.)], 6., b, 120);
-                    c.line(&[(x + 5., y + 5.), (x + 13., y - 6.)], 5., b, 120);
-                }
-            }
-            2 => {
-                for i in 0..14 {
-                    let y = 126. + i as f32 * 17.;
-                    c.line(
-                        &[(7., y), (75., y - 18.), (134., y + 8.), (200., y - 5.)],
-                        6.,
-                        a,
-                        68,
-                    );
-                }
-                for j in 0..4 {
-                    let x = 30. + j as f32 * 44.;
-                    let y = 120. + (j * 83 % 260) as f32;
-                    c.line(&[(x - 19., y), (x, y + 7.), (x + 19., y)], 4., b, 131);
-                }
-            }
-            3 => {
-                for j in 0..3 {
-                    let x = 28. + j as f32 * 46.;
-                    for k in 0..5 {
-                        let y = 105. + k as f32 * 64. + j as f32 * 12.;
-                        c.line(&[(x, y), (x + 5., y + 57.)], 11., a, 60);
-                        c.line(&[(x, y + 30.), (x + 22., y + 16.)], 5., a, 94);
-                    }
-                }
-                for j in 0..14 {
-                    let x = 20. + (j * 73 % 156) as f32;
-                    let y = 80. + (j * 37 % 309) as f32;
-                    c.dot(x, y, 4., b, 180);
-                    c.dot(x, y, 9., b, 54);
-                }
-            }
-            4 => {
-                for j in 0..9 {
-                    let x = 27. + (j * 83 % 148) as f32;
-                    let y = 112. + (j * 71 % 293) as f32;
-                    for k in 0..6 {
-                        let d = Vec2::from_angle(TAU * k as f32 / 6.);
-                        c.line(&[(x, y), (x + d.x * 20., y + d.y * 20.)], 3., a, 115);
-                    }
-                }
-            }
-            5 => {
-                for j in 0..105 {
-                    c.dot(
-                        12. + (j * 87 % 178) as f32,
-                        76. + (j * 113 % 366) as f32,
-                        if j % 7 == 0 { 2.5 } else { 1. },
-                        PAPER,
-                        120,
-                    );
-                }
-                for i in 0..4 {
-                    c.stroke(
-                        &PathBuilder::from_circle(82., 220., 38. + i as f32 * 10.).unwrap(),
-                        2.,
-                        b,
-                        71,
-                    );
-                }
-            }
-            6 => {
-                let p = vec2(86., 235.);
-                for r in [63., 69., 75.] {
-                    c.stroke(&PathBuilder::from_circle(p.x, p.y, r).unwrap(), 2., b, 106);
-                }
-                for j in 0..5 {
-                    let pt = |k: f32| {
-                        let v = p + Vec2::from_angle(TAU * k / 5. - 1.57) * 63.;
-                        (v.x, v.y)
-                    };
-                    c.line(&[pt(j as f32), pt(j as f32 + 2.)], 3., b, 99);
-                }
-                for j in 0..6 {
-                    c.star(
-                        25. + (j * 71 % 126) as f32,
-                        100. + (j * 131 % 276) as f32,
-                        5.,
-                        a,
-                    );
-                }
-            }
-            7 => {
-                for i in 0..6 {
-                    let x = 21. + i as f32 * 12.;
-                    let y = 163. + i as f32 * 20.;
-                    c.line(
-                        &[(x, 86.), (x, y), (x + 68., y + 68.), (x + 68., y + 130.)],
-                        4.,
-                        a,
-                        121,
-                    );
-                    c.dot(x + 68., y + 130., 6., b, 131);
-                }
-            }
-            8 => {
-                for j in 0..14 {
-                    let y = 107. + j as f32 * 21.;
-                    let pts = (0..46)
-                        .map(|k| {
-                            let x = k as f32 * 4.;
-                            (10. + x, y + 15. * (x * 0.042 + j as f32 * 0.36).sin())
-                        })
-                        .collect::<Vec<_>>();
-                    c.line(&pts, 4., if j % 2 == 0 { a } else { b }, 77);
-                }
-            }
-            _ => {
-                for (x, y, r) in [(78., 164., 55.), (153., 237., 42.), (66., 314., 64.)] {
-                    c.stroke(
-                        &PathBuilder::from_circle(x, y, r * 0.74).unwrap(),
-                        8.,
-                        a,
-                        98,
-                    );
-                    for j in 0..12 {
-                        let u = Vec2::from_angle(TAU * j as f32 / 12.) * r;
-                        c.line(
-                            &[(x + u.x * 0.74, y + u.y * 0.74), (x + u.x, y + u.y)],
-                            11.,
-                            b,
-                            83,
-                        );
-                    }
-                }
-            }
-        }
-        c.t = orig;
-    }
-}
+#[cfg(any(test, target_os = "windows", target_os = "linux"))]
+#[path = "backbox.rs"]
+pub(crate) mod backbox;
+#[path = "murals.rs"]
+mod murals;
+
 fn playfield(c: &mut Canvas, f: &Fonts, id: usize) {
     let t = &TABLES[id];
     let a = t.neon;
@@ -453,128 +287,47 @@ fn playfield(c: &mut Canvas, f: &Fonts, id: usize) {
             let x = 200. + sign * (25. + k as f32 * 14.);
             c.line(&[(x - 8., y + 7.), (x, y), (x + 8., y + 7.)], 3., b, 154);
         }
-        for j in 0..3 {
-            let y = 505. + j as f32 * 17.;
-            c.dot(200. + sign * 178., y, 3., b, 185);
-        }
-    }
-    // Printed guides mark the shot that powers the mechanism on this playfield.
-    let arrow = |c: &mut Canvas, x: f32, y: f32, angle: f32| {
-        let dir = Vec2::from_angle(angle);
-        let m = vec2(x, y);
-        for j in 0..3 {
-            let p = m - dir * (j as f32 * 14.);
-            let q = p - dir * 8.;
-            let n = dir.perp() * 9.;
+        if game::outlanes(id) {
+            let x = 200. + sign * (200. - game::DIVIDER * 0.5);
+            let red = 0xff5264;
             c.line(
-                &[(q.x + n.x, q.y + n.y), (p.x, p.y), (q.x - n.x, q.y - n.y)],
-                4.,
-                a,
-                195,
+                &[(x, 500.), (x, 601.), (x - sign * 72., 673.)],
+                24.,
+                0x400e29,
+                235,
             );
-        }
-    };
-    match id {
-        0 => {
-            for s in [-1., 1.] {
-                let x = 263. + s * 40.;
-                c.line(&[(200. + s * 23., 526.), (x, 389.), (x, 263.)], 5., a, 194);
-                for j in 0..10 {
-                    let y = 273. + j as f32 * 21.;
-                    let x = 263. - (y - 389.).max(0.) * 0.45;
-                    c.line(&[(x, y), (x, y + 8.)], 4., PAPER, 173);
-                }
+            for j in 0..3 {
+                let y = 516. + j as f32 * 16.;
+                c.line(&[(x - 6., y), (x, y + 6.), (x + 6., y)], 3., red, 255);
             }
-            badge(c, 0, 263., 359., 59.);
-            arrow(c, 122., 440., -2.13);
-        }
-        1 => {
-            badge(c, 1, 148., 369., 38.);
-            arrow(c, 134., 470., -2.2);
-            arrow(c, 269., 497., -0.75);
-        }
-        2 => {
-            for i in 0..6 {
-                let y = 315. + i as f32 * 24.;
-                c.fill(&rounded(134., y, 132., 22., 4.), 0x301528, 235);
+            c.text(&f.sans, "OUT", x, 577., 10., PAPER, 0.);
+
+            let lane = 200. + sign * (200. - game::INLANE);
+            for j in 0..3 {
+                c.dot(lane, 512. + j as f32 * 17., 3., MINT, 220);
             }
-            c.text(&f.sans, "VAULT", 200., 292., 15., b, 2.);
-            for x in [169., 231.] {
-                arrow(c, x, 421., -1.57);
-            }
-        }
-        3 => {
-            for j in 0..12 {
-                let d = Vec2::from_angle(TAU * j as f32 / 12.);
-                let p = game::toys::ARM_CENTER + d * 84.;
-                c.dot(p.x, p.y, 13., a, 76);
-                c.dot(p.x, p.y, 6., b, 184);
-            }
-            c.dot(200., 424., 72., DARK, 204);
-            circle(c, 200., 424., 72., 2., a);
-        }
-        4 => {
-            for j in 0..7 {
-                let x = 79. + 40. * j as f32;
-                let y = 372. + (j % 2) as f32 * 33.;
-                c.poly(&[(x - 33., 460.), (x, y), (x + 32., 460.)], 0x224c81);
-                c.poly(&[(x - 11., y + 29.), (x, y), (x + 11., y + 29.)], 0x69bada);
-            }
-            arrow(c, 200., 460., -1.57);
-        }
-        5 => {
-            badge(c, 5, 200., 424., 55.);
-            arrow(c, 88., 398., -2.48);
-            arrow(c, 312., 398., -0.66);
-        }
-        6 => {
-            for j in 0..6 {
-                let y = 343. + j as f32 * 14.;
-                for x in [142., 238.] {
-                    c.fill(&rounded(x, y, 20., 12., 2.), 0x201433, 230);
-                }
-            }
-            c.poly(&[(126., 349.), (151., 312.), (176., 349.)], b);
-            c.poly(&[(224., 349.), (249., 312.), (274., 349.)], b);
-            arrow(c, 200., 457., -1.57);
-        }
-        7 => {
-            for i in 0..7 {
-                c.stroke(
-                    &PathBuilder::from_circle(200., 353., 33. + i as f32 * 8.).unwrap(),
-                    2.,
-                    b,
-                    137,
-                );
-            }
+        } else {
+            let edge = 200. + sign * 200.;
             c.poly(
                 &[
-                    (217., 413.),
-                    (172., 476.),
-                    (196., 476.),
-                    (180., 531.),
-                    (228., 455.),
-                    (202., 455.),
+                    (edge, 560.),
+                    (edge, 705.),
+                    (edge - sign * 151., 705.),
+                    (edge - sign * 90., 644.),
                 ],
-                b,
+                DARK,
             );
-        }
-        8 => {
-            for i in 0..4 {
-                let y = 325. + i as f32 * 13.;
-                c.line(&[(95., y + 156.), (200., y), (305., y + 156.)], 3., a, 115);
+            for j in 0..3 {
+                let y = 505. + j as f32 * 17.;
+                c.dot(200. + sign * 178., y, 3., b, 185);
             }
-            c.text(&f.sans, "TREASURE", 200., 303., 14., b, 2.);
         }
-        _ => {
-            c.dot(200., 424., 78., DARK, 238);
-            for (label, x, y) in [
-                ("12", 200., 369.),
-                ("3", 255., 424.),
-                ("6", 200., 479.),
-                ("9", 145., 424.),
-            ] {
-                c.text(&f.serif, label, x, y, 20., b, 0.);
+    }
+    if t.special == Special::Vault {
+        c.text(&f.sans, "VAULT", 200., 294., 15., b, 2.);
+        for x in [169., 231.] {
+            for y in [419., 433.] {
+                c.line(&[(x - 9., y + 8.), (x, y), (x + 9., y + 8.)], 4., a, 195);
             }
         }
     }
@@ -633,7 +386,7 @@ pub(super) fn backdrop(f: &Fonts, g: &Game, menu: bool) -> Pixmap {
             );
             badge(&mut c, i, x, y - 37., 66.);
             c.text(font, t.name, x, y + 54., 21., PAPER, -0.4);
-            c.text(font, game::toys::MISSIONS[i].0, x, y + 83., 14., t.neon, 0.);
+            c.text(font, t.special.guide().0, x, y + 83., 14., t.neon, 0.);
         }
     } else {
         for x in [184., 1015.] {
@@ -650,7 +403,7 @@ pub(super) fn backdrop(f: &Fonts, g: &Game, menu: bool) -> Pixmap {
         }
         let base = c.t;
         c.t = base.pre_translate(380., 17.);
-        decals(&mut c, g.id);
+        murals::paint(&mut c, f, t);
         playfield(&mut c, f, g.id);
         c.fill(&rounded(407., 136., 28., 603., 6.), DARK, 255);
         for i in 0..20 {
@@ -663,13 +416,13 @@ pub(super) fn backdrop(f: &Fonts, g: &Game, menu: bool) -> Pixmap {
             );
         }
         c.fill(&rounded(0., 705., 396., 53., 9.), DARK, 254);
-        let (_, action, reward) = game::toys::MISSIONS[g.id];
+        let (_, action, reward) = t.special.guide();
         c.text(font, action, 200., 721., 16., t.gold, 0.5);
         c.text(font, reward, 200., 743., 15., PAPER, 0.4);
         c.t = base;
         badge(&mut c, g.id, 184., 415., 89.);
-        c.text(font, t.hint, 184., 549., 18., PAPER, 0.);
-        let (title, line1, line2) = game::toys::MISSIONS[g.id];
+
+        let (title, line1, line2) = t.special.guide();
         c.text(font, &title.to_uppercase(), 1015., 336., 19., t.gold, 1.);
         c.text(font, line1, 1015., 371., 18., PAPER, 0.);
         c.text(font, line2, 1015., 397., 18., PAPER, 0.);
@@ -686,7 +439,7 @@ pub(super) fn backdrop(f: &Fonts, g: &Game, menu: bool) -> Pixmap {
         c.text(font, "for twelve seconds", 1015., 213., 19., PAPER, 0.);
         c.text(
             font,
-            "Star lane   ·   10,000 + split",
+            "Star lane   ·   10,000 points",
             1015.,
             255.,
             17.,
@@ -725,7 +478,15 @@ pub(super) fn overlay(f: &Fonts, p: &Pinball, h: &Hud) -> Pixmap {
         );
     } else {
         c.text(font, t.name, 184., 133., 25., t.neon, 0.);
-        c.text(font, &format!("{:07}", h.score), 184., 184., 51., GOLD, 1.);
+        // The VR display samples this seven-digit window. Keep the full
+        // score inside it even after it rolls past 9,999,999.
+        let score = format!("{:07}", h.score);
+        let base = c.t;
+        c.t = base
+            .pre_translate(184., 184.)
+            .pre_scale(7. / score.len() as f32, 1.);
+        c.text(font, &score, 0., 0., 51., GOLD, 1.);
+        c.t = base;
         c.text(
             font,
             &format!(
@@ -741,16 +502,16 @@ pub(super) fn overlay(f: &Fonts, p: &Pinball, h: &Hud) -> Pixmap {
             1.,
         );
         let status = match g.phase {
+            Phase::Ready if h.charged => "RELEASE TO FIRE".into(),
+            Phase::Ready if h.pulling => "KEEP PULLING".into(),
             Phase::Ready => "LAUNCH".to_string(),
             Phase::Saved => "BALL SAVED".into(),
             Phase::Drain => "DRAIN".into(),
             Phase::Over => "GAME OVER".into(),
             _ if h.jackpot => "JACKPOT  +10,000".into(),
-            _ if h.power > 0 && game::toys::fire_table(g.id) => {
-                format!("FIREBALL   {}s    ·    {} LIVE", h.power, h.live_balls)
-            }
             _ if h.live_balls > 1 => format!("MULTIBALL   ·   {} LIVE", h.live_balls),
-            _ if h.shield > 0 => format!("SHIELD   {}s", h.shield),
+            _ if h.magic && g.special() == Special::Gravity => "REVERSE GRAVITY".into(),
+            _ if h.magic && g.special() == Special::SlowMotion => "SLOW MOTION".into(),
             _ if h.bonus > 0 => format!("TRIPLE   {}s    ·    {}×", h.bonus, h.chain.max(1)),
             _ if h.save > 0 => format!("SAVE ON   {}s", h.save),
             _ => format!("{}×   CHAIN", h.chain.max(1)),
@@ -786,50 +547,27 @@ pub(super) fn overlay(f: &Fonts, p: &Pinball, h: &Hud) -> Pixmap {
             if h.hurry > 0 { GOLD } else { t.neon },
             0.,
         );
-        let (mask, charge, released) = h.progress;
-        let text = match g.id {
-            2 | 6 if mask == 3 => "GATE OPEN".into(),
-            1 | 2 | 6 | 8 | 4 => format!(
-                "{} / {}",
-                mask.count_ones(),
-                match g.id {
-                    8 => 3,
-                    4 => 4,
-                    _ => 2,
-                }
-            ),
-            _ => format!("{} / {}", charge, if g.id == 9 { 3 } else { 2 }),
+        let (mask, petals, released) = h.progress;
+        let progress = match g.special() {
+            Special::Multiball if released => "Multiball used this ball".into(),
+            Special::Multiball => format!("Pit ramp   ·   {} / 2", g.switches.made),
+            Special::Vault if mask == 3 => "Vault open".into(),
+            Special::Vault => format!("Doors down   ·   {} / 2", mask.count_ones()),
+            Special::Ice => format!("Ice blocks   ·   {} / 4", mask.count_ones()),
+            Special::Flower => format!("Petal hits   ·   {petals} / 2"),
+            _ => t.special.guide().0.to_string(),
         };
-        let label = if released { "BONUS" } else { "MULTIBALL" };
-        let fire = game::toys::fire_table(g.id);
-        let prompt = if h.power > 0 && fire {
-            format!("FIREBALL    {}s", h.power)
-        } else if h.shield > 0 {
-            format!("DRAIN SHIELD    {}s", h.shield)
-        } else if fire {
-            "Both stars   ·   Fireball".into()
-        } else {
-            "Both stars   ·   Ball save".into()
-        };
+        c.text(font, &progress, 184., 541., 19., t.gold, 0.5);
         c.text(
             font,
-            &prompt,
+            "Both stars   ·   7s ball save",
             184.,
-            628.,
-            15.,
-            if fire { 0xff9369 } else { MINT },
+            607.,
+            16.,
+            MINT,
             0.,
         );
-        c.text(
-            font,
-            &format!("{label}   ·   {text}"),
-            184.,
-            599.,
-            17.,
-            t.gold,
-            1.,
-        );
-        c.text(font, "FLIPPERS", 1015., 449., 15., t.neon, 2.);
+        c.text(font, "FLIPPERS", 1015., 437., 15., t.neon, 2.);
         c.text(
             font,
             h.prompts.choose(
@@ -838,16 +576,28 @@ pub(super) fn overlay(f: &Fonts, p: &Pinball, h: &Hud) -> Pixmap {
                 "Tap left or right",
             ),
             1015.,
-            478.,
-            20.,
+            462.,
+            19.,
             PAPER,
             0.,
         );
-        c.text(font, "LAUNCH", 1015., 529., 15., t.neon, 2.);
         c.text(
             font,
-            h.prompts
-                .choose("Space or click", "A button", "Tap to launch"),
+            "Flip late to shoot across",
+            1015.,
+            490.,
+            16.,
+            t.gold,
+            0.,
+        );
+        c.text(font, "PLUNGER", 1015., 529., 15., t.neon, 2.);
+        c.text(
+            font,
+            h.prompts.choose(
+                "Hold Space, then release",
+                "Hold A, then release",
+                "Hold Launch, then release",
+            ),
             1015.,
             557.,
             20.,
@@ -878,11 +628,14 @@ pub(super) fn overlay(f: &Fonts, p: &Pinball, h: &Hud) -> Pixmap {
             c.text(font, &status, 580., 537., 25., t.gold, 1.);
             let msg = match g.phase {
                 Phase::Over => "Select to change tables",
-                Phase::Ready => {
-                    h.prompts
-                        .choose("Space or click to fire", "A to fire", "Tap to fire")
-                }
-                Phase::Saved => "Back in play",
+                Phase::Ready if h.charged => "Longer hold, stronger shot",
+                Phase::Ready if h.pulling => "Reach the green mark",
+                Phase::Ready => h.prompts.choose(
+                    "Hold Space for power",
+                    "Hold A for power",
+                    "Hold Launch for power",
+                ),
+                Phase::Saved => "Returning to the plunger",
                 _ => "Next ball",
             };
             c.text(font, msg, 580., 571., 17., PAPER, 0.);

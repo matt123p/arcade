@@ -81,9 +81,10 @@ impl Layout {
             });
         }
         if screen == Screen::Pinball {
-            if layers.pinball {
-                l.center = [0., -0.405, -0.88, 1.68];
-                l.normal = [0., 0.98544, 0.17, 0.];
+            if layers.pinball.is_some() {
+                let (sin, cos) = crate::pinball::PITCH.sin_cos();
+                l.center = [0., -0.405, -0.88, 1200. / crate::pinball::UNITS_PER_METRE];
+                l.normal = [0., cos, sin, 0.];
                 l.cursor[3] = 2.;
                 l.body = [367., 8., 466., 784.];
             }

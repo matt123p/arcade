@@ -61,7 +61,7 @@ Sit facing forward. Press **F8** to recenter at any time. Keep the desktop mirro
 
 - **Mini-Golf** puts you on a full nine-hole course. Follow the paths between numbered tees, scout a bank shot or teleport back to the ball. The desktop mirror shows the current hole from above.
 - **Nova Patrol, Volt Vixen, Prism Break, Comet Quarry and Ember Ferry** float in themed environments. The music pans as you turn your head, and its volume drives the glow around the playfield.
-- **Pinball** puts an inclined cabinet in front of you with a raised scoreboard, metal rails, a spring plunger and solid flippers. Select a table with the right trigger. Press A or squeeze a trigger to launch, then use each trigger for its own side.
+- **Pinball** puts an inclined cabinet in front of you with metal rails, a spring plunger and solid flippers. Each table has its own [illustrated backglass](docs/Pinball.md#vr-backbox). Look between the speakers for the amber score, ball count and active bonus. Select a table with the right trigger. Hold A to pull the plunger and release it to launch. Use each trigger for its own flipper.
 - **Solitaire and Reef Sweep** sit on a tilted board on a wooden desk overlooking a lake. Watch clouds drift and birds fly past the windows as the water ripples below. A brief shower passes through about every 20 minutes.
 - **Orchard Coil** floats in a summer garden. Only the fenced playing grid appears on the board, with the trees and flowers around you.
 - **Acorn Ascent** changes the surrounding landscape with each of its eight levels, from Pine Switchbacks to Canopy Crown.
@@ -291,10 +291,12 @@ All three games start with three lives and pay 500 points per remaining life for
 
 Choose one of [ten tables](docs/Pinball.md#the-lineup) with the arrow keys and Enter, a controller or a tap. Each table keeps its own top ten. Play three balls and aim for the unlit bumpers. Completing the set pays 5,000 points and triples bumper and portal points for 12 seconds. Shoot through the glowing star at the top for another 10,000. Chain hits less than 1.6 seconds apart for up to 5×.
 
-- **Start three-ball multiball** by completing the challenge printed below the flippers or shooting the lit star lane. Try the Speedway flyover, the two reef tunnels or the vault behind the saloon doors. Each regular ball can split once. Keep at least one ball alive to continue.
-- Hit both star posts for a seven-second ball save. Starfold and Thunder Lab award **Fireball** instead, letting you shoot straight through the bumpers for extra points.
-- Time the launch with the rising power bar. Press **Space**, **A** on a controller or tap the table. The first drain within four seconds gets a free relaunch.
-- Flip with the **left and right Shift keys**, **arrow keys**, **controller triggers** or the corresponding side of the screen. Upper flippers follow their side. Hold a flipper up to cradle a slow ball, then let it roll towards the tip before flipping again.
+- Each table has one special feature. **Sunset Speedway** starts three-ball multiball when you finish two pit ramps or shoot the lit star lane. **Pearl Diver** gives you a third flipper, operated with the left control. Check the instructions below the flippers for each table’s trick.
+- Look for highlights and shadows on raised bumpers, flippers and walls. The illustrated scenery lies flat under the ball. Hit both star posts for a seven-second ball save.
+- **Hold Space until the power bar reaches the green mark, then release.** A quick tap leaves the ball in place. A weak shot rolls back for another try. The green mark takes 0.6 seconds and full power takes one second. Controller A and the on-screen Launch button send the same Space input. A ball saved in the first four seconds returns to the plunger for another shot.
+- Flip with the **left and right Shift keys**, **arrow keys**, **controller triggers** or the corresponding side of the screen. Hold a flipper up to cradle a slow ball, then lower it. The first quarter of the flipper gives no extra push. Let the ball roll to the middle and flip to shoot up that side, or wait for the tip to send a harder shot across the table.
+- A freshly launched ball skids before it rolls. Rubber grips a spinning ball more than a metal rail does, so two balls arriving at the same point can rebound at different angles.
+- On **Sunset Speedway**, **High Noon**, **Spellbound** and **Thunder Lab**, the green dots mark lanes that return the ball to a flipper. Red arrows mark the outlanes that drain behind it.
 - **P** pauses, **L** shows scores and **M** toggles effects. Press **T** before a launch or while paused to choose a different table and end the current run. Scores are stored in `pinball-1-scores.txt` through `pinball-10-scores.txt`.
 - Launch straight into the selector with `cargo run --release --locked -- --pinball`. Add `--vr` for the seated cabinet.
 

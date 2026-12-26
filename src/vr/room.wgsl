@@ -26,6 +26,7 @@ struct Camera {
 @group(0) @binding(2) var linear: sampler;
 @group(0) @binding(4) var standings:texture_2d<f32>;
 @group(0) @binding(3) var overlay:texture_2d<f32>;
+@group(0) @binding(5) var backglass:texture_2d<f32>;
 
 struct Vertex {
     @builtin(position) pos: vec4f,
@@ -598,9 +599,62 @@ fn cabinetBox(o:vec3f,d:vec3f,c:vec3f,r:vec3f)->f32{
     let depth=max(lo.x,max(lo.y,lo.z));
     return select(1e6,depth,depth>0. && depth<=min(hi.x,min(hi.y,hi.z)));
 }
+// The desktop overlay already contains all score, ball and mode text. Read
+// the glyph coverage only, then light the amber display behind its own glass.
+fn pinballDisplay(q:vec2f)->vec3f {
+    var uv=vec2f(184.,184.)+(q-vec2f(270.,311.))*vec2f(.77,.70);
+    if q.y>=340. {
+        uv=vec2f(184.,228.)+(q-vec2f(270.,354.))*vec2f(.85,.76);
+    }
+    if q.y>=370. {
+        uv=vec2f(184.,263.)+(q-vec2f(270.,384.))*vec2f(.85,.76);
+    }
+    let pixel=front(uv).a;
+    let bloom=front(uv+vec2f(1.6,0.)).a+front(uv-vec2f(1.6,0.)).a
+        +front(uv+vec2f(0.,1.6)).a+front(uv-vec2f(0.,1.6)).a;
+    let dots=1.-smoothstep(.32,.52,length(fract(q/2.2)-.5));
+    let led=mix(.74,1.,dots);
+    return vec3f(.075,.022,.012)*led+vec3f(.96,.61,.16)*pixel*led
+        +vec3f(.095,.036,.004)*bloom;
+}
+// Vertical backbox in world space. Only the playfield follows the slope.
+fn upright(v:vec3f)->vec3f {
+    let tilt=cam.panels3d.normal.yz;
+    return vec3f(v.x,dot(v.yz,tilt),dot(v.yz,vec2f(-tilt.y,tilt.x)));
+}
+fn pinballHead(p:vec3f,d:vec3f)->vec3f {
+    let q=vec2f(p.x-330.,426.-p.z);
+    let edge=min(q,vec2f(540.,416.)-q);
+    let ink=vec3f(.035,.04,.07);
+    if p.y<9.99 {
+        // The print wraps onto the side cheeks, between metallic bands.
+        if p.z>435.9 {return vec3f(.19,.20,.24);}
+        let u=(10.-p.y)/144.;
+        let uv=vec2f(.5+(u-.5)*.48,clamp(q.y/416.,0.,.62));
+        let art=textureSampleLevel(backglass,linear,uv,0.).rgb;
+        let band=abs(u-.5);
+        if band>.46 {return ink+.21*exp(-150.*abs(band-.475));}
+        return mix(ink,art,.53)*(1.-.4*u);
+    }
+    let rim=min(edge.x,edge.y);
+    if rim<0. {
+        let bevel=exp(-.7*abs(rim+8.))+.42*exp(-.85*abs(rim+2.));
+        return ink+vec3f(.40,.45,.52)*bevel;
+    }
+    var color=textureSampleLevel(backglass,linear,q/vec2f(540.,416.),0.).rgb;
+    if abs(q.x-270.)<159. && abs(q.y-340.)<60. {
+        color=pinballDisplay(q);
+    } else if q.y<264. {
+        // A faint reflection slides across the glass as the player leans.
+        let x=q.x+.42*q.y+130.*d.x;
+        let sheen=exp(-.00023*(x-135.)*(x-135.))+.52*exp(-.003*(x-212.)*(x-212.));
+        color=color*1.13+vec3f(.10,.13,.18)*sheen;
+    }
+    return color;
+}
 fn pinball(o:vec3f,d:vec3f)->vec4f {
     let body=cabinetBox(o,d,vec3f(600,400,-86),vec3f(234,394,86));
-    let head=cabinetBox(o,d,vec3f(600,-34,121),vec3f(240,46,149));
+    let head=cabinetBox(upright(o),upright(d),vec3f(600,-62,196),vec3f(280,72,240));
     var front=1e6;
     var post=1e6;
     for(var i=0;i<2;i++){
@@ -615,10 +669,7 @@ fn pinball(o:vec3f,d:vec3f)->vec4f {
     let p=o+t*d;
     var color=vec3f(.055,.074,.136);
     if t==head {
-        let q=vec2f(p.x-600.,p.z-136.);
-        if p.y>11.9 && abs(q.x)<222. && abs(q.y)<119. {
-            color=surface(vec2f(184.,195.)+q*vec2f(.695,-.68));
-        } else if abs(abs(q.y)-124.)<2. {color=vec3f(.95,.5,.14);}
+        color=pinballHead(upright(p),upright(d));
     } else if t==body && p.z>-.1 {
         color=surface(p.xy);
     } else if t==front || t==post {

@@ -50,7 +50,7 @@ pub const SHOTS: [(&str, Shot); 10] = [
         Ramp {
             mouth: vec2(303., 410.),
             crown: vec2(159., 84.),
-            exit: vec2(22., 520.),
+            exit: vec2(INLANE, 520.),
         },
     ),
     ("Diving bell", Cup(vec2(225., 392.))),
@@ -126,6 +126,9 @@ impl Game {
     }
     fn collect_shot(&mut self) {
         self.switches.made += 1;
+        if self.special() == Special::Multiball && self.switches.made.is_multiple_of(2) {
+            self.toys.request_split = true;
+        }
         self.switches.flash = 1.2;
         if self.switches.hurry > 0. {
             self.score += 15000;
@@ -205,31 +208,18 @@ impl Game {
             Captive(_) => {
                 for sign in [-1., 1.] {
                     let a = p + Vec2::X * sign * 15.;
-                    collide(
-                        &mut ball.p,
-                        &mut ball.v,
-                        Rail::new(a, a - Vec2::Y * 68., 3.),
+                    ball.collide(
+                        Rail::new(a, a - Vec2::Y * 68., 3.).with_bounce(0.82),
                         Vec2::ZERO,
-                        0.82,
                         0.,
                     );
                 }
-                collide(
-                    &mut ball.p,
-                    &mut ball.v,
-                    Rail::new(p - vec2(15., 68.), p + vec2(15., -68.), 4.),
+                ball.collide(
+                    Rail::new(p - vec2(15., 68.), p + vec2(15., -68.), 4.).with_bounce(0.83),
                     Vec2::ZERO,
-                    0.83,
                     0.,
                 );
-                let impact = collide(
-                    &mut ball.p,
-                    &mut ball.v,
-                    Rail::new(p, p, 10.),
-                    Vec2::ZERO,
-                    0.56,
-                    0.,
-                );
+                let impact = ball.collide(Rail::new(p, p, 10.).with_bounce(0.56), Vec2::ZERO, 0.);
                 if impact > 0. && self.switches.distance == 0. {
                     self.switches.speed = impact * 0.78;
                     self.sounds.push(Mechanical(Mechanism::Tick, p.x, 1.));
@@ -245,6 +235,7 @@ impl Game {
                 self.sounds.push(Sweep(185., 860., 0.4));
             }
             Cup(_) if ball.cooldown <= 0. && ball.v.y < 0. && ball.p.distance(p) < 19. => {
+                ball.omega = Vec3::ZERO;
                 ball.transit = Some(Transit::Saucer(0.));
                 ball.p = p;
                 self.collect_shot();
@@ -273,10 +264,12 @@ impl Game {
                 ball.p = SHOTS[self.id].1.wire(u).0;
                 if u == 0. {
                     ball.v.x *= 0.18;
+                    ball.start_rolling();
                     ball.transit = None;
                     self.sounds.push(Sweep(240., 110., 0.13));
                 } else if u >= 1. {
                     ball.v = vec2(0., (-ball.v.y * 0.42).clamp(270., 460.));
+                    ball.start_rolling();
                     ball.transit = None;
                     self.collect_shot();
                 } else {
@@ -285,15 +278,15 @@ impl Game {
             }
             Transit::Saucer(t) if t < 0.42 => ball.transit = Some(Transit::Saucer(t + DT)),
             Transit::Saucer(_) => {
-                ball.v = if self.id == 1 {
-                    vec2(-853., -365.)
+                ball.v = if self.special() == Special::UpperFlipper {
+                    // Vary the feed across the upper bat to avoid a repeating cup shot.
+                    vec2(-835., -270. + 132. * (self.time * 4.).sin())
                 } else {
                     vec2(-242., 385.)
                 };
                 ball.transit = None;
                 self.sounds.push(Mechanical(Mechanism::Reel, ball.p.x, 1.));
             }
-            Transit::Route { .. } => unreachable!(),
         }
         ball.trail.fill(ball.p);
         ball.cooldown = 0.45;
