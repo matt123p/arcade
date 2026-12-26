@@ -1,7 +1,11 @@
+param(
+    [string]$OutputDir = $env:OUT_DIR,
+    [string]$LoaderArch = $env:OPENXR_ARCH
+)
 $ErrorActionPreference = 'Stop'
 $version = '1.1.47'
 $sha512 = 'EC3E3C41D1F639F03805A1E35471C455B8F88E8B4E496870F1F4B72471C2964324F68CFDF929AC1807B129F816B55C843C48B634A2E20CCA400920E7DF4A4A3B'
-$package = Join-Path $env:OUT_DIR "openxr.$version.nupkg"
+$package = Join-Path $OutputDir "openxr.$version.nupkg"
 # Windows PowerShell launched from pwsh on CI may lack Get-FileHash.
 function Test-OpenXRPackage {
     if (!(Test-Path -LiteralPath $package)) { return $false }
@@ -25,8 +29,8 @@ if (!(Test-OpenXRPackage)) {
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($package)
 try {
-    $entry = $archive.GetEntry("native/$env:OPENXR_ARCH/bin/openxr_loader.dll")
-    $destination = Join-Path $env:OUT_DIR 'openxr_loader.dll'
+    $entry = $archive.GetEntry("native/$LoaderArch/bin/openxr_loader.dll")
+    $destination = Join-Path $OutputDir 'openxr_loader.dll'
     [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination, $true)
 } finally {
     $archive.Dispose()

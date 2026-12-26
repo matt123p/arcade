@@ -30,6 +30,8 @@ if ($msix -and (!$identity -or !$publisher -or !$display)) {
 $release = 'target/release'
 $crossArm = $Arch -eq 'arm64' -and [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64'
 if ($crossArm) { $release = 'target/aarch64-pc-windows-msvc/release' }
+# Package the pinned loader even when Cargo keeps build outputs elsewhere.
+& "$PSScriptRoot/../build-openxr.ps1" -OutputDir (Resolve-Path $release).Path -LoaderArch $Arch
 $runtime = Get-ChildItem "C:\Program Files*\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\$Arch\Microsoft.VC*.CRT\vcruntime140.dll" |
     Sort-Object FullName -Descending | Select-Object -First 1
 if (!$runtime -and $crossArm) { $runtime = Get-Item target/arm-tools/vcruntime140.dll }
