@@ -379,23 +379,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| "store/windows".into());
     if dir == Path::new("--help") || dir == Path::new("-h") {
         println!(
-            "store-art [output-directory | --listings]\nDefault: Windows covers and tiles in store/windows. --listings: Snap banner and desktop store icons."
+            "store-art [output-directory | --listings | --snap]\nDefault: Windows covers and tiles in store/windows. --snap: Snap banner and icon. --listings: also export the Mac icon."
         );
         return Ok(());
     }
     if args.next().is_some() {
         return Err("Expected at most one output directory".into());
     }
-    if dir == Path::new("--listings") {
+    if dir == Path::new("--listings") || dir == Path::new("--snap") {
         let snap = Path::new("store/snap");
-        let mac = Path::new("store/mac");
         store_media::prepare(snap)?;
-        store_media::prepare(mac)?;
-        for (file, image) in [
+        let mut images = vec![
             (snap.join("banner.png"), resize(&cover(3240, 1), 1920, 640)),
             (snap.join("icon.png"), icon(4)),
-            (mac.join("icon-1024.png"), icon(8)),
-        ] {
+        ];
+        if dir == Path::new("--listings") {
+            let mac = Path::new("store/mac");
+            store_media::prepare(mac)?;
+            images.push((mac.join("icon-1024.png"), icon(8)));
+        }
+        for (file, image) in images {
             let bytes = store_media::png(&image)?;
             if bytes.len() >= 2_000_000 {
                 return Err(format!("{} exceeds 2 MB", file.display()).into());

@@ -469,8 +469,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let proof = match args {
         [] => false,
         [mode] if mode == "--proof" => true,
-        [mode] if mode == "--listings" => false,
-        _ => return Err("Usage: --trailers [--proof | --listings]".into()),
+        [mode] if mode == "--listings" || mode == "--snap" => false,
+        _ => return Err("Usage: --trailers [--proof | --listings | --snap]".into()),
     };
     let out = Path::new(if proof {
         "target/trailer-proof"
@@ -484,13 +484,19 @@ pub fn run(args: &[String]) -> Result<()> {
         BOARD[0],
         BOARD[1],
     ));
-    if args.first().is_some_and(|a| a == "--listings") {
+    if args
+        .first()
+        .is_some_and(|a| a == "--snap" || a == "--listings")
+    {
         let snap = Path::new("store/snap");
-        let mac = Path::new("store/mac");
-        for dir in [snap, mac] {
-            store_media::prepare(dir)?;
-            screenshots(&mut gpu, dir, dir == snap)?;
+        store_media::prepare(snap)?;
+        screenshots(&mut gpu, snap, true)?;
+        if args[0] == "--snap" {
+            return Ok(());
         }
+        let mac = Path::new("store/mac");
+        store_media::prepare(mac)?;
+        screenshots(&mut gpu, mac, false)?;
         export(&mut gpu, mac, Cut::Listing, false)?;
         for ext in ["mp4", "vtt", "png"] {
             let file = format!("TinyARCADE-Preview.{ext}");

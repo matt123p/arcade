@@ -115,6 +115,18 @@ The Linux jobs build each Snap on a native Ubuntu 24.04 runner. To build both pa
 
 The Snap Store name and launch command are both `tiny-arcade`. No Snap Store credentials are used during the build.
 
+Download the separate `tiny-arcade-snap-media` artifact for the Store dashboard. Snapcraft uses the listing text and icon from the recipe. Upload `banner.png` and the five numbered screenshots separately. Both packages include the images and copyright notice in `usr/share/doc/tinyarcade/store`.
+
+To prepare the images locally on Linux, use a Vulkan driver (Mesa software rendering works on headless runners) and run the following before packaging. Build the normal executable last to keep the capture tools out of the shipped app.
+
+```sh
+export TINYARCADE_PRODUCTION=1
+cargo run --locked --release --example store-art -- --snap
+cargo run --locked --release --features trailers -- --trailers --snap
+cargo build --locked --release
+bash packaging/linux.sh --snap
+```
+
 ## Store media
 
 Generated media stays in the ignored `store/` directory. Keep [the source notice](../packaging/COPYRIGHT.txt) with the generators. Each export includes a copy as `COPYRIGHT.txt`.

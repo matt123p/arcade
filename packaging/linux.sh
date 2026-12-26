@@ -14,7 +14,6 @@ install -Dm755 target/release/tinyarcade "$payload/usr/bin/tinyarcade"
 docs="$payload/usr/share/doc/tinyarcade"
 mkdir -p "$docs"
 install -m644 LICENSE COPYING CREDITS.md THIRD-PARTY.txt assets/*OFL.txt "$docs/"
-install -Dm644 packaging/COPYRIGHT.txt "$docs/store/COPYRIGHT.txt"
 icon="$payload/usr/share/icons/hicolor/1024x1024/apps/tinyarcade.png"
 mkdir -p "$(dirname "$icon")"
 "$payload/usr/bin/tinyarcade" --icon "$icon"
@@ -24,6 +23,11 @@ desktop-file-validate "$desktop"
 if [[ "${1:-}" == --snap ]]; then
     [[ $arch == amd64 || $arch == arm64 ]] || { echo "Unsupported Snap architecture: $arch" >&2; exit 1; }
     version="v${version}"
+    # Only stage listing images. The local export can also contain a trailer.
+    media="$root/store/snap"
+    mkdir -p "$media"
+    install -m644 packaging/COPYRIGHT.txt store/snap/{icon,banner}.png \
+        store/snap/{01-Ten-games,02-Volt-Vixen,03-Puddle-Dash,04-Reef-Sweep,05-Solitaire}.png "$media/"
     mkdir -p "$root/snap/gui"
     cp "$icon" "$root/snap/gui/tiny-arcade.png"
     sed -e 's|^Exec=.*|Exec=tiny-arcade|' -e 's|^Icon=.*|Icon=${SNAP}/meta/gui/tiny-arcade.png|' "$desktop" > "$root/snap/gui/tiny-arcade.desktop"
@@ -32,9 +36,12 @@ if [[ "${1:-}" == --snap ]]; then
     snap_file="tiny-arcade_${version}_${arch}.snap"
     sudo /snap/bin/snapcraft pack --destructive-mode --output "$snap_file"
     mv "$snap_file" "$out/"
+    mkdir -p "$out/snap-media"
+    cp "$media"/* "$out/snap-media/"
     exit 0
 fi
 
+install -Dm644 packaging/COPYRIGHT.txt "$docs/store/COPYRIGHT.txt"
 mkdir "$root/deb"
 cp -a "$payload/usr" "$root/deb/"
 # Some desktop themes omit the 1024px hicolor directory.

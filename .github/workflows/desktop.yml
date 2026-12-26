@@ -125,6 +125,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libasound2-dev libudev-dev desktop-file-utils
+      - name: Render Snap listing images
+        if: env.TINYARCADE_PRODUCTION == '1'
+        run: |
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 squashfs-tools
+          cargo run --locked --release --example store-art -- --snap
+          cargo run --locked --release --features trailers -- --trailers --snap
       - name: Build and test
         run: |
           cargo test --locked --release
@@ -137,7 +143,17 @@ jobs:
         run: bash packaging/linux.sh
       - name: Package Snap
         if: env.TINYARCADE_PRODUCTION == '1'
-        run: bash packaging/linux.sh --snap
+        run: |
+          bash packaging/linux.sh --snap
+          unsquashfs -no-progress -d target/verify-snap target/packages/*_${{ matrix.arch }}.snap
+          diff -r target/packages/snap-media target/verify-snap/usr/share/doc/tinyarcade/store
+          cmp store/snap/icon.png target/verify-snap/meta/gui/icon.png
+      - uses: actions/upload-artifact@v6
+        if: env.TINYARCADE_PRODUCTION == '1' && matrix.arch == 'amd64'
+        with:
+          name: tiny-arcade-snap-media
+          path: target/packages/snap-media/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
           name: tinyarcade-linux-${{ matrix.arch }}

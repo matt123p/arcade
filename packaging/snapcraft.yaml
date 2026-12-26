@@ -6,14 +6,21 @@ issues: https://github.com/matt123p/tiny-arcade/issues
 contact: https://github.com/matt123p/tiny-arcade/issues
 base: core24
 version: '@VERSION@'
-summary: Ten arcade and tabletop games
+summary: Play ten games offline, from asteroid battles to Klondike Solitaire
 description: |
-  Play eight arcade games, Reef Sweep and Solitaire offline.
-  Use a keyboard, mouse or game controller and keep local high scores.
+  How far can you get on three lives? Dodge trains in Puddle Dash, weave through caverns in Ember Ferry or turn a field of asteroids into a shower of gems in Comet Quarry.
+
+  Tiny Arcade puts ten games on one screen. Pick a cabinet to start, or leave the menu open to see a game in action. Beat your best score and put your initials on the local top ten.
+
+  * Blast through waves of robots in Nova Patrol and fight on two fronts in Volt Vixen.
+  * Line up a bank shot in Prism Break, climb the treetops in Acorn Ascent and chase fruit in Orchard Coil.
+  * Slow down with Reef Sweep, a puzzle about finding hidden mines, or deal a hand of Klondike Solitaire.
+
+  Play offline with a keyboard, mouse or game controller. The music is included. Scores, settings and saved games stay on your computer.
 grade: stable
 confinement: strict
 license: GPL-3.0-or-later
-icon: snap/gui/tiny-arcade.png
+icon: store/snap/icon.png
 
 apps:
   tiny-arcade:
@@ -22,6 +29,12 @@ apps:
     plugs: [audio-playback, joystick]
 
 parts:
+  # The Store dashboard requires a separate upload for the banner and screenshots.
+  store-media:
+    plugin: dump
+    source: store
+    organize:
+      snap: usr/share/doc/tinyarcade/store
   tinyarcade:
     plugin: dump
     source: payload
