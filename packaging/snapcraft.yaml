@@ -1,4 +1,9 @@
 name: tinyarcade
+title: Tiny Arcade
+website: https://matt123p.github.io/tiny-arcade/
+source-code: https://github.com/matt123p/tiny-arcade
+issues: https://github.com/matt123p/tiny-arcade/issues
+contact: https://github.com/matt123p/tiny-arcade/issues
 base: core24
 version: '@VERSION@'
 summary: Ten arcade and tabletop games

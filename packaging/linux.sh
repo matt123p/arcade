@@ -28,7 +28,9 @@ if [[ "${1:-}" == --snap ]]; then
     sed 's|^Icon=.*|Icon=${SNAP}/meta/gui/tinyarcade.png|' "$desktop" > "$root/snap/gui/tinyarcade.desktop"
     sed "s/@VERSION@/$version/" packaging/snapcraft.yaml > "$root/snap/snapcraft.yaml"
     cd "$root"
-    sudo /snap/bin/snapcraft pack --destructive-mode --output "$out/tinyarcade_${version}_amd64.snap"
+    snap_file="tinyarcade_${version}_amd64.snap"
+    sudo /snap/bin/snapcraft pack --destructive-mode --output "$snap_file"
+    mv "$snap_file" "$out/"
     exit 0
 fi
 
